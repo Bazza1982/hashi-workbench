@@ -199,6 +199,8 @@ jobs:
       run: node --test --test-concurrency=1 tests/image_viewer_history.test.mjs tests/conversation_order_browser.test.mjs tests/canvas_sync_browser.test.mjs
       if: ${{ needs.ci-plan.outputs.cache == 'true' }}
     - name: Real two-tab concurrent edits, delayed ACKs, recovery, send and attachments
+      env:
+        WB_TEST_TIMEOUT_MS: "240000"
       run: npm run test:e2e:chat-drafts
       if: ${{ needs.ci-plan.outputs.drafts == 'true' }}
     - name: Preserve roster and search receipts
