@@ -12,7 +12,10 @@ recent change on a particular server or desktop package.
 [User guide](docs/USER_GUIDE.md) · [Canvas and HAL](docs/CANVAS_HAL.md) ·
 [Updates and recovery](docs/SELF_UPDATE.md) · [Recent changes](docs/RELEASE_NOTES.md)
 
-For desktop setup see [Simple Mode and the built-in browser](docs/simple-layout.md)
+**Coming Soon:** Simple Mode (the desktop default layout and its settings menu),
+the Built-in Browser and Live Captions are not shown in this release.
+
+For the planned desktop setup see [Simple Mode and the built-in browser](docs/simple-layout.md)
 and [Agent Presence](docs/PRESENCE_DESKTOP_BRIDGE.md). For development, see
 [architecture](docs/ARCHITECTURE.md) and [packaged browser acceptance](docs/DESKTOP_BROWSER_ACCEPTANCE.md).
 Dated design, investigation and handover notes record earlier behavior; use the

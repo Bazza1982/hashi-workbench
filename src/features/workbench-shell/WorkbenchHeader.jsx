@@ -6,7 +6,6 @@ import { getSupervisionText } from '../supervision/supervisionText.js';
 import { syncBrowserBranding } from './browserBranding.js';
 import { normalizeWorkbenchTheme } from '../../themePreference.js';
 import { WORKBENCH_THEME_CATALOG, workbenchThemeMetadata } from '../../themeCatalog.js';
-import { getSimpleModeText } from '../simple-mode/simpleModeText.js';
 import HashiRemoteDiagnostics from './HashiRemoteDiagnostics.jsx';
 import {
   backendConnectionOptionDisabled,
@@ -48,7 +47,6 @@ export default function WorkbenchHeader({
   });
   const bridgeDegraded = system?.bridge?.connection_status === 'degraded';
   const bridgeOnline = system?.bridge?.online === true;
-  const simpleText = getSimpleModeText(language);
   const selectedThemeLabel = ui[workbenchThemeMetadata(theme).labelKey] || theme;
   const sharedFiles=fileShareText(language);
   const remoteDesktop=remoteDesktopText(language);
@@ -169,7 +167,6 @@ export default function WorkbenchHeader({
             <select id="layout-select" className="theme-select" value={layout}
               onChange={(event) => onLayoutChange(event.target.value)}>
               <option value="telegram">{ui.layoutTelegram}</option>
-              <option value="simple">{simpleText.layoutName}</option>
               <option value="canvas">{ui.layoutCanvas}</option>
               <option value="minato">{ui.layoutMinato}</option>
               <option value="blackboard">{ui.layoutBlackboard}</option>

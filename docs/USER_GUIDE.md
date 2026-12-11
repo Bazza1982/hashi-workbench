@@ -194,8 +194,9 @@ and its WORDO/Nexcel create/import actions were retired.
   the machine running Chat's selected HASHI backend. Drag the collapsed controls or grab handle to clear the view;
   pin the panel if you want it to stay open while interacting. See the
   [Remote Desktop guide (zh-CN)](remote-desktop/README.zh-CN.md) for setup and limits.
-- Workbench's integrated Electron browser is available through Simple Mode
-  where supported. It is a Workbench feature following Aptenra's retirement.
+- **Coming Soon:** Workbench's integrated Electron browser and Live Captions
+  open through Simple Mode; neither entry point is shown in this release.
+  Both remain Workbench features following Aptenra's retirement.
   [Agent Presence](PRESENCE_DESKTOP_BRIDGE.md) is a separate integration;
   opening Workbench does not wait for HASHI. Browser Worker settings can also
   be saved offline after local validation. An Agent hand-off still needs a

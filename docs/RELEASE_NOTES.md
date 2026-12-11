@@ -6,6 +6,13 @@ an existing installation. Check the running build commit on the target
 server or Electron application.
 Use the [user guide](USER_GUIDE.md) for current operation.
 
+## Unreleased
+
+- **Coming Soon:** Simple Mode (the desktop default layout and its settings
+  menu), the Built-in Browser and Live Captions are hidden in this release.
+  Simple Mode's source stays in the tree, and a saved `simple` layout opens
+  Chat Mode instead.
+
 ## Beta milestone (6 December 2026)
 
 - The iPhone composer avoids rewriting input and viewport geometry while
