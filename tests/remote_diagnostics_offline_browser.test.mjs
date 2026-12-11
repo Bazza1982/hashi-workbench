@@ -554,3 +554,40 @@ test('a late recheck answer never frees the next recheck: ignore/resume survives
     await context.close();
   }
 });
+
+// Removing is a different promise from ignoring: the saved record is deleted
+// outright, so the row leaves every group, and nothing is left merely disabled.
+test('a saved instance can be removed outright instead of ignored', async () => {
+  const { context, page, errors } = await open('dark');
+  try {
+    const labels = await page.evaluate(() => ({
+      remove: window.fixture.ui.remoteDiagnosticsRemove,
+      removed: window.fixture.ui.remoteDiagnosticsRemoved,
+      ignore: window.fixture.ui.remoteDiagnosticsIgnore,
+      resume: window.fixture.ui.remoteDiagnosticsResume,
+    }));
+    const row = page.locator('.hashi-diagnostics-target-row')
+      .filter({ has: page.locator('[data-target="hashi5"]') });
+    // hashi5 is saved and ignored, so it offers both resume and remove.
+    assert.equal(await row.locator('[data-ui-action="resume-instance"]').textContent(), labels.resume);
+    const remove = row.locator('[data-remove="hashi5"]');
+    assert.equal(await remove.textContent(), labels.remove);
+    assert.notEqual(labels.remove, labels.ignore, 'removing says something else than ignoring');
+    // The instance this Workbench runs on is never offered for removal.
+    assert.equal(await page.locator('[data-target="hashi4"]').locator('xpath=..').locator('[data-remove]').count(), 0);
+    await clickWhenVisible(page, remove);
+    await page.waitForFunction(
+      (expected) => document.querySelector('.hashi-diagnostics-note[role="status"]')?.textContent === expected,
+      labels.removed,
+    );
+    assert.deepEqual(await (await fetch(`${fixture.base}/__deletions`)).json(), ['hashi5']);
+    assert.equal(await page.locator('[data-target="hashi5"]').count(), 0, 'the row is gone, not folded away');
+    assert.deepEqual(errors, []);
+    await page.screenshot({
+      path: 'D:\\Projects\\.nonproduction\\lane2\\_diag_remove_preview.png',
+      fullPage: false,
+    });
+  } finally {
+    await context.close();
+  }
+});

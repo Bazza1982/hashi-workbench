@@ -10,6 +10,10 @@ import { fingerprintText } from '../shared/chat_draft_contract.js';
 const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_WORKBENCH_STATE_DIR = path.resolve(SERVER_DIR, '..', 'state', 'workbench');
 export const MAX_HASHI_CONNECTIONS = 32;
+// A saved remote that has not answered for this long is forgotten. Only the
+// connection record goes; the instance is still found again by LAN discovery
+// or by connecting to it by hand.
+export const STALE_CONNECTION_MS = 7 * 24 * 60 * 60 * 1000;
 // The Remote paces each relayed route with its own budget (30 s for the command
 // proxy). A request that legitimately needs longer declares it on that same
 // request: the Remote clamps the declaration to its ceiling and keeps the
@@ -55,7 +59,21 @@ function normalizeConnection(input, previous = null) {
     .trim().slice(0, 120);
   if (!displayName) throw new HashiConnectionError('hashi_connection_name_invalid', 'Connection display name is required.');
   const remoteUrl = normalizeRemoteUrl(input?.remote_url ?? input?.remoteUrl ?? previous?.remote_url);
-  return { id, display_name: displayName, remote_url: remoteUrl, enabled: (input?.enabled ?? previous?.enabled ?? true) !== false };
+  // Liveness memory: last_seen_at is when the instance last answered, and
+  // first_seen_at is the fallback age for records written before this field
+  // existed, so an old record is never mistaken for a brand new one.
+  const lastSeen = String(input?.last_seen_at ?? previous?.last_seen_at ?? '').trim() || null;
+  const firstSeen = String(
+    input?.first_seen_at ?? previous?.first_seen_at ?? input?.updated_at ?? previous?.updated_at ?? '',
+  ).trim() || null;
+  return {
+    id,
+    display_name: displayName,
+    remote_url: remoteUrl,
+    enabled: (input?.enabled ?? previous?.enabled ?? true) !== false,
+    last_seen_at: lastSeen,
+    first_seen_at: firstSeen,
+  };
 }
 
 function parseSeedConnections(raw) {
@@ -162,6 +180,23 @@ export class HashiConnectionRegistry {
     if (!connections.some((connection) => connection.id === activeConnection && connection.enabled)) {
       activeConnection = connections.find((connection) => connection.enabled)?.id || '';
     }
+    // A record with no liveness memory of its own starts counting from now:
+    // a legacy or freshly saved row must never be aged out on the first read.
+    const now = new Date().toISOString();
+    let baselineEstablished = false;
+    for (const connection of connections) {
+      if (!connection.first_seen_at) {
+        connection.first_seen_at = now;
+        baselineEstablished = true;
+      }
+    }
+    // The baseline has to outlive the read that invented it. Kept in memory only
+    // it is re-dated to "now" on every read, so a legacy row would never age out.
+    if (baselineEstablished) {
+      try {
+        this.save({ schema_version: 1, active_connection: activeConnection, connections, entries });
+      } catch { /* an unwritable state directory must not fail a read */ }
+    }
     return { schema_version: 1, active_connection: activeConnection, connections, unusable, entries };
   }
 
@@ -266,6 +301,47 @@ export class HashiConnectionRegistry {
     const [removed] = config.connections.splice(index, 1);
     this.save(config);
     return removed;
+  }
+
+  /** Remember that this instance just answered. Never throws into delivery. */
+  touchSeen(connectionId, now = new Date().toISOString()) {
+    const wanted = String(connectionId || '').trim().toLowerCase();
+    if (!wanted) return null;
+    try {
+      const config = this.load();
+      const connection = config.connections.find((item) => item.id === wanted);
+      if (!connection) return null;
+      connection.last_seen_at = now;
+      if (!connection.first_seen_at) connection.first_seen_at = now;
+      this.save(config);
+      return connection;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Forget saved remotes that have been unreachable for a week. The active
+   * connection is never dropped, and an instance that comes back is simply
+   * discovered or added again.
+   */
+  pruneStale(now = Date.now(), staleMs = STALE_CONNECTION_MS) {
+    const config = this.load();
+    const age = (connection) => {
+      const stamp = Date.parse(connection.last_seen_at || connection.first_seen_at || '');
+      return Number.isFinite(stamp) ? now - stamp : 0;
+    };
+    const stale = config.connections.filter((connection) => (
+      connection.id !== config.active_connection && age(connection) > staleMs
+    ));
+    if (!stale.length) return [];
+    const staleIds = new Set(stale.map((connection) => connection.id));
+    const next = {
+      ...config,
+      connections: config.connections.filter((connection) => !staleIds.has(connection.id)),
+    };
+    this.save(next);
+    return stale.map((connection) => connection.id);
   }
   select(connectionId) {
     const config = this.load();
@@ -593,6 +669,9 @@ export class HashiGatewayClient {
         }
       }
     }
+    // Liveness is bookkeeping: a registry without it (a probe stub, an older
+    // injection) must still deliver the answer.
+    if (response && typeof this.registry.touchSeen === 'function') this.registry.touchSeen(connection.id);
     return response;
   }
 
@@ -624,7 +703,7 @@ export class HashiGatewayClient {
         ...(signal ? { signal } : {}),
       });
       const body = await response.json().catch(() => ({}));
-      return {
+      const result = {
         id: connection.id,
         online: response.ok && body?.ok === true,
         reachable: true,
@@ -649,6 +728,12 @@ export class HashiGatewayClient {
           ? `Remote ${connection.id} is reachable; authentication failed. Check its connection credential and system clock.`
           : response.ok ? null : String(body?.detail || body?.error || `HTTP ${response.status}`),
       };
+      // A successful probe is the same evidence as an answered request: a saved
+      // instance that answers must never age out just because it is not selected.
+      if (result.reachable && typeof this.registry.touchSeen === 'function') {
+        this.registry.touchSeen(connection.id);
+      }
+      return result;
     } catch (error) {
       // A missing credential aborts before any request is issued. Reporting
       // that as an unreachable instance would blame the network for a local

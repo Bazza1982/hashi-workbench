@@ -236,6 +236,8 @@ test('connections can be independently selected, disabled, replaced, and removed
     display_name: 'Two',
     remote_url: 'https://hashi2.local:9443',
     enabled: false,
+    last_seen_at: null,
+    first_seen_at: registry.get('hashi2').first_seen_at,
   });
   assert.throws(() => registry.select('hashi2'), HashiConnectionError);
   assert.equal(registry.remove('hashi1').id, 'hashi1');
@@ -279,12 +281,16 @@ test('authenticated discovery prunes an absent selection and lets a recovered in
     display_name: 'Four',
     remote_url: 'http://192.0.2.4:8771',
     enabled: true,
+    last_seen_at: null,
+    first_seen_at: changes.added[0].first_seen_at,
   }]);
   assert.deepEqual(changes.updated, [{
     id: 'hashi1',
     display_name: 'One refreshed',
     remote_url: 'http://192.0.2.1:8766',
     enabled: true,
+    last_seen_at: null,
+    first_seen_at: changes.updated[0].first_seen_at,
   }]);
   assert.deepEqual(changes.removed.map(({ id }) => id), ['hashi2']);
   assert.equal(registry.active().id, 'hashi1');

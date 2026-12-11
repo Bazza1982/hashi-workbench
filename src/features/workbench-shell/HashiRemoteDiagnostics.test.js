@@ -1693,3 +1693,19 @@ test('an ignored instance gets its own section instead of the not-connected grou
     delete globalThis.fetch;
   }
 });
+
+test('an ignored instance is called ignored, never disabled, in every language', () => {
+  const languages = Object.entries(WORKBENCH_UI_TEXT)
+    .filter(([, text]) => Boolean(text?.remoteDiagnosticsIgnore));
+  assert.ok(languages.length >= 4, 'the four shipped languages are checked');
+  for (const [language, text] of languages) {
+    assert.doesNotMatch(text.backendConnectionDisabled, /disabled|\u7981\u7528|\u505c\u7528|\u7121\u52b9/iu,
+      `${language} must not call an ignored instance disabled`);
+    assert.match(text.backendConnectionDisabled, /ignored|\u7121\u8996|\u5ffd\u7565/iu,
+      `${language} says the instance is ignored`);
+    assert.ok(text.remoteDiagnosticsRemove, `${language} names the remove action`);
+    assert.ok(text.remoteDiagnosticsRemoved, `${language} confirms a removal`);
+    assert.notEqual(text.remoteDiagnosticsRemove, text.remoteDiagnosticsIgnore,
+      `${language} keeps removing and ignoring apart`);
+  }
+});

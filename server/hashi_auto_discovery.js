@@ -203,6 +203,10 @@ export class HashiAutoDiscovery {
     // Clearing the streak restarts the ladder at 5s if the route dies again.
     this.failedRoutes.delete(key);
     this.failedRouteStreaks.delete(key);
+    // This handler runs only on a live, authenticated gateway answer, which is
+    // the same evidence as a request reply: an instance that answers must not be
+    // forgotten just because it is not the one currently selected.
+    if (typeof this.registry?.touchSeen === 'function') this.registry.touchSeen(id);
     if (stateChanged) {
       this.onProbeResult({
         actor: 'gateway_liveness',

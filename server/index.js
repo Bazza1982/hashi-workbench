@@ -573,6 +573,10 @@ function bridgeDisplayUrl() {
 
 function publicHashiState() {
   try {
+    // Reading the connection list is also when week-old remotes are forgotten,
+    // so no background scanner is needed and a returning instance is simply
+    // discovered or added again.
+    try { hashiConnections.pruneStale(); } catch { /* pruning must never fail a read */ }
     const state = hashiConnections.publicState();
     return {
       ...state,

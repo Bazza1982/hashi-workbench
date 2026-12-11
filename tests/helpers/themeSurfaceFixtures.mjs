@@ -249,6 +249,22 @@ export async function createRemoteDiagnosticsBrowserFixture() {
       connections,
     });
   });
+  // Removing deletes the saved record; it is not the same as ignoring it, which
+  // only stops monitoring. The answer is the fresh list, as the real one is.
+  const deletions = [];
+  app.delete('/api/hashi/connections/:connectionId', (req, res) => {
+    const id = String(req.params.connectionId || '').toLowerCase();
+    const index = connections.findIndex((connection) => connection.id === id);
+    if (index < 0) return res.status(404).json({ ok: false, error: 'hashi_connection_not_found' });
+    connections.splice(index, 1);
+    deletions.push(id);
+    return res.json({
+      ok: true,
+      removed: id,
+      active_connection: activeConnectionId,
+      connections,
+    });
+  });
   // A deep run can still be on the wire when the user ignores its target: the
   // test holds the answer, ignores the instance, then releases a 503 timeout.
   const heldAnswers = [];
@@ -296,6 +312,7 @@ export async function createRemoteDiagnosticsBrowserFixture() {
     return res.json({ ok: true, probed: true, connections });
   });
   app.get('/__patches', (_req, res) => res.json(patches));
+  app.get('/__deletions', (_req, res) => res.json(deletions));
   app.use('/api', (_req, res) => res.json({ ok: true, connections, rows: [] }));
   // In the app this entry is a chip on the header's trailing edge and the panel
   // hangs off it towards the page. A bare fixture would put the entry at the

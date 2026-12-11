@@ -443,7 +443,34 @@ export default function HashiRemoteDiagnostics({ connections = [], activeConnect
     } finally {
       setMonitorBusy('');
     }
-  }, [monitorBusy, resetPayload, ui]);
+  }, [monitorBusy, ui]);
+
+  // Removing is not the same as ignoring: ignoring keeps the saved row and only
+  // stops monitoring it, while removing deletes the record outright. A instance
+  // that comes back is discovered, or added by hand, all over again.
+  const removeTarget = useCallback(async (connection) => {
+    const id = String(connection?.id || '').trim();
+    if (!id || monitorBusy) return;
+    setMonitorBusy(id.toLowerCase());
+    setNotice('');
+    setError('');
+    try {
+      const response = await fetch(`/api/hashi/connections/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      let payload = null;
+      try { payload = await response.json(); } catch { payload = null; }
+      if (!response.ok || !payload?.ok) {
+        throw new Error(payload?.error || `HTTP ${response.status}`);
+      }
+      // The answer already carries the list without the removed row, so the
+      // panel can show the result without a second round trip.
+      if (Array.isArray(payload.connections)) setRecheckSnapshot(payload.connections);
+      setNotice(ui.remoteDiagnosticsRemoved);
+    } catch (err) {
+      setError(String(err?.message || ui.remoteDiagnosticsFailed));
+    } finally {
+      setMonitorBusy('');
+    }
+  }, [monitorBusy, ui]);
 
   // Live targets stay visible so a dead saved connection cannot crowd out the
   // instance the user actually wants to inspect. Unreachable rows keep the
@@ -490,6 +517,20 @@ export default function HashiRemoteDiagnostics({ connections = [], activeConnect
             {ignored ? ui.remoteDiagnosticsResume : ui.remoteDiagnosticsIgnore}
           </button>
         )}
+        {/* A saved instance that is not the one this Workbench runs on can be
+            forgotten here; that deletes the record, it does not disable it. */}
+        {!isBackend && (ignored || backendConnectionNotMonitored(item)) ? (
+          <button
+            type="button"
+            className="hashi-diagnostics-remove"
+            data-remove={item.id}
+            title={ui.remoteDiagnosticsRemove}
+            disabled={monitorBusy !== ''}
+            onClick={() => removeTarget(item)}
+          >
+            {ui.remoteDiagnosticsRemove}
+          </button>
+        ) : null}
       </div>
     );
   };
