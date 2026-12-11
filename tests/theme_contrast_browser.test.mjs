@@ -207,12 +207,6 @@ for (const theme of THEMES) {
       await assertProductThemePainting(page, theme, 'the Filters dialog', 'dialog[open]', t);
       await page.getByRole('button', { name: 'Cancel', exact: true }).last().click();
       await filters.waitFor({ state: 'detached' });
-      await page.getByRole('button', { name: 'Collection settings', exact: true }).click();
-      const collection = page.getByRole('dialog');
-      await collection.waitFor({ state: 'visible' });
-      await measure(page, theme, 'the Collection settings dialog', t);
-      await page.getByRole('button', { name: 'Cancel', exact: true }).last().click();
-      await collection.waitFor({ state: 'detached' });
       await assertProductThemePainting(page, theme, 'the file library', '.file-library-sidebar [aria-current="true"]', t);
       assert.deepEqual(errors, []);
     } finally {

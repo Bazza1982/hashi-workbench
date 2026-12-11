@@ -220,6 +220,7 @@ test('a select-all answered after the switch cannot repaint the old selection', 
     await heldAnswer;
     await route.fulfill({ response, body });
   });
+  await page.getByRole('checkbox', { name: 'Select this page', exact: true }).click();
   await page.getByRole('button', { name: 'Select all matching files' }).click();
   for (let i = 0; i < 100 && sampled === 0; i += 1) await new Promise(resolve => setTimeout(resolve, 50));
   assert.equal(sampled, 1, 'the select-all was answered against the instance we are leaving');

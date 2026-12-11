@@ -112,6 +112,12 @@ en.inputUnavailable='The browser could not read this file. Select it again; comp
 zhCN.inputUnavailable='浏览器未能读取此文件，请重新选择；已完成的分片已保留。';
 zhTW.inputUnavailable='瀏覽器無法讀取此檔案，請重新選取；已完成的分片已保留。';
 ja.inputUnavailable='ブラウザーでファイルを読み取れません。選び直してください。完了した部分は保存されています。';
+for(const [table,labels]of [
+ [en,['All agents','All sources','From','To','Name','Size','Actions','Select all on this page']],
+ [zhCN,['全部智能体','全部来源','来自','发给','文件名','大小','操作','全选本页']],
+ [zhTW,['全部智慧體','全部來源','來自','傳送給','檔案名稱','大小','操作','全選本頁']],
+ [ja,['すべてのエージェント','すべての送信元','受信','送信','名前','サイズ','操作','このページをすべて選択']],
+])['allAgents','allSources','fromAgent','toAgent','colName','colSize','colActions','selectAllPage'].forEach((key,index)=>table[key]=labels[index]);
 const issueKeys=['state','index','quota','denied','changed','unsupported','missing','media','timestamps','busy','input','copy','ocrUnavailable','ocrError','ocrTimeout'];
 const issueText={
  en:['The preserved library record cannot be read. Check storage before retrying.','Content search is unavailable; retained files are preserved.','Storage or catalogue limits have been reached. Free space or reduce the library before retrying.','The source rejected access. Check connection permissions; retained copies are unaffected.','The source or processing settings changed. Confirm the intended settings before retrying; old work is not retargeted.','This HASHI does not support attachment collection yet. Update it before retrying.','The original attachment is unavailable. Retained library copies remain usable.','Enable media processing and select a processing connection in Collection settings.','Text is searchable, but this service returned no timestamps for seeking.','Processing is busy. Try again shortly; retained files are preserved.','Check the selected filters and entered values, then try again.','The downloaded bytes do not match the source. No unverified copy was published.',"Image text recognition is unavailable on the selected HASHI. Check its OCR runtime; retained files remain usable.","Image text recognition failed. Check the processing service's diagnostic log; retained files remain usable.","Image text recognition exceeded its time limit. Try a smaller image or check the processing service."],

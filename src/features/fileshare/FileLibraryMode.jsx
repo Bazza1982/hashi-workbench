@@ -233,8 +233,6 @@ export function FileLibraryMode({initialLibrary,language='en',agents=[],connecti
    <div className="fileshare-primary-actions">
     <button type="button" data-ui-variant="primary" onClick={()=>input.current.click()} disabled={offline||Boolean(progress)}>{baseText.upload}</button>
     {library.host_references?<button type="button" className="file-library-host-action" disabled={offline||busy} onClick={()=>void hostFiles()}>{baseText.addReference}</button>:null}
-    <button type="button" className="fileshare-icon-button" data-ui-variant="quiet" data-testid="collection-summary" aria-label={text.collectSettings} title={text.collectSettings} disabled={offline} onClick={()=>setDialog({type:'settings'})}>
-     <span aria-hidden="true">⚙</span></button>
     <button type="button" className="fileshare-icon-button" data-ui-variant="quiet" aria-label={baseText.refresh} title={baseText.refresh} onClick={()=>void refresh({invalidate:true}).catch(()=>{})}>⟳</button>
    </div></header>
   <input ref={input} type="file" hidden multiple onChange={async event=>{const node=event.currentTarget;try{await sendUploads([...node.files]);}finally{node.value='';}}}/>
@@ -279,14 +277,26 @@ export function FileLibraryMode({initialLibrary,language='en',agents=[],connecti
      <input type="search" className="file-library-search-input" aria-label={baseText.search} placeholder={text.searchHelp} value={query}
       onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();applySearch();}}}/>
      <div className="file-library-toolbar-actions">
+     <select className="file-library-agent-filter" aria-label={text.agent}
+      value={Array.isArray(filters.agent_identity)&&filters.agent_identity.length===1?filters.agent_identity[0]:''}
+      onChange={event=>{const next={...filters};if(event.target.value)next.agent_identity=[event.target.value];else delete next.agent_identity;applyFilters(next);}}>
+      <option value="">{text.allAgents}</option>
+      {(library.agents||[]).map(agent=><option key={agent.id} value={agent.id}>{agent.name}</option>)}
+     </select>
+     <select className="file-library-direction-filter" aria-label={text.direction}
+      value={Array.isArray(filters.direction)&&filters.direction.length===1?filters.direction[0]:''}
+      onChange={event=>{const next={...filters};if(event.target.value)next.direction=[event.target.value];else delete next.direction;applyFilters(next);}}>
+      <option value="">{text.allSources}</option>
+      <option value="received">{text.received}</option>
+      <option value="manual">{text.manual}</option>
+      <option value="sent">{text.sent}</option>
+     </select>
      <button type="button" data-ui-variant="quiet" onClick={()=>setDialog({type:'filters'})}>{text.filters}</button>
      <select aria-label={baseText.newest} value={filters.sort||'newest'} onChange={event=>applyFilters({...filters,sort:event.target.value})}>{['newest','oldest','name','size','duration','viewed'].map(key=><option key={key} value={key}>{text[key]||baseText[key]}</option>)}</select>
      <label className="file-library-group-select">{text.group}<select value={group} onChange={event=>setGroup(event.target.value)}>{['none','date','agent','kind'].map(key=><option key={key} value={key}>{key==='kind'?text.type:text[key]}</option>)}</select></label>
      <div className="file-library-layout-toggle" role="group" aria-label={text.view}>
       <button type="button" aria-pressed={layout==='grid'} aria-label={text.grid} title={text.grid} onClick={()=>setLayout('grid')}><FileLibraryIcon name="grid"/></button>
       <button type="button" aria-pressed={layout==='list'} aria-label={text.list} title={text.list} onClick={()=>setLayout('list')}><FileLibraryIcon name="list"/></button></div>
-     <button type="button" data-ui-variant="quiet" onClick={()=>setSelected(previous=>[...previous.filter(row=>!files.some(file=>file.file_id===row.file_id)),...files])}>{text.selectPage}</button>
-     <button type="button" data-ui-variant="quiet" disabled={offline||busy} onClick={()=>{const epoch=scopeEpoch.current;void perform(async()=>{const files=await allLibraryFiles(filters);if(epoch===scopeEpoch.current)setSelected(files);},'',{close:false});}}>{text.selectFiltered}</button>
      </div>
     </div>
     <div className="file-library-chips">{Object.entries(filters).filter(([key,value])=>!['offset','limit','sort','view','q'].includes(key)&&value!==undefined&&value!==false).map(([key,value])=><button type="button" key={key}
@@ -297,6 +307,7 @@ export function FileLibraryMode({initialLibrary,language='en',agents=[],connecti
     {library.search_complete===false?<p role="status">{text.searchIncomplete}</p>:null}
     {selected.length?<div className="fileshare-selection-bar">
      <strong>{selected.length} {baseText.selected}</strong><button type="button" onClick={()=>setSelected([])}>{baseText.clear}</button>
+     {!offline?<button type="button" disabled={busy} onClick={()=>{const epoch=scopeEpoch.current;void perform(async()=>{const all=await allLibraryFiles(filters);if(epoch===scopeEpoch.current)setSelected(all);},'',{close:false});}}>{text.selectFiltered}</button>:null}
      <button type="button" disabled={!selected.some(file=>file.available)} onClick={()=>setDialog({type:'downloads',batches:splitLibraryDownloads(selected.filter(file=>file.available),FILESHARE_ZIP_MAX_FILES,FILESHARE_ZIP_MAX_BYTES)})}>{baseText.downloadSelected}</button>
      <button type="button" disabled={offline||busy} onClick={()=>void batch('organize',{favorite:true})}>{text.favorite}</button>
      {filters.folder?<button type="button" disabled={offline||busy} onClick={()=>void batch("organize",{remove_folders:[filters.folder]})}>{text.removeFromFolder}</button>:null}
@@ -312,21 +323,36 @@ export function FileLibraryMode({initialLibrary,language='en',agents=[],connecti
      {batchResult.results.some(row=>!row.ok&&!row.uncertain)?<button type="button" disabled={busy||offline} onClick={()=>void batch(batchResult.action,batchResult.change,batchResult.files.filter(file=>batchResult.results.some(row=>row.id===file.file_id&&!row.ok&&!row.uncertain)))}>{text.retryFailed}</button>:null}</section>:null}
     {loading?<p role="status">{baseText.loading}</p>:null}
     {!loading&&!files.length?<p className="file-library-empty">{filters.q?baseText.noMatch:baseText.empty}</p>:null}
+    {layout==='list'&&files.length?<div className="file-library-list-header" role="row">
+     <label className="file-library-select-target" title={text.selectAllPage}>
+      <input type="checkbox" aria-label={text.selectPage}
+       checked={files.length>0&&files.every(file=>selected.some(row=>row.file_id===file.file_id))}
+       onChange={event=>setSelected(previous=>event.target.checked
+        ?[...previous.filter(row=>!files.some(file=>file.file_id===row.file_id)),...files]
+        :previous.filter(row=>!files.some(file=>file.file_id===row.file_id)))}/>
+     </label>
+     <span className="file-library-col-name">{text.colName}</span>
+     <span className="file-library-col-source">{text.source}</span>
+     <span className="file-library-col-size">{text.colSize}</span>
+     <span className="file-library-col-date">{text.date}</span>
+     <span className="file-library-col-actions">{text.colActions}</span>
+    </div>:null}
     {groups.map(section=><section key={section.key} className="file-library-group">{section.key?<h2>{text.kinds[section.key]||text[section.key]||section.key}</h2>:null}
-     <div className={'fileshare-grid file-library-files is-'+layout}>{section.files.map(file=><article key={file.file_id} data-file-id={file.file_id} className={'fileshare-file'+(selected.some(row=>row.file_id===file.file_id)?' is-selected':'')}
+     <div className={'fileshare-grid file-library-files is-'+layout}>{section.files.map(file=>{const origin=file.origins?.[0];const sourceLabel=origin?.agent_name?(origin.direction==='sent'?text.toAgent+' '+origin.agent_name:text.fromAgent+' '+origin.agent_name):text.manual;return <article key={file.file_id} data-file-id={file.file_id} className={'fileshare-file'+(selected.some(row=>row.file_id===file.file_id)?' is-selected':'')}
       onContextMenu={event=>{event.preventDefault();setMenu(file.file_id);}}>
-      <div className="fileshare-file-heading"><label className="file-library-select-target"><input type="checkbox" aria-label={baseText.select+': '+file.name} checked={selected.some(row=>row.file_id===file.file_id)} onChange={event=>setSelected(previous=>event.target.checked?[...previous,file]:previous.filter(row=>row.file_id!==file.file_id))}/></label>
+      <label className="file-library-select-target file-library-row-check"><input type="checkbox" aria-label={baseText.select+': '+file.name} checked={selected.some(row=>row.file_id===file.file_id)} onChange={event=>setSelected(previous=>event.target.checked?[...previous,file]:previous.filter(row=>row.file_id!==file.file_id))}/></label>
+      <div className="fileshare-file-heading">
        <button type="button" disabled={offline||Boolean(file.trashed_at)} aria-label={(file.favorite?text.unfavorite:text.favorite)+': '+file.name} onClick={()=>void mutate(file,'/metadata','PATCH',{favorite:!file.favorite})}>{file.favorite?'★':'☆'}</button>
        <button type="button" aria-label={baseText.actions+': '+file.name} aria-expanded={menu===file.file_id} onClick={()=>setMenu(current=>current===file.file_id?null:file.file_id)}>⋯</button></div>
       <button type="button" className="fileshare-preview-button" disabled={!file.available||Boolean(file.trashed_at)} onClick={()=>openFile(file)}>
-       <span className="fileshare-file-icon" aria-hidden="true" hidden={file.preview_kind==='image'&&file.available&&!offline&&!brokenThumbs.has(file.file_id)}>{file.preview_kind==='audio'?'♫':file.preview_kind==='video'?'▷':'▤'}</span>{file.preview_kind==='image'&&file.available&&!offline&&!brokenThumbs.has(file.file_id)?<img className="fileshare-file-thumb" loading="lazy" decoding="async" alt="" src={'/api/fileshare/files/'+file.file_id+'/thumbnail'} onError={()=>setBrokenThumbs(current=>{const next=new Set(current);next.add(file.file_id);return next;})}/>:null}
+       {file.preview_kind==='image'&&file.available&&!offline&&!brokenThumbs.has(file.file_id)?<img className="fileshare-file-thumb" loading="lazy" decoding="async" alt="" src={'/api/fileshare/files/'+file.file_id+'/thumbnail'} onError={()=>setBrokenThumbs(current=>{const next=new Set(current);next.add(file.file_id);return next;})}/>:<span className="fileshare-file-icon" aria-hidden="true">{file.preview_kind==='audio'?'♫':file.preview_kind==='video'?'▷':'▤'}</span>}
        <strong dir="auto" title={file.name}>{file.name}</strong></button>
       <div className="file-library-file-meta">
       <small className="file-library-file-size">{formatFileBytes(file.size)}{file.duration_ms?' · '+libraryLocatorLabel({kind:'time',start:file.duration_ms/1000}):''}</small>
       {file.original_name&&file.original_name!==file.name?<small className="file-library-file-original">{text.original}: {file.original_name}</small>:null}
       {(file.origins||[]).length>1?<small className="file-library-file-provenance">{text.provenance}: {file.origins.length}</small>:null}
       <time dateTime={file.event_at||file.created_at} title={file.event_at||file.created_at}>{new Date(file.event_at||file.created_at).toLocaleString(language,{timeZoneName:'short'})}</time>
-      <small className="file-library-file-source">{file.origins?.[0]?.agent_name||text.manual}</small>
+      <small className={'file-library-file-source'+(origin?.direction==='sent'?' is-sent':origin?.direction==='received'?' is-received':'')} title={sourceLabel}>{sourceLabel}</small>
       </div>
       {file.available&&!file.trashed_at?<a href={fileShareContentUrl(file.file_id,true)} download={file.name} onClick={event=>{if(/^blob:/.test(event.currentTarget.getAttribute('href')||''))return;event.preventDefault();void saveFile(file);}}>{baseText.download}</a>:null}
       {(file.matches||[]).slice(0,3).map((hit,index)=><button key={index} type="button" className="file-library-hit" onClick={()=>openFile(file,hit.locator)} disabled={!file.available}>
@@ -343,7 +369,7 @@ export function FileLibraryMode({initialLibrary,language='en',agents=[],connecti
         <button type="button" disabled={offline} onClick={()=>openDialog('trash',file)}>{text.trash}</button></>:
        <><button type="button" disabled={offline} onClick={()=>void mutate(file,'/restore','POST')}>{text.restore}</button><button type="button" disabled={offline} onClick={()=>openDialog('purge',file)}>{text.purge}</button></>}
       </div>:null}
-     </article>)}</div></section>)}
+     </article>;})}</div></section>)}
     {!offline&&pageCount>1?<nav className="file-library-pagination" aria-label={baseText.previewPage}><button type="button" disabled={!filters.offset||loading} onClick={()=>setFilters(current=>({...current,offset:Math.max(0,current.offset-60)}))}>{text.previous}</button>
      <span>{Math.floor((filters.offset||0)/60)+1} / {pageCount}</span><button type="button" disabled={library.next_offset===null||library.next_offset===undefined||loading} onClick={()=>setFilters(current=>({...current,offset:library.next_offset}))}>{text.next}</button></nav>:null}
     {(library.uploads||[]).length?<section><h2>{text.uploads}</h2><p>{text.resumeHint}</p>{library.uploads.map(row=><div className="file-library-upload" key={row.id}><span>{row.name} · {formatFileBytes(row.offset)} / {formatFileBytes(row.size)}</span>

@@ -47,8 +47,8 @@ const search=async(page,value)=>{await page.getByRole('searchbox',{name:'Search 
 const menu=async(page,name)=>{await page.getByRole('button',{name:'File actions: '+name,exact:true}).click();};
 test('server full-text search reaches content beyond filenames and retained selection spans pages',async t=>{
  const page=await open(t);await search(page,'crimson-library-needle');await page.getByText('original-note.txt',{exact:true}).first().waitFor();assert.equal(await page.locator('.file-library-hit').count(),1);
- await search(page,'');await page.getByRole('button',{name:'Select this page',exact:true}).click();assert.equal(await page.getByText('60 selected',{exact:true}).count(),1);
- await page.getByRole('button',{name:'Next page',exact:true}).click();await page.getByRole('button',{name:'Select this page',exact:true}).click();assert.equal(await page.getByText('63 selected',{exact:true}).count(),1);
+ await search(page,'');await page.getByRole('checkbox',{name:'Select this page',exact:true}).click();assert.equal(await page.getByText('60 selected',{exact:true}).count(),1);
+ await page.getByRole('button',{name:'Next page',exact:true}).click();await page.getByRole('checkbox',{name:'Select this page',exact:true}).click();assert.equal(await page.getByText('63 selected',{exact:true}).count(),1);
 });
 test('search opens the actual deep workbook cell instead of a truncated first-page preview',async t=>{
  const page=await open(t);await search(page,'deep-cell-needle');await page.locator('.file-library-hit').first().click();
@@ -63,8 +63,7 @@ test('metadata remains revision checked and recycle bin restore retains searchab
 test('mobile filters fit the viewport and collection continues with no browser open',async t=>{
  const page=await open(t,{mobile:true});await page.getByRole('button',{name:'Filters',exact:true}).click();const sheet=await page.getByRole('dialog').boundingBox();assert.ok(sheet.x>=-1&&sheet.x+sheet.width<=391);await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await page.getByRole('button',{name:'Collection settings',exact:true}).click();
- const dialog=page.getByRole('dialog');assert.equal(await dialog.getByRole('checkbox',{name:'Synthetic HASHI',exact:true}).count(),0,'the machine picker is gone');
+ assert.equal(await page.getByTestId('collection-summary').count(),0,'the unused collection settings button is gone');
  await page.close();published=true;
  await new Promise((resolve,reject)=>{const deadline=Date.now()+5000;const poll=()=>{if(store.query({q:'historic-source'}).files.some(file=>file.available))resolve();else if(Date.now()>deadline)reject(new Error('Server collector did not retain the historic file'));else setTimeout(poll,50);};poll();});
  assert.equal(store.query({q:'historic-source'}).files[0].event_at,'2000-01-01T00:00:00.000Z');
