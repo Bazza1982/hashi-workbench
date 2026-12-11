@@ -1,5 +1,8 @@
 ﻿const now = Date.parse('2026-12-11T22:10:00.000Z');
-const make = (id, name, kind, size, agent) => ({file_id: id, name, size, preview_kind: kind, available: true, content_status: 'ready', retention: 'manual', created_at: new Date(now).toISOString(), event_at: new Date(now).toISOString(), origins: [{agent_name: agent}], favorite: false, duration_ms: 0, folder: null, trashed_at: null, matches: []});
+// Every surface addresses a file by its id, and the shared contract only builds a URL for a real v4 UUID,
+// so the fixture must hand out ids of that shape or the download control renders an empty href.
+const uuidFor = short => `00000000-0000-4000-8000-${String(short).replace(/[^0-9a-f]/gi, '').padStart(12, '0')}`;
+const make = (id, name, kind, size, agent) => ({file_id: uuidFor(id), name, size, preview_kind: kind, available: true, content_status: 'ready', retention: 'manual', created_at: new Date(now).toISOString(), event_at: new Date(now).toISOString(), origins: [{agent_name: agent}], favorite: false, duration_ms: 0, folder: null, trashed_at: null, matches: []});
 export const files = [
   make('f-1', 'launch-hero-shot-final-final-v3.png', 'image', 2441200, 'Angie'),
   make('f-2', 'quarterly-report-2026-q4-signed.pdf', 'document', 881233, 'Chloe'),

@@ -34,7 +34,7 @@ export function createRemoteSource({ registry, gateway } = {}) {
   // Resolving the origin proves the row still points at the instance that holds the bytes. A caller that
   // answers from local metadata alone (a 304 for a matching validator) has to run this first: rebinding a
   // connection leaves the indexed metadata, and therefore the ETag, untouched while the bytes move.
-  function locate(record) {
+  async function locate(record) {
     const origin = originOf(record);
     const connection = registry.get(origin.connection_id);
     if (!connection) throw unavailable(404);
@@ -43,15 +43,28 @@ export function createRemoteSource({ registry, gateway } = {}) {
     // unreachable, and a caller answering from local metadata alone would keep replying 304.
     if (connection.enabled === false) throw unavailable(503, 'The instance that holds this file is disabled.');
     const binding = fileLibraryConnectionBinding(registry, connection);
-    if (origin.binding !== binding
-      || String(origin.instance_id || '').toLowerCase() !== String(connection.instance || '').toLowerCase()) {
+    if (origin.binding !== binding) throw unavailable(409, 'The instance that holds this file has changed.');
+    // A HashiConnectionRegistry record keeps id, display_name and remote_url only: it has no instance name,
+    // so comparing the origin against connection.instance compared it against '' and refused every remote
+    // file. Ask the instance itself instead, and use a record-supplied name only as a fallback.
+    const expected = await verifiedInstanceOf(connection);
+    if (expected && String(origin.instance_id || '').toLowerCase() !== String(expected).toLowerCase()) {
       throw unavailable(409, 'The instance that holds this file has changed.');
     }
     return { origin, connection };
   }
 
+  /** The instance id that can vouch for this connection, or null when nothing can. */
+  async function verifiedInstanceOf(connection) {
+    if (typeof gateway?.verifiedInstanceId === 'function') {
+      const verified = await gateway.verifiedInstanceId(connection.id).catch(() => null);
+      if (verified) return verified;
+    }
+    return connection.instance || null;
+  }
+
   async function open(record, { signal, range, download } = {}) {
-    const { origin, connection } = locate(record);
+    const { origin, connection } = await locate(record);
     // A direct download or a ZIP asks the origin for its download bound: the inline one caps
     // inlineable types (HASHI: 25 MiB), so a larger attachment would fail mid-stream.
     const route = '/api/transcript/' + encodeURIComponent(origin.agent_id) + '/attachments/'

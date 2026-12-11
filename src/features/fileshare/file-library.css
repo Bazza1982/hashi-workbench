@@ -34,6 +34,7 @@
 .file-library-layout.has-preview {grid-template-columns:180px minmax(300px,1fr) minmax(320px,38%);}
 .file-library-preview-pane {position:sticky;top:0;max-height:calc(100dvh - 180px);overflow:auto;min-width:0;padding:12px;border:1px solid var(--ui-border-subtle,#8885);border-radius:14px;overscroll-behavior:contain;}
 .file-library-preview-pane header,.file-library-preview-pane>nav {display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;}
+.file-library-preview-pane header {position:sticky;top:0;z-index:2;background:var(--ui-surface-panel);padding-block:4px;}
 .file-library-preview-pane header strong {flex:1;overflow-wrap:anywhere;min-width:0;}
 .file-library-image-preview {min-height:200px;max-height:55vh;overflow:auto;display:grid;place-items:center;}
 .file-library-image-preview img {width:100%;height:auto;transform-origin:center;}

@@ -9,13 +9,14 @@ import JSZip from 'jszip';
 import { FileLibraryStore } from './fileshare_library_store.js';
 import { createFileShareRouter } from './fileshare_routes.js';
 import { fileLibraryConnectionBinding } from './fileshare_library_source.js';
+import { HashiConnectionRegistry } from './hashi_connections.js';
 
 const BYTES = Buffer.from('remote bytes');
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-fs-remote-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const connection = { id: 'hashi4', instance: 'HASHI4', remote_url: 'http://10.0.0.4:3300', enabled: true };
+  const connection = { id: 'hashi4', display_name: 'HASHI 4', remote_url: 'http://10.0.0.4:3300', enabled: true };
   const registry = { sharedToken: () => 'shared-token', get: id => (id === connection.id ? connection : null) };
   const store = new FileLibraryStore({ root: path.join(root, 'shared') });
   const origin = {
@@ -36,9 +37,10 @@ function fixture(t) {
 }
 
 /** A stand-in origin instance: it records what the proxy asked for and answers like HASHI does. */
-function fakeGateway(t, { honourRange = false, contentType = 'text/plain', disposition = '', body = BYTES, inlineLimit = 0 } = {}) {
+function fakeGateway(t, { honourRange = false, contentType = 'text/plain', disposition = '', body = BYTES, inlineLimit = 0, instance = 'HASHI4' } = {}) {
   const calls = [];
   const gateway = {
+    async verifiedInstanceId() { return instance; },
     async request(apiPath, init = {}, connectionId) {
       calls.push({ apiPath, init, connectionId });
       const download = /[?&]download=1/.test(apiPath);
@@ -197,23 +199,24 @@ test('an invalid preview page is rejected before the origin is contacted', async
   assert.equal(calls.length, 0);
 });
 
-test('a thumbnail of an indexed image stays local instead of pulling the original', async t => {
+test('a thumbnail of an indexed image comes from its origin bytes, and only once', async t => {
   const { store, registry, origin } = fixture(t);
   const { gateway, calls } = fakeGateway(t);
   const base = await serve(t, { store, registry, gateway });
   const indexed = store.indexOrigin({ ...origin, filename: 'shot.png' });
 
-  // Every image row asks for its tile while the list renders, so this must not fetch the bytes.
+  // A real tile is worth one fetch; what must never happen is a fetch per list render or a placeholder
+  // standing in for bytes the user can see. These bytes are not an image, so the tile falls back.
   const response = await fetch(base + '/files/' + indexed.file_id + '/thumbnail', { redirect: 'manual' });
   assert.equal(response.status, 200);
-  assert.match(response.headers.get('content-type') || '', /image\/svg\+xml/);
-  assert.match(await response.text(), /<svg/);
-  assert.equal(calls.length, 0, 'the list must not pull the indexed original');
+  await response.arrayBuffer();
+  assert.equal(calls.length, 1, 'the tile reads the origin once');
 
   // The original is still reachable, but only because the caller asked for it explicitly.
   const original = await fetch(base + '/files/' + indexed.file_id + '/content');
   assert.equal(original.status, 200);
-  assert.equal(calls.length, 1);
+  await original.arrayBuffer();
+  assert.equal(calls.length, 2, 'the explicit read is the only other fetch');
 });
 
 test('a stale validator never skips the origin binding check', async t => {
@@ -493,4 +496,118 @@ test('a disabled origin connection never answers a conditional request with 304'
     { headers: { 'if-none-match': contentEtag } });
   assert.equal(again.status, 304);
   await again.arrayBuffer();
+});
+
+/**
+ * The production record has no instance field, and that is exactly why every remote file answered 409: the
+ * comparison read `connection.instance` (undefined) against the origin's instance id. This drives the real
+ * registry, so the shape is the shipping one rather than a hand-built object that happens to carry .instance.
+ */
+test('a real connection record still serves its indexed file', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-fs-real-registry-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const registry = new HashiConnectionRegistry({
+    env: {
+      HASHI_WORKBENCH_CONNECTIONS_JSON: JSON.stringify([{ id: 'hashi4', remote_url: 'http://10.0.0.4:3300' }]),
+      HASHI_REMOTE_SHARED_TOKEN: 'shared-token',
+    },
+    stateDir: root,
+  });
+  const connection = registry.get('hashi4');
+  assert.equal(connection.instance, undefined, 'a real record must not carry an instance name');
+  const store = new FileLibraryStore({ root: path.join(root, 'shared') });
+  const origin = {
+    source_key: 'hashi4:haruka:m-1:a-1',
+    connection_id: 'hashi4',
+    agent_id: 'haruka',
+    message_id: 'm-1',
+    attachment_id: 'a-1',
+    instance_id: 'HASHI4',
+    binding: fileLibraryConnectionBinding(registry, connection),
+    direction: 'inbound',
+    timestamp: '2026-12-08T01:00:00.000Z',
+    filename: 'brief.txt',
+    size_bytes: BYTES.length,
+    sha256: 'a'.repeat(64),
+  };
+  const { gateway } = fakeGateway(t);
+  const base = await serve(t, { store, registry, gateway });
+  const indexed = store.indexOrigin(origin);
+  const response = await fetch(base + '/files/' + indexed.file_id + '/content');
+  assert.equal(response.status, 200, 'a real connection record must not refuse its own indexed file');
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), BYTES);
+});
+
+test('an origin that reports another instance is still refused', async t => {
+  const { store, registry, origin } = fixture(t);
+  const { gateway } = fakeGateway(t, { instance: 'HASHI9' });
+  const base = await serve(t, { store, registry, gateway });
+  const indexed = store.indexOrigin(origin);
+  const response = await fetch(base + '/files/' + indexed.file_id + '/content');
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error_code, 'fileshare_source_unavailable');
+});
+
+test('a gateway that cannot name the instance does not turn a good file into a refusal', async t => {
+  const { store, registry, origin } = fixture(t);
+  const { gateway } = fakeGateway(t, { instance: null });
+  const base = await serve(t, { store, registry, gateway });
+  const indexed = store.indexOrigin(origin);
+  const response = await fetch(base + '/files/' + indexed.file_id + '/content');
+  assert.equal(response.status, 200);
+  await response.arrayBuffer();
+});
+
+test('an indexed image is thumbnailed from its real bytes, not a placeholder', async t => {
+  const { root, store, registry } = fixture(t);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const origin = {
+    source_key: 'hashi4:haruka:m-1:a-2',
+    connection_id: 'hashi4',
+    agent_id: 'haruka',
+    message_id: 'm-1',
+    attachment_id: 'a-2',
+    instance_id: 'HASHI4',
+    binding: fileLibraryConnectionBinding(registry, registry.get('hashi4')),
+    direction: 'inbound',
+    timestamp: '2026-12-08T01:00:00.000Z',
+    filename: 'shot.png',
+    size_bytes: png.length,
+    sha256: 'b'.repeat(64),
+  };
+  const { gateway } = fakeGateway(t, { body: png, contentType: 'image/png' });
+  const base = await serve(t, { store, registry, gateway });
+  const indexed = store.indexOrigin(origin);
+  const response = await fetch(base + '/files/' + indexed.file_id + '/thumbnail');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type') || '', /image\/webp/);
+  const body = Buffer.from(await response.arrayBuffer());
+  assert.ok(body.length > 0);
+  assert.notEqual(body.length, 0);
+  void root;
+});
+
+test('a thumbnail whose bytes cannot be read falls back to the generic tile', async t => {
+  const { store, registry } = fixture(t);
+  const origin = {
+    source_key: 'hashi4:haruka:m-1:a-3',
+    connection_id: 'hashi4',
+    agent_id: 'haruka',
+    message_id: 'm-1',
+    attachment_id: 'a-3',
+    instance_id: 'HASHI4',
+    binding: fileLibraryConnectionBinding(registry, registry.get('hashi4')),
+    direction: 'inbound',
+    timestamp: '2026-12-08T01:00:00.000Z',
+    filename: 'gone.png',
+    size_bytes: 1024,
+    sha256: 'c'.repeat(64),
+  };
+  const gateway = { async verifiedInstanceId() { return 'HASHI4'; }, async request() { throw new Error('offline'); } };
+  const base = await serve(t, { store, registry, gateway });
+  const indexed = store.indexOrigin(origin);
+  const response = await fetch(base + '/files/' + indexed.file_id + '/thumbnail');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type') || '', /image\/svg\+xml/);
+  await response.arrayBuffer();
 });

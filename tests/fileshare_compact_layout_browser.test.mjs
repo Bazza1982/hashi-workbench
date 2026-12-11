@@ -249,3 +249,22 @@ test('a grid card reads chrome, picture, name, facts, then download', async () =
   assert.deepEqual(report, [], 'grid cards must read chrome, picture, name, facts, then download: ' + report.join('; '));
   await page.screenshot({path: shot('_fileshare_desktop_grid.png')});
 });
+
+test('a refused download is reported in place instead of navigating to the refusal', async () => {
+  const page = await open({ width: 1440, height: 900 });
+  const before = page.url();
+  let navigated = false;
+  page.on('framenavigated', frame => { if (frame === page.mainFrame() && frame.url() !== before) navigated = true; });
+  const requested = page.waitForRequest(r => r.url().includes('/content?download=1'), { timeout: 5000 });
+  await page.getByRole('link', { name: 'Download', exact: true }).first().click();
+  await requested;
+  const error = page.locator('[data-testid="fileshare-operation-error"]');
+  let shown = false;
+  try { await error.waitFor({ timeout: 5000 }); shown = true; } catch { shown = false; }
+  if (!shown) console.error('DOWNLOAD GUARD STATE: ' + (await page.locator('body').innerText()).slice(-1200));
+  assert.ok(shown, 'the refusal is reported in place');
+  assert.equal(navigated, false, 'the page must not navigate to the refusal');
+  assert.equal(page.url(), before);
+  assert.match((await error.textContent()) || '', /download could not start/i);
+  await page.close();
+});

@@ -24,9 +24,18 @@ function useLibraryNarrowView(){const [narrow,setNarrow]=useState(()=>window.mat
 const defaults={view:'all',q:'',sort:'newest',offset:0,limit:60};
 function viewPreferences(){try{const raw=JSON.parse(sessionStorage.getItem('workbench.file-library-view.v1')||'{}');return raw&&typeof raw==='object'?raw:{};}catch{return {};}}
 const fieldName={kind:'type',agent_identity:'agent',connection_id:'source',content_status:'content',min_size:'sizeFrom',max_size:'sizeTo',min_duration:'durationFrom',max_duration:'durationTo'};
-function zipDownload(files) {
- if(files.length===1){const link=document.createElement('a');link.href=fileShareContentUrl(files[0].file_id,true);link.download=files[0].name;document.body.append(link);link.click();link.remove();return;}
- const form=document.createElement('form');form.method='POST';form.action='/api/fileshare/download';const field=document.createElement('input');field.type='hidden';field.name='selection';field.value=JSON.stringify(files.map(file=>file.file_id));form.append(field);document.body.append(form);form.submit();form.remove();
+/** Hands a fetched body to the browser as a file. */
+function saveBlob(blob,name) {
+ const url=URL.createObjectURL(blob),link=document.createElement('a');
+ link.href=url;link.download=name||'download';document.body.append(link);link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+/** Fetches first and only then saves: a refusal must be reported in place, never by navigating the page to
+ *  it, because an installed (PWA) window has no way back from a bare JSON body. */
+async function fetchSave(url,name,init) {
+ const response=await fetch(url,{credentials:'same-origin',...(init||{})});
+ if(!response.ok){let detail='';try{const data=await response.json();detail=data?.message||data?.error||'';}catch{}throw new Error(detail||'download_failed');}
+ saveBlob(await response.blob(),name);
 }
 export function FileLibraryMode({initialLibrary,language='en',agents=[],connectionId,onBack,onSendToAgent,onSendToCanvas}) {
  const baseText=fileShareText(language),text=fileLibraryText(language),narrow=useLibraryNarrowView();
@@ -36,6 +45,9 @@ export function FileLibraryMode({initialLibrary,language='en',agents=[],connecti
  const [query,setQuery]=useState(()=>viewPreferences().filters?.q||''),[layout,setLayout]=useState(()=>viewPreferences().layout||'list'),[group,setGroup]=useState(()=>viewPreferences().group||'none');
  const [selected,setSelected]=useState([]),[dialog,setDialog]=useState(null),[value,setValue]=useState(''),[secondary,setSecondary]=useState('');
  const [error,setError]=useState(''),[syncError,setSyncError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false);
+ const reportDownloadFailure=failure=>setError(failure?.message&&failure.message!=='download_failed'?failure.message:baseText.downloadFailed);
+ const saveFile=async file=>{try{await fetchSave(fileShareContentUrl(file.file_id,true),file.name);}catch(failure){reportDownloadFailure(failure);}};
+ const saveBatch=async files=>{if(files.length===1)return saveFile(files[0]);try{await fetchSave('/api/fileshare/download','fileshare.zip',{method:'POST',body:new URLSearchParams({selection:JSON.stringify(files.map(file=>file.file_id))})});}catch{setError(baseText.downloadFailed);}};
  const [progress,setProgress]=useState(null),[batchResult,setBatchResult]=useState(null),[viewer,setViewer]=useState(null),[source,setSource]=useState(null);
  const [audio,setAudio]=useState(null),[queue,setQueue]=useState([]),[deviceFiles,setDeviceFiles]=useState([]);
  const [menu,setMenu]=useState(null),[dragging,setDragging]=useState(false);
@@ -327,7 +339,7 @@ export function FileLibraryMode({initialLibrary,language='en',agents=[],connecti
       <time dateTime={file.event_at||file.created_at} title={file.event_at||file.created_at}>{new Date(file.event_at||file.created_at).toLocaleString(language,{timeZoneName:'short'})}</time>
       <small className="file-library-file-source">{file.origins?.[0]?.agent_name||text.manual}</small>
       </div>
-      {file.available&&!file.trashed_at?<a href={fileShareContentUrl(file.file_id,true)} download={file.name}>{baseText.download}</a>:null}
+      {file.available&&!file.trashed_at?<a href={fileShareContentUrl(file.file_id,true)} download={file.name} onClick={event=>{if(/^blob:/.test(event.currentTarget.getAttribute('href')||''))return;event.preventDefault();void saveFile(file);}}>{baseText.download}</a>:null}
       {(file.matches||[]).slice(0,3).map((hit,index)=><button key={index} type="button" className="file-library-hit" onClick={()=>openFile(file,hit.locator)} disabled={!file.available}>
        <span>{text.location} {libraryLocatorLabel(hit.locator)}</span><q>{hit.text}</q></button>)}
       {menu===file.file_id?<div className="fileshare-actions" onKeyDown={event=>{if(event.key==='Escape')setMenu(null);}}>
@@ -350,7 +362,7 @@ export function FileLibraryMode({initialLibrary,language='en',agents=[],connecti
    </section>
    {viewer&&!narrow&&!expanded?<FileLibraryPreviewPane viewer={viewer} text={text} baseText={baseText} language={language} offline={offline} onClose={closePreview} onExpand={()=>setExpanded(true)} onDetails={()=>openDialog("details",library.files.find(row=>row.file_id===viewer.file.file_id)||viewer.file)} onPosition={position} onSeek={locator=>openFile(viewer.file,locator)}/>:null}
   </div>
-  {audio?<FileLibraryPlayer request={audio} text={text} onPosition={position} onClose={()=>{setAudio(null);setQueue([]);}} onEnded={()=>{if(queue.length){setAudio({file:queue[0],start:0,play:true});setQueue(current=>current.slice(1));}}}/>:null}
+  {audio?<FileLibraryPlayer request={audio} text={text} baseText={baseText} onPosition={position} onClose={()=>{setAudio(null);setQueue([]);}} onEnded={()=>{if(queue.length){setAudio({file:queue[0],start:0,play:true});setQueue(current=>current.slice(1));}}}/>:null}
   {viewer&&(narrow||expanded)?<SharedFilePreview file={viewer.file} language={language} initialLocator={viewer.locator} onClose={closePreview}
    mediaPreview={viewer.file.preview_kind==='video'?<FileLibraryPlayer video request={{file:viewer.file,start:viewer.locator?.start??viewer.file.playback_position??0,play:false}} text={text} onPosition={position}/>:null}/>:null}
   {dialog?.type==='filters'?<LibraryFilters filters={filters} library={library} text={text} baseText={baseText} onClose={()=>setDialog(null)} onApply={next=>{setQuery(next.q||'');applyFilters(next);setDialog(null);}}/>:null}
@@ -362,7 +374,7 @@ export function FileLibraryMode({initialLibrary,language='en',agents=[],connecti
    text={baseText} busy={busy} onClose={()=>setDialog(null)} onSubmit={['downloads','link'].includes(dialog.type)?undefined:()=>void submitDialog()}
    submitDisabled={['agent','folder','view','rename'].includes(dialog.type)&&!value.trim()}>
    {dialog.type==='trash'?<><p>{text.trashConfirm}</p><p>{dialog.file?dialog.file.name:selected.length+' '+text.count}</p></>:dialog.type==='purge'?<><p>{text.purgeConfirm}</p><strong>{dialog.file.name}</strong><p>{formatFileBytes(dialog.file.size)}</p></>:
-    dialog.type==='downloads'?dialog.batches.map((batch,index)=><p key={index}><button type="button" onClick={()=>offline?batch.forEach(file=>zipDownload([file])):zipDownload(batch)}>{index+1}. {batch.length===1?batch[0].name:batch.length+' '+text.count} · {formatFileBytes(batch.reduce((sum,file)=>sum+file.size,0))}</button></p>):
+    dialog.type==='downloads'?dialog.batches.map((batch,index)=><p key={index}><button type="button" onClick={()=>offline?batch.forEach(file=>void saveFile(file)):void saveBatch(batch)}>{index+1}. {batch.length===1?batch[0].name:batch.length+' '+text.count} · {formatFileBytes(batch.reduce((sum,file)=>sum+file.size,0))}</button></p>):
     dialog.type==='agent'?<><select aria-label={baseText.chooseAgent} value={value} onChange={event=>setValue(event.target.value)}><option value="">{baseText.chooseAgent}</option>{agents.map(agent=><option key={agent.id} value={agent.id}>{agent.displayName||agent.name||agent.id}</option>)}</select><p>{baseText.agentDestination}</p></>:
     <>{dialog.type!=='batchFolder'?<label>{dialog.type==='rename'?text.newName:dialog.type==='batchTags'?text.tag:dialog.type==='reference'||dialog.type==='relocate'?baseText.path:baseText.name}
      <input autoFocus value={value} readOnly={dialog.type==='link'} onChange={event=>setValue(event.target.value)}/>{dialog.type==='rename'?<small>{splitFileShareName(dialog.file.name).extension} · {baseText.extensionKept}</small>:null}</label>:null}

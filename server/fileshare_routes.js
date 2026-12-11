@@ -125,7 +125,7 @@ export function createFileShareRouter({ store = new FileLibraryStore(), env = pr
     try {
       // A matching validator must not answer before the binding check: rebinding the connection keeps the
       // indexed metadata and its ETag identical while the bytes now live on another instance.
-      remoteSource.locate(record);
+      await remoteSource.locate(record);
       // The row keeps no local stat, so freshness and range limits come from the indexed size.
       const stat = { size: record.size, mtime: new Date(record.modified_at || record.created_at || Date.now()) };
       const etag = fileShareValidator(record, stat);
@@ -163,7 +163,7 @@ export function createFileShareRouter({ store = new FileLibraryStore(), env = pr
     try {
       // Same rule as content: the binding is proven before any cached answer, so a rebound origin cannot
       // keep serving a 304 for a validator that only describes local metadata.
-      remoteSource.locate(record);
+      await remoteSource.locate(record);
       const page = Number(req.query.page ?? 0);
       if (!/^\d+$/.test(String(req.query.page ?? '0')) || !Number.isSafeInteger(page) || page >= FILESHARE_PREVIEW_LIMITS.pages) throw new FileShareError('fileshare_preview_page','Choose a valid preview page.',400);
       const cell = req.query.cell;
@@ -235,6 +235,21 @@ export function createFileShareRouter({ store = new FileLibraryStore(), env = pr
     // A list renders every image row, so this must never stream the original: the tile is local and the
     // bytes are fetched only once the user opens, plays or downloads the entry.
     if (remote) {
+      // An indexed image gets a real thumbnail: the bytes come from the instance that holds them and are
+      // shrunk here. Only an unreadable or undecodable entry falls back to the generic tile.
+      let tile = null;
+      try {
+        if (fileSharePreviewKind(remote) === 'image' && !(Number(remote.size) > 20 * 1024 ** 2)) {
+          const bytes = await remoteSource.buffer(remote, { limit: 20 * 1024 ** 2 });
+          tile = await sharp(bytes, { limitInputPixels: 40_000_000 }).rotate()
+            .resize(240, 160, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 75 }).toBuffer();
+        }
+      } catch { tile = null; }
+      if (tile) {
+        res.set('X-Content-Type-Options','nosniff').set('Cache-Control','public, max-age=86400').type('image/webp')
+          .set('Content-Length',String(tile.length)).end(tile);
+        return;
+      }
       res.set('X-Content-Type-Options','nosniff').set('Cache-Control','public, max-age=86400').type('image/svg+xml')
         .set('Content-Length',String(INDEXED_THUMBNAIL.length)).end(INDEXED_THUMBNAIL);
       return;

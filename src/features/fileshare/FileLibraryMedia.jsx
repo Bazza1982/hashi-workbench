@@ -4,7 +4,7 @@ import {FileShareDialog} from './FileShareViews.jsx';
 import {HistoryBody} from '../chat-search/SearchHistory.jsx';
 import {searchText} from '../chat-search/searchText.js';
 import {shareRequest} from './fileShareClient.js';
-export function FileLibraryPlayer({request,text,onPosition,onClose,onEnded,video=false}) {
+export function FileLibraryPlayer({request,text,baseText={},onPosition,onClose,onEnded,video=false}) {
  const node=useRef(null),lastSaved=useRef(0),[error,setError]=useState(''),[playing,setPlaying]=useState(false),[elapsed,setElapsed]=useState(0),[duration,setDuration]=useState(0);
  const time=value=>{const seconds=Math.max(0,Math.floor(Number(value)||0));return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');};
  const {file,start=0,play=false}=request;
@@ -16,17 +16,17 @@ export function FileLibraryPlayer({request,text,onPosition,onClose,onEnded,video
   <strong>{file.name}</strong>
   <Media key={file.file_id} ref={node} controls={video} autoPlay={false} preload="metadata" src={fileShareContentUrl(file.file_id)} onLoadedMetadata={ready}
    onTimeUpdate={()=>{setElapsed(Number.isFinite(node.current?.currentTime)?node.current.currentTime:0);save(false);}} onPlay={()=>setPlaying(true)} onPause={()=>{setPlaying(false);save(true);}} onEnded={()=>{save(true);onEnded?.();}} onError={()=>setError(text.playError)}/>
-  {!video?<div className="file-library-audio-controls"><button type="button" aria-label={playing?text.pause:text.play} onClick={()=>{if(node.current.paused)void node.current.play().catch(()=>setError(text.playError));else node.current.pause();}}>{playing?text.pause:text.play}</button>
+  {!video&&!error?<div className="file-library-audio-controls"><button type="button" aria-label={playing?text.pause:text.play} onClick={()=>{if(node.current.paused)void node.current.play().catch(()=>setError(text.playError));else node.current.pause();}}>{playing?text.pause:text.play}</button>
    <span>{time(elapsed)}</span><input type="range" aria-label={text.location} min="0" max={duration||1} step="0.1" value={Math.min(elapsed,duration||1)} disabled={!duration}
     onChange={event=>{node.current.currentTime=Number(event.target.value);setElapsed(Number(event.target.value));save(true);}}/><span>{duration?time(duration):"—"}</span></div>:null}
-  <div className="file-library-player-tools">
+  {error?null:<div className="file-library-player-tools">
    <button type="button" onClick={()=>{node.current.currentTime=Math.max(0,node.current.currentTime-15);save(true);}}>{text.back15}</button>
    <button type="button" onClick={()=>{node.current.currentTime=Math.min(node.current.duration||Infinity,node.current.currentTime+15);save(true);}}>{text.forward15}</button>
    <label>{text.speed}<select defaultValue="1" onChange={event=>{node.current.playbackRate=Number(event.target.value);}}>
     {[0.5,0.75,1,1.25,1.5,2].map(value=><option key={value}>{value}</option>)}
    </select></label>
    {onClose?<button type="button" onClick={()=>{save(true);node.current?.pause();onClose();}}>{text.stop}</button>:null}
-  </div>{error?<div className="file-library-player-notice"><p role="status">{error}</p><a href={fileShareContentUrl(file.file_id,true)} download={file.name}>{text.download||text.playError}</a>{onClose?<button type="button" onClick={()=>{node.current?.pause();onClose();}}>{text.stop}</button>:null}</div>:null}
+  </div>}{error?<div className="file-library-player-notice"><p role="status">{error}</p><a href={fileShareContentUrl(file.file_id,true)} download={file.name}>{baseText.download||text.download||text.playError}</a>{onClose?<button type="button" onClick={()=>{node.current?.pause();onClose();}}>{text.stop}</button>:null}</div>:null}
  </section>;
 }
 export function FileLibrarySource({file,origin,text,baseText,language,onClose}) {

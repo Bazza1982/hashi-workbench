@@ -48,6 +48,7 @@ const en = {
   chooseAgent:'Choose an agent', agentUnavailable:'Connect to HASHI to send files to an agent.',
   attachmentLimit:'This file is too large for a chat attachment. Download it or use it in Canvas.',
   previewFailed:'Preview unavailable. You can still download this file.',
+  downloadFailed:'The download could not start. Check the connection and try again.',
   zipHint:'Select up to {count} files, with at most {size} in one download.',
 };
 const zhCN = {
@@ -100,6 +101,7 @@ const zhCN = {
   chooseAgent:'选择智能体', agentUnavailable:'连接 HASHI 后可发送文件给智能体。',
   attachmentLimit:'文件超过聊天附件限制，可下载或添加到画布。',
   previewFailed:'暂时无法预览，仍可下载此文件。',
+  downloadFailed:'下载未能开始，请检查连接后重试。',
   zipHint:'一次最多打包下载 {count} 个文件，总大小不超过 {size}。',
 };
 const zhTW = {
@@ -152,6 +154,7 @@ const zhTW = {
   chooseAgent:'選擇智慧體', agentUnavailable:'連接 HASHI 後可傳送檔案給智慧體。',
   attachmentLimit:'檔案超過聊天附件限制，可下載或新增到畫布。',
   previewFailed:'暫時無法預覽，仍可下載此檔案。',
+  downloadFailed:'下載未能開始，請檢查連線後重試。',
   zipHint:'一次最多打包下載 {count} 個檔案，總大小不超過 {size}。',
 };
 const ja = {
@@ -204,6 +207,7 @@ const ja = {
   chooseAgent:'エージェントを選択', agentUnavailable:'エージェントに送るには HASHI に接続してください。',
   attachmentLimit:'チャット添付の上限を超えています。ダウンロードするか Canvas に追加してください。',
   previewFailed:'プレビューできません。ファイルはダウンロードできます。',
+  downloadFailed:'ダウンロードを開始できませんでした。接続を確認して再度お試しください。',
   zipHint:'一度に最大 {count} ファイル、合計 {size} までダウンロードできます。',
 };
 export function fileShareText(language = 'en') {
