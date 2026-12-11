@@ -128,7 +128,8 @@
  .file-library-header .fileshare-primary-actions .file-library-host-action {grid-column:1/-1;grid-row:3;}
  .file-library-header .fileshare-primary-actions .file-library-collection {grid-column:1/-1;grid-row:1;}
  .file-library-header .fileshare-primary-actions>button:first-child {grid-column:1;grid-row:2;}
- .file-library-header .fileshare-primary-actions .fileshare-icon-button {grid-column:3;grid-row:2;}
+ .file-library-header .fileshare-primary-actions [data-testid="collection-summary"] {grid-column:2;grid-row:2;}
+ .file-library-header .fileshare-primary-actions .fileshare-icon-button:not([data-testid="collection-summary"]) {grid-column:3;grid-row:2;}
  .fileshare-primary-actions .file-library-collection {grid-column:1/-1;grid-row:1;justify-content:flex-start;}
  .file-library-toolbar-actions {display:flex;align-items:center;gap:var(--ui-space-2);overflow-x:auto;overscroll-behavior-x:contain;flex-wrap:nowrap;padding-bottom:2px;}
  .file-library-toolbar-actions>* {flex:0 0 auto;}
@@ -145,4 +146,170 @@
  .fileshare-dialog:has(.file-library-form-grid) {position:fixed;inset:auto 0 0;width:100%;max-width:100%;max-height:88dvh;margin:0;border-radius:20px 20px 0 0;box-sizing:border-box;}
  .file-library-toolbar>button {flex:1 1 auto;}
  .file-library-player {bottom:env(safe-area-inset-bottom,0px);}
+}
+
+/* FileShare: compact list rows + quiet gallery grid (2026-12 review r2) */
+.fileshare-file-icon[hidden]{display:none}
+
+/* ---- List: one deterministic row per file, nothing auto-placed ---- */
+.file-library-files.is-list{display:flex;flex-direction:column;gap:0}
+.file-library-files.is-list .fileshare-file{
+  position:relative;
+  display:grid;
+  grid-template-columns:32px minmax(0,1fr) minmax(0,120px) minmax(0,76px) minmax(0,150px) auto 28px;
+  align-items:center;
+  column-gap:var(--ui-space-2,8px);
+  min-height:48px;
+  padding:6px 8px;
+  border-block-end:1px solid var(--ui-border-subtle);
+}
+.file-library-files.is-list .fileshare-file > *{min-width:0}
+.file-library-files.is-list .fileshare-preview-button{
+  grid-column:1 / 3;grid-row:1;
+  display:grid;grid-template-columns:32px minmax(0,1fr);
+  align-items:center;column-gap:var(--ui-space-2,8px);
+  min-width:0;background:none;border:0;padding:0;margin:0;
+  text-align:start;font:inherit;color:inherit;cursor:pointer;
+}
+.file-library-files.is-list .fileshare-file-icon,
+.file-library-files.is-list .fileshare-file-thumb{
+  grid-column:1;grid-row:1;inline-size:32px;block-size:32px;min-height:32px;margin:0;
+}
+.file-library-files.is-list .fileshare-file-thumb{object-fit:cover;border-radius:var(--ui-radius-sm,6px)}
+.file-library-files.is-list .fileshare-file-icon{display:grid;place-items:center;font-size:18px;overflow:hidden}
+.file-library-files.is-list .fileshare-preview-button strong{
+  grid-column:2;grid-row:1;min-width:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;
+}
+.file-library-files.is-list .file-library-file-source{grid-column:3;grid-row:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ui-text-secondary);font-size:var(--ui-font-size-metadata,12px)}
+.file-library-files.is-list .file-library-file-size{grid-column:4;grid-row:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ui-text-secondary);font-size:var(--ui-font-size-metadata,12px)}
+.file-library-files.is-list time{grid-column:5;grid-row:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ui-text-secondary);font-size:var(--ui-font-size-metadata,12px)}
+.file-library-files.is-list a[download]{grid-column:6;grid-row:1;justify-self:end;white-space:nowrap}
+.file-library-files.is-list .fileshare-file-heading{
+  grid-column:7;grid-row:1;justify-self:end;
+  position:static;inset:auto;display:flex;gap:2px;align-items:center;
+  background:none;box-shadow:none;padding:0;margin:0;
+}
+.file-library-files.is-list .file-library-file-original,
+.file-library-files.is-list .file-library-file-provenance{display:none}
+
+/* ---- Grid: quiet card, actions in normal flow (never over the title) ---- */
+.file-library-files.is-grid .fileshare-file{
+  display:flex;flex-direction:column;gap:var(--ui-space-1,4px);
+  padding:var(--ui-space-2,8px);
+  border:1px solid var(--ui-border-subtle);border-radius:var(--ui-radius-card,12px);
+  background:var(--ui-surface-card);min-width:0;
+}
+.file-library-files.is-grid .fileshare-file-heading{
+  position:static;inset:auto;display:flex;gap:2px;align-items:center;
+  background:none;box-shadow:none;padding:0;margin:0;order:0;
+}
+.file-library-files.is-grid .fileshare-preview-button{
+  order:1;display:flex;flex-direction:column;gap:var(--ui-space-1,4px);
+  background:none;border:0;padding:0;margin:0;
+  font:inherit;color:inherit;text-align:start;cursor:pointer;min-width:0;
+}
+.file-library-files.is-grid .fileshare-file-thumb{inline-size:100%;block-size:96px;object-fit:cover;border-radius:var(--ui-radius-sm,6px)}
+.file-library-files.is-grid .fileshare-file-icon{inline-size:32px;block-size:32px;min-height:32px;display:grid;place-items:center;font-size:18px;margin:0}
+.file-library-files.is-grid .fileshare-preview-button strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.file-library-files.is-grid .file-library-file-source,
+.file-library-files.is-grid .file-library-file-size,
+.file-library-files.is-grid time{color:var(--ui-text-secondary);font-size:var(--ui-font-size-metadata,12px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-library-files.is-grid a[download]{align-self:flex-start}
+
+/* ---- Phones: two tidy lines, the name fully readable ---- */
+@media (max-width:760px){
+  .file-library-files.is-list .fileshare-file{
+    grid-template-columns:32px minmax(0,1fr) auto 28px;
+    grid-template-areas:"file file dl head" "src src size time";
+    row-gap:2px;
+  }
+  .file-library-files.is-list .fileshare-preview-button{grid-area:file}
+  .file-library-files.is-list .fileshare-preview-button strong{white-space:normal;overflow-wrap:anywhere}
+  .file-library-files.is-list .file-library-file-source{grid-area:src;grid-row:2}
+  .file-library-files.is-list .file-library-file-size{grid-area:size;grid-row:2;justify-self:end}
+  .file-library-files.is-list time{grid-area:time;grid-row:2;justify-self:end}
+  .file-library-files.is-list a[download]{grid-area:dl;justify-self:end}
+  .file-library-files.is-list .fileshare-file-heading{grid-area:head;justify-self:end}
+  .file-library-layout{grid-template-columns:minmax(0,1fr)}
+}
+@media (min-width:761px){
+  .file-library-files.is-list .fileshare-file-heading label,
+  .file-library-files.is-list .fileshare-file-heading button{min-height:0;height:22px;padding:0;display:grid;place-items:center;background:none;border:0}
+  .file-library-files.is-list .fileshare-file-heading input{inline-size:14px;block-size:14px;margin:0}
+}
+
+.file-library-files.is-list .fileshare-file{padding:4px 8px}
+.file-library-files.is-list .fileshare-preview-button{block-size:32px;padding:0;margin:0}
+.file-library-files.is-list a[download]{min-height:0;block-size:28px;padding-block:0;padding-inline:10px;display:inline-flex;align-items:center;justify-content:center}
+.file-library-player[data-player-failed]{padding-block:6px}
+.file-library-player[data-player-failed] .file-library-audio-controls{display:none}
+.file-library-player[data-player-failed] audio,
+.file-library-player[data-player-failed] video{block-size:0;overflow:hidden}
+@media (max-width:760px){
+  .file-library-files.is-list .fileshare-file{padding:4px 6px;align-content:center}
+  .file-library-files.is-list .fileshare-preview-button strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;white-space:normal;line-height:1.15}
+  .file-library-files.is-list .file-library-file-source,
+  .file-library-files.is-list .file-library-file-size,
+  .file-library-files.is-list time{font-size:11px;line-height:1.2}
+}
+
+.file-library-files.is-list .fileshare-file-icon,
+.file-library-files.is-list .fileshare-file-thumb{inline-size:28px;block-size:28px;min-height:28px;font-size:16px}
+.file-library-files.is-list .fileshare-preview-button{block-size:auto;grid-template-columns:28px minmax(0,1fr)}
+.file-library-files.is-list .fileshare-file{grid-template-columns:28px minmax(0,1fr) minmax(0,120px) minmax(0,76px) minmax(0,150px) auto 28px}
+
+@media (min-width:761px){
+  .file-library-files.is-list .fileshare-file{block-size:48px;min-height:48px;overflow:hidden}
+}
+
+@media (min-width:761px){
+  .file-library-files.is-list .fileshare-file-heading label,
+  .file-library-files.is-list .fileshare-file-heading button{height:28px;min-height:28px;min-width:28px}
+  .file-library-files.is-list .fileshare-file-heading input{inline-size:14px;block-size:14px}
+}
+@media (max-width:760px){
+  .file-library-files.is-list .fileshare-file{padding:3px 6px;row-gap:1px}
+}
+.file-library-player[data-player-failed]{padding-block:3px}
+
+@media (min-width:761px){
+  .file-library-files.is-list .fileshare-file{grid-template-columns:28px minmax(0,1fr) minmax(0,120px) minmax(0,76px) minmax(0,150px) minmax(0,96px) minmax(0,96px)}
+  .file-library-files.is-list a[download]{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .file-library-files.is-list .fileshare-file-heading{min-width:0;overflow:hidden}
+}
+
+@media (max-width:760px){
+  .file-library-files.is-list .fileshare-file{grid-template-columns:28px minmax(0,1fr) minmax(0,104px) minmax(0,96px)}
+  .file-library-files.is-list a[download]{min-width:0;overflow:hidden;text-overflow:ellipsis;justify-self:end}
+  .file-library-files.is-list .file-library-file-size{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .file-library-files.is-list time{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .file-library-files.is-list .fileshare-file-heading{min-width:0;overflow:hidden;justify-self:end}
+}
+
+@media (max-width:760px){
+  .file-library-files.is-list .fileshare-file-heading label,
+  .file-library-files.is-list .fileshare-file-heading button{height:30px;min-height:30px;min-width:28px;padding:0;background:none;border:0;display:grid;place-items:center}
+  .file-library-files.is-list .fileshare-file-heading input{inline-size:14px;block-size:14px;margin:0}
+  .file-library-files.is-list time,
+  .file-library-files.is-list .file-library-file-size{justify-self:stretch;text-align:end}
+}
+
+/* ---- Grid card reading order: chrome, picture, name, facts, download ---- */
+.file-library-files.is-list .file-library-file-meta{display:contents}
+.file-library-files.is-grid .file-library-file-meta{order:2;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;min-width:0}
+.file-library-files.is-grid .file-library-file-meta>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-library-files.is-grid .file-library-file-size{order:1}
+.file-library-files.is-grid .file-library-file-meta time{order:2}
+.file-library-files.is-grid .file-library-file-source{order:3}
+.file-library-files.is-grid a[download]{order:3}
+.file-library-files.is-grid .fileshare-actions{order:4}
+.file-library-files.is-grid .fileshare-file-icon[hidden]{display:none}
+/* ---- List: hit chips reachable inside the name column (desktop) ---- */
+@media (min-width:761px){
+ .file-library-files.is-list .fileshare-file{overflow:visible}
+ .file-library-files.is-list .fileshare-preview-button{display:flex;grid-column:1/3;grid-row:1;align-items:center;gap:6px;min-width:0;padding-inline-end:64px}
+ .file-library-files.is-list .fileshare-preview-button strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .file-library-files.is-list .file-library-hit{grid-column:2;grid-row:1;justify-self:end;align-self:center;height:22px;max-width:60px;padding:0 6px;font-size:11px;line-height:20px;border-radius:999px;overflow:hidden;white-space:nowrap;background:var(--ui-surface-control);border:1px solid var(--ui-border-subtle);color:var(--ui-text-secondary)}
+ .file-library-files.is-list .file-library-hit ~ .file-library-hit{display:none}
 }

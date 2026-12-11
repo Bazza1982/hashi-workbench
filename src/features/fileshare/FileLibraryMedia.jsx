@@ -12,7 +12,7 @@ export function FileLibraryPlayer({request,text,onPosition,onClose,onEnded,video
  const save=force=>{const current=node.current;if(current&&(force||Date.now()-lastSaved.current>5000)){lastSaved.current=Date.now();onPosition?.(file,current.currentTime);}};
  const ready=()=>{const current=node.current;if(!current)return;setDuration(Number.isFinite(current.duration)?current.duration:0);current.currentTime=Math.min(Math.max(0,start),Number.isFinite(current.duration)?current.duration:start);if(play)void current.play().catch(()=>setError(text.playError));};
  const Media=video?'video':'audio';
- return <section className={'file-library-player'+(video?' is-video':'')} aria-label={file.name}>
+ return <section className={'file-library-player'+(video?' is-video':'')} aria-label={file.name} data-player-failed={error?'true':undefined}>
   <strong>{file.name}</strong>
   <Media key={file.file_id} ref={node} controls={video} autoPlay={false} preload="metadata" src={fileShareContentUrl(file.file_id)} onLoadedMetadata={ready}
    onTimeUpdate={()=>{setElapsed(Number.isFinite(node.current?.currentTime)?node.current.currentTime:0);save(false);}} onPlay={()=>setPlaying(true)} onPause={()=>{setPlaying(false);save(true);}} onEnded={()=>{save(true);onEnded?.();}} onError={()=>setError(text.playError)}/>
@@ -26,7 +26,7 @@ export function FileLibraryPlayer({request,text,onPosition,onClose,onEnded,video
     {[0.5,0.75,1,1.25,1.5,2].map(value=><option key={value}>{value}</option>)}
    </select></label>
    {onClose?<button type="button" onClick={()=>{save(true);node.current?.pause();onClose();}}>{text.stop}</button>:null}
-  </div>{error?<p role="status">{error}</p>:null}
+  </div>{error?<div className="file-library-player-notice"><p role="status">{error}</p><a href={fileShareContentUrl(file.file_id,true)} download={file.name}>{text.download||text.playError}</a>{onClose?<button type="button" onClick={()=>{node.current?.pause();onClose();}}>{text.stop}</button>:null}</div>:null}
  </section>;
 }
 export function FileLibrarySource({file,origin,text,baseText,language,onClose}) {

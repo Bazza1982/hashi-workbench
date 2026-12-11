@@ -31,8 +31,9 @@ function zipDownload(files) {
 export function FileLibraryMode({initialLibrary,language='en',agents=[],connectionId,onBack,onSendToAgent,onSendToCanvas}) {
  const baseText=fileShareText(language),text=fileLibraryText(language),narrow=useLibraryNarrowView();
  const [expanded,setExpanded]=useState(false);
+ const [brokenThumbs,setBrokenThumbs]=useState(()=>new Set());
  const [library,setLibrary]=useState(initialLibrary),[filters,setFilters]=useState(()=>({...defaults,...viewPreferences().filters}));
- const [query,setQuery]=useState(()=>viewPreferences().filters?.q||''),[layout,setLayout]=useState(()=>viewPreferences().layout||'grid'),[group,setGroup]=useState(()=>viewPreferences().group||'none');
+ const [query,setQuery]=useState(()=>viewPreferences().filters?.q||''),[layout,setLayout]=useState(()=>viewPreferences().layout||'list'),[group,setGroup]=useState(()=>viewPreferences().group||'none');
  const [selected,setSelected]=useState([]),[dialog,setDialog]=useState(null),[value,setValue]=useState(''),[secondary,setSecondary]=useState('');
  const [error,setError]=useState(''),[syncError,setSyncError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false);
  const [progress,setProgress]=useState(null),[batchResult,setBatchResult]=useState(null),[viewer,setViewer]=useState(null),[source,setSource]=useState(null);
@@ -42,7 +43,7 @@ export function FileLibraryMode({initialLibrary,language='en',agents=[],connecti
  const viewerScroll=useRef(null);
  const playbackWrites=useRef(new Map()),filterKey=JSON.stringify(filters),offline=library.device_offline===true;
  const pageCount=Math.max(1,Math.ceil((library.total||0)/60));
- const badge=name=>name==='all'?library.library_total??undefined:((name==='favorites'?Boolean(filters.favorite):!filters.favorite&&!filters.folder&&filters.view===name)?library.total:undefined);
+ const badge=name=>name==='all'?library.total??undefined:((name==='favorites'?Boolean(filters.favorite):!filters.favorite&&!filters.folder&&filters.view===name)?library.total:undefined);
  const applyFilters=next=>{setFilters({...next,offset:0,limit:60});setSelected([]);};
  const message=error=>error?.code==='fileshare_conflict'||error?.message==='fileshare_conflict'?baseText.conflict
   :error?.message==='fileshare_upload_input_unavailable'?text.inputUnavailable
@@ -231,8 +232,8 @@ export function FileLibraryMode({initialLibrary,language='en',agents=[],connecti
    <div className="fileshare-primary-actions">
     <button type="button" data-ui-variant="primary" onClick={()=>input.current.click()} disabled={offline||Boolean(progress)}>{baseText.upload}</button>
     {library.host_references?<button type="button" className="file-library-host-action" disabled={offline||busy} onClick={()=>void hostFiles()}>{baseText.addReference}</button>:null}
-    <button type="button" className="file-library-collection" data-testid="collection-summary" aria-label={text.collectSettings} title={text.collectSettings} disabled={offline} onClick={()=>setDialog({type:'settings'})}>
-     <span className="file-library-collection-copy"><strong>{text.collectSettings}</strong></span></button>
+    <button type="button" className="fileshare-icon-button" data-ui-variant="quiet" data-testid="collection-summary" aria-label={text.collectSettings} title={text.collectSettings} disabled={offline} onClick={()=>setDialog({type:'settings'})}>
+     <span aria-hidden="true">⚙</span></button>
     <button type="button" className="fileshare-icon-button" data-ui-variant="quiet" aria-label={baseText.refresh} title={baseText.refresh} onClick={()=>void refresh({invalidate:true}).catch(()=>{})}>⟳</button>
    </div></header>
   <input ref={input} type="file" hidden multiple onChange={async event=>{const node=event.currentTarget;try{await sendUploads([...node.files]);}finally{node.value='';}}}/>
@@ -266,7 +267,6 @@ export function FileLibraryMode({initialLibrary,language='en',agents=[],connecti
      {(library.saved_views||[]).map(saved=><div key={saved.id} className="file-library-folder">
       <button type="button" onClick={()=>{setQuery(saved.filters.q||'');applyFilters(saved.filters);}}>{saved.name}</button>
       <button type="button" disabled={offline||busy} aria-label={text.removeView+': '+saved.name} onClick={()=>void perform(()=>shareMutation('/library/views','POST',{id:saved.id,expected_revision:saved.revision,remove:true}))}>×</button></div>)}
-     <button type="button" className="file-library-nav-item" disabled={offline} onClick={()=>openDialog('view')}>{text.saveView}</button>
     </details>
     {library.storage?<div className="file-library-storage">
      <div className="file-library-storage-copy"><span>{text.storage}</span><small>{formatFileBytes(library.storage.managed_bytes)} / {formatFileBytes(library.limits?.storage_bytes||0)}</small></div>
@@ -293,7 +293,6 @@ export function FileLibraryMode({initialLibrary,language='en',agents=[],connecti
      {filters.q?<button type="button" onClick={()=>{setQuery('');applyFilters({...filters,q:''});}}>{filters.q} ×</button>:null}
     </div>
     <p className="file-library-result-count" aria-live="polite">{files.length} {text.count}{!offline&&(library.total||0)>files.length?' · '+text.libraryCount+' '+library.total:''}</p>
-    {!offline&&library.unindexed?<p className="file-library-index-note">{text.unindexed}: {library.unindexed}</p>:null}
     {library.search_complete===false?<p role="status">{text.searchIncomplete}</p>:null}
     {selected.length?<div className="fileshare-selection-bar">
      <strong>{selected.length} {baseText.selected}</strong><button type="button" onClick={()=>setSelected([])}>{baseText.clear}</button>
@@ -319,13 +318,15 @@ export function FileLibraryMode({initialLibrary,language='en',agents=[],connecti
        <button type="button" disabled={offline||Boolean(file.trashed_at)} aria-label={(file.favorite?text.unfavorite:text.favorite)+': '+file.name} onClick={()=>void mutate(file,'/metadata','PATCH',{favorite:!file.favorite})}>{file.favorite?'★':'☆'}</button>
        <button type="button" aria-label={baseText.actions+': '+file.name} aria-expanded={menu===file.file_id} onClick={()=>setMenu(current=>current===file.file_id?null:file.file_id)}>⋯</button></div>
       <button type="button" className="fileshare-preview-button" disabled={!file.available||Boolean(file.trashed_at)} onClick={()=>openFile(file)}>
-       {file.preview_kind==='image'&&file.available&&!offline?<img loading="lazy" alt="" src={'/api/fileshare/files/'+file.file_id+'/thumbnail'}/>:<span className="fileshare-file-icon" aria-hidden="true">{file.preview_kind==='audio'?'♫':file.preview_kind==='video'?'▷':'▤'}</span>}
-       <strong dir="auto">{file.name}</strong></button>
-      <small>{formatFileBytes(file.size)} · {text[file.retention]||text.manual}{file.duration_ms?' · '+libraryLocatorLabel({kind:'time',start:file.duration_ms/1000}):''}</small>
-      {file.original_name&&file.original_name!==file.name?<small>{text.original}: {file.original_name}</small>:null}
-      {(file.origins||[]).length>1?<small>{text.provenance}: {file.origins.length}</small>:null}
+       <span className="fileshare-file-icon" aria-hidden="true" hidden={file.preview_kind==='image'&&file.available&&!offline&&!brokenThumbs.has(file.file_id)}>{file.preview_kind==='audio'?'♫':file.preview_kind==='video'?'▷':'▤'}</span>{file.preview_kind==='image'&&file.available&&!offline&&!brokenThumbs.has(file.file_id)?<img className="fileshare-file-thumb" loading="lazy" decoding="async" alt="" src={'/api/fileshare/files/'+file.file_id+'/thumbnail'} onError={()=>setBrokenThumbs(current=>{const next=new Set(current);next.add(file.file_id);return next;})}/>:null}
+       <strong dir="auto" title={file.name}>{file.name}</strong></button>
+      <div className="file-library-file-meta">
+      <small className="file-library-file-size">{formatFileBytes(file.size)}{file.duration_ms?' · '+libraryLocatorLabel({kind:'time',start:file.duration_ms/1000}):''}</small>
+      {file.original_name&&file.original_name!==file.name?<small className="file-library-file-original">{text.original}: {file.original_name}</small>:null}
+      {(file.origins||[]).length>1?<small className="file-library-file-provenance">{text.provenance}: {file.origins.length}</small>:null}
       <time dateTime={file.event_at||file.created_at} title={file.event_at||file.created_at}>{new Date(file.event_at||file.created_at).toLocaleString(language,{timeZoneName:'short'})}</time>
-      <small>{file.origins?.[0]?.agent_name||text.manual} · {text[file.content_status]||text.pending}</small>
+      <small className="file-library-file-source">{file.origins?.[0]?.agent_name||text.manual}</small>
+      </div>
       {file.available&&!file.trashed_at?<a href={fileShareContentUrl(file.file_id,true)} download={file.name}>{baseText.download}</a>:null}
       {(file.matches||[]).slice(0,3).map((hit,index)=><button key={index} type="button" className="file-library-hit" onClick={()=>openFile(file,hit.locator)} disabled={!file.available}>
        <span>{text.location} {libraryLocatorLabel(hit.locator)}</span><q>{hit.text}</q></button>)}
@@ -346,7 +347,6 @@ export function FileLibraryMode({initialLibrary,language='en',agents=[],connecti
      <span>{Math.floor((filters.offset||0)/60)+1} / {pageCount}</span><button type="button" disabled={library.next_offset===null||library.next_offset===undefined||loading} onClick={()=>setFilters(current=>({...current,offset:library.next_offset}))}>{text.next}</button></nav>:null}
     {(library.uploads||[]).length?<section><h2>{text.uploads}</h2><p>{text.resumeHint}</p>{library.uploads.map(row=><div className="file-library-upload" key={row.id}><span>{row.name} · {formatFileBytes(row.offset)} / {formatFileBytes(row.size)}</span>
      <button type="button" disabled={offline||Boolean(upload.current)} onClick={()=>{resume.current=row;resumeInput.current.click();}}>{text.resume}</button><button type="button" disabled={offline||busy} onClick={()=>void cancelUpload(row.id)}>{text.cancelUpload}</button></div>)}</section>:null}
-    {(library.sync||[]).length?<details><summary>{text.sync}</summary>{library.sync.map((row,index)=><p key={index}>{(library.connections||[]).find(item=>item.id===row.connection_id)?.name||text.source}: {row.error_code?fileLibraryFailureText(row.error_code,text,baseText):row.complete?text.complete:text.running} · {row.retained||0} / {(row.retained||0)+(row.waiting||0)}</p>)}</details>:null}
    </section>
    {viewer&&!narrow&&!expanded?<FileLibraryPreviewPane viewer={viewer} text={text} baseText={baseText} language={language} offline={offline} onClose={closePreview} onExpand={()=>setExpanded(true)} onDetails={()=>openDialog("details",library.files.find(row=>row.file_id===viewer.file.file_id)||viewer.file)} onPosition={position} onSeek={locator=>openFile(viewer.file,locator)}/>:null}
   </div>

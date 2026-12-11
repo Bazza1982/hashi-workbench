@@ -60,8 +60,8 @@ for (const theme of THEMES) {
       const page = await open(t, { theme, viewport });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, 'no horizontal overflow');
       const items = page.locator('.file-library-sidebar .file-library-nav-item');
-      assert.equal(await items.count(), 9, 'browse, sources, new folder and save view are all plain rows');
-      assert.deepEqual(await items.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).borderTopWidth)), Array(9).fill('0px'));
+      assert.equal(await items.count(), 8, 'browse, sources and new folder are plain rows; the low-value save-view action is gone');
+      assert.deepEqual(await items.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).borderTopWidth)), Array(8).fill('0px'));
       assert.equal(await page.getByTestId('collection-summary').getAttribute('data-state'), null, 'the capsule carries no collection state');
       assert.equal(await page.getByRole('searchbox', { name: 'Search files' }).count(), 1);
       assert.equal(await page.getByRole('button', { name: 'Interpret search' }).count(), 0, 'the interpret button is gone');
