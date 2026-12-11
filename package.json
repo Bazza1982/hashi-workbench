@@ -40,7 +40,7 @@
     "app:start": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File electron/Start-HashiWorkbench.ps1",
     "app:package": "node electron/package.cjs",
     "test:simple-upgrade": "node scripts/check_simple_upgrade.mjs",
-    "test:self-update": "node scripts/run_node_tests.mjs --test server/self_update_repo_lock.test.js server/self_update_leftovers.test.js server/self_update_routes.test.js server/self_update_window.test.js server/self_update_auto.test.js server/self_update_auto_routes.test.js server/self_update_acl_windows.test.js server/self_update_windows_service.test.js server/self_update_desktop_runtime.test.js server/request_privacy_policy.test.js scripts/recover_workbench_windows.test.mjs",
+    "test:self-update": "node scripts/run_node_tests.mjs --test server/npm_invocation.test.js server/self_update_repo_lock.test.js server/self_update_leftovers.test.js server/self_update_routes.test.js server/self_update_window.test.js server/self_update_auto.test.js server/self_update_auto_routes.test.js server/self_update_acl_windows.test.js server/self_update_windows_service.test.js server/self_update_desktop_runtime.test.js server/request_privacy_policy.test.js scripts/recover_workbench_windows.test.mjs",
     "preview": "vite preview",
     "test:search": "node scripts/run_node_tests.mjs --test shared/chat_search.test.js server/chat_search_service.test.js server/chat_search_router.test.js src/features/chat-search/*.test.js",
     "test:e2e:chat-search": "node scripts/run_node_tests.mjs scripts/verify_chat_search.mjs",

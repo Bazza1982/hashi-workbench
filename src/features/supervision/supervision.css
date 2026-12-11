@@ -10,7 +10,7 @@
   min-height: 0;
   overflow: auto;
   color: var(--ui-text-primary);
-  background: var(--ui-surface-page);
+  background: var(--ui-surface-app);
 }
 
 .supervision-head {
@@ -209,9 +209,9 @@
 .supervision-fieldset textarea {
   min-height: 44px;
   padding: 8px 10px;
-  border: 1px solid var(--line, #c9d3cb);
+  border: 1px solid var(--ui-border-subtle);
   border-radius: 8px;
-  background: var(--paper, #fff);
+  background: var(--ui-surface-control);
   color: inherit;
   font: inherit;
 }

@@ -125,6 +125,7 @@ import { selfUpdateFetchEnvironment } from '../server/self_update_git_auth.js';
 import { sweepStaleBackups } from '../server/self_update_leftovers.js';
 import { ensureDesktopRuntime } from '../server/desktop_runtime_install.js';
 import { DESKTOP_PAYLOAD_ONLY_ENV, STAGING_OWNER_FILE, STAGING_PREFIX } from './desktop_runtime_install_policy.mjs';
+import { resolveNpmInvocation } from './npm_invocation.mjs';
 import {
   acquireRepoLock as acquireRepoLockFile,
   isPidAlive,
@@ -492,23 +493,24 @@ function npmEnvironment() {
 
 async function runNpm(npmArgs, { cwd, timeoutMs, extraEnv = null }) {
   if (cancelRequested()) return { cancelled: true };
-  const npmCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  const npm = resolveNpmInvocation();
   // `extraEnv` is applied AFTER npmEnvironment() has stripped the instance's
   // HASHI_*/PORT variables, so a deliberate build-mode flag survives without
   // reopening the isolation that stripping exists for.
   const env = { ...npmEnvironment(), ...(extraEnv || {}), npm_config_audit: 'false', npm_config_fund: 'false', npm_config_update_notifier: 'false' };
-  if (fs.existsSync(npmCli)) {
-    return runChild(process.execPath, [npmCli, ...npmArgs], { cwd, env, timeoutMs, countAs: 'npm' });
+  if (npm.kind === 'cli') {
+    return runChild(npm.command, [...npm.args, ...npmArgs], { cwd, env, timeoutMs, countAs: 'npm' });
   }
-  // No npm bundled with the runtime node: use the npm.cmd shim found on the
-  // PATH, spawning it directly with the staging directory as the child cwd.
+  // No npm bundled next to this node: use the platform's PATH shim (`npm.cmd`
+  // on Windows, `npm` elsewhere), spawning it directly with the staging
+  // directory as the child cwd.
   // (The former `cmd.exe /d /s /c cd /d "..." && npm ...` wrapper relied on
   // embedded double quotes inside a /c command line; Windows quoting turned
   // those into " sequences that cmd does not accept, so the invocation
   // always failed with "The filename, directory name, or volume label syntax
   // is incorrect".) The working directory is set by the spawn itself - no
   // `cd` is ever needed.
-  return runChild('npm.cmd', npmArgs, {
+  return runChild(npm.command, npmArgs, {
     cwd, env, timeoutMs, countAs: 'npm',
   });
 }

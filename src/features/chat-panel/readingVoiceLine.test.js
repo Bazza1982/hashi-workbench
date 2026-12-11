@@ -4,6 +4,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
 import { loadJsxModule } from '../../../tests/helpers/jsx_loader.mjs';
+import { fileURLToPath } from 'node:url';
 
 const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>');
 globalThis.window = dom.window;
@@ -11,7 +12,7 @@ globalThis.document = dom.window.document;
 
 const { ReadingCard, ReadingDock, isVisibleSavedReading, configureReadingConnection, loadReadings, playSavedReading, closeReadingDock, readingSnapshot } = await loadJsxModule({
   contents: `import React from 'react'; export { default as ReadingDock, ReadingCard, isVisibleSavedReading } from './ReadingCards.jsx'; export { configureReadingConnection, loadReadings, playSavedReading, closeReadingDock, readingSnapshot } from './readingPlayback.js';`,
-  resolveDir: new URL('.', import.meta.url).pathname.replace(/^\//u, ''),
+  resolveDir: fileURLToPath(new URL('.', import.meta.url)),
 });
 
 const base = {
