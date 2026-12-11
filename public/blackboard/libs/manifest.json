@@ -1,0 +1,60 @@
+{
+  "schema_version": 2,
+  "libraries": [
+    {
+      "name": "motion",
+      "file": "motion-12.23.6.min.js",
+      "version": "12.23.6",
+      "global": "Motion",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2024 Framer B.V.",
+      "source": "https://unpkg.com/motion@12.23.6/dist/motion.js"
+    },
+    {
+      "name": "konva",
+      "file": "konva-9.3.16.min.js",
+      "version": "9.3.16",
+      "global": "Konva",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2014-present Anton Lavrenov",
+      "source": "https://unpkg.com/konva@9.3.16/konva.min.js"
+    },
+    {
+      "name": "three",
+      "file": "three-0.160.1.min.js",
+      "version": "0.160.1",
+      "global": "THREE",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2010-2024 three.js authors",
+      "source": "https://unpkg.com/three@0.160.1/build/three.min.js"
+    },
+    {
+      "name": "matter",
+      "file": "matter-0.20.0.min.js",
+      "version": "0.20.0",
+      "global": "Matter",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2014 Liam Brummitt",
+      "source": "https://unpkg.com/matter-js@0.20.0/build/matter.min.js"
+    },
+    {
+      "name": "echarts",
+      "file": "echarts-5.5.1.min.js",
+      "version": "5.5.1",
+      "global": "echarts",
+      "license": "Apache-2.0",
+      "copyright": "Copyright 2017-2024 The Apache Software Foundation",
+      "source": "https://unpkg.com/echarts@5.5.1/dist/echarts.min.js"
+    },
+    {
+      "name": "katex",
+      "file": "katex-0.16.11.min.js",
+      "css": "katex-0.16.11.min.css",
+      "version": "0.16.11",
+      "global": "katex",
+      "license": "MIT",
+      "copyright": "Copyright (c) 2013-2020 Khan Academy and other contributors",
+      "source": "https://unpkg.com/katex@0.16.11/dist/katex.min.js"
+    }
+  ]
+}

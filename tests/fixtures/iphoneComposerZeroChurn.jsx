@@ -1,0 +1,37 @@
+import React, { useRef } from 'react';
+import { createRoot } from 'react-dom/client';
+import { useMobileWorkbench } from '../../src/features/mobile-workbench/useMobileWorkbench.js';
+import { AgentPanel } from '../../src/features/chat-panel/AgentPanel.jsx';
+import { WORKBENCH_UI_TEXT } from '../../src/features/workbench-shell/workbenchText.js';
+import { getChatExperienceText } from '../../src/features/chat-mode/chatExperienceText.js';
+import '../../src/design-system/tokens.generated.css';
+import '../../src/design-system/theme-tokens.css';
+import '../../src/design-system/components.generated.css';
+import '../../src/styles.css';
+import '../../src/design-system/patterns/chat-panel.css';
+import '../../src/design-system/patterns/chat-mode.css';
+import '../../src/design-system/patterns/mobile-workbench.css';
+import '../../src/design-system/patterns/adaptive-workbench.css';
+
+// Real mobile chat surface with the real composer stylesheet, so composer
+// geometry (padding slots, textarea height) is the shipped one.
+const agent = { id: 'ime-fixture', name: 'IME fixture', online: true };
+window.fixture = { ready: false, sends: [] };
+
+function Fixture() {
+  const layout = useMobileWorkbench();
+  const rootRef = useRef(null);
+  window.fixture.layout = layout.layoutMode;
+  return <div ref={rootRef}
+    className={'app theme-light is-' + layout.layoutMode + (layout.mobile ? ' is-mobile' : '')}>
+    <main className="workbench-screen mobile-page-chat">
+      <AgentPanel agent={agent}
+        ui={{ ...WORKBENCH_UI_TEXT.en, ...getChatExperienceText('en') }}
+        backendCatalogue={{}} commands={[]} mobileComposer={layout.mobile} composerPlaceholder="Draft"
+        state={{ sessionId: 'session-ime', contextGeneration: 1, messages: [] }}
+        onSend={async (source, text) => { window.fixture.sends.push({ agent: source.id, text }); }} />
+    </main>
+  </div>;
+}
+createRoot(document.getElementById('root')).render(<Fixture />);
+window.fixture.ready = true;

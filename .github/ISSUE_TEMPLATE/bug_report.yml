@@ -1,0 +1,29 @@
+name: Bug report
+description: Report a reproducible Workbench problem.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: Use the private channel in SECURITY.md for vulnerabilities. Remove credentials, private URLs, personal information and conversation content from all examples.
+  - type: input
+    id: version
+    attributes:
+      label: Workbench version or commit
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS, browser or desktop app, and deployment type
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual results
+    validations:
+      required: true

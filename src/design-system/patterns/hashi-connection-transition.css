@@ -1,0 +1,158 @@
+.hashi-connection-transition {
+  position: fixed;
+  top: calc(var(--ui-space-4) + 60px);
+  right: var(--ui-space-4);
+  z-index: var(--ui-z-index-critical);
+  width: min(400px, calc(100vw - 2 * var(--ui-space-4)));
+  max-height: 60vh;
+  pointer-events: none;
+  color: var(--ui-text-primary);
+  animation: hashi-transition-overlay-in var(--ui-motion-duration-normal) var(--ui-motion-easing-standard) both;
+}
+
+.hashi-transition-card {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-height: 60vh;
+  overflow-y: auto;
+  pointer-events: auto;
+  padding: var(--ui-space-4);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-surface-panel);
+  box-shadow: var(--ui-shadow-3);
+  text-align: center;
+  animation: hashi-transition-card-in var(--ui-motion-duration-slow) var(--ui-motion-easing-standard) both;
+}
+
+.hashi-transition-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 56px;
+  block-size: 56px;
+  margin: 0 auto var(--ui-space-6);
+  border: var(--ui-border-width-strong) solid var(--ui-brand-primary);
+  border-radius: 50%;
+  color: var(--ui-brand-foreground, var(--ui-brand-primary));
+  background: var(--ui-surface-selected);
+  font: 700 24px/1 var(--ui-font-family-cjk);
+  animation: hashi-transition-breathe 1.8s var(--ui-motion-easing-standard) infinite;
+}
+
+.hashi-transition-route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(64px, .7fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin-block-end: var(--ui-space-6);
+}
+
+.hashi-transition-endpoint {
+  overflow: hidden;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-metadata);
+  font-weight: var(--ui-font-weight-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hashi-transition-endpoint.is-target { color: var(--ui-brand-foreground, var(--ui-brand-primary)); }
+
+.hashi-transition-line {
+  position: relative;
+  overflow: hidden;
+  block-size: 2px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-border-normal);
+}
+
+.hashi-transition-line i,
+.hashi-transition-progress i {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: inherit;
+  background: var(--ui-brand-primary);
+  transform-origin: left center;
+  animation: hashi-transition-flow 1.25s var(--ui-motion-easing-standard) infinite;
+}
+
+.hashi-transition-card h2 {
+  margin: 0;
+  font-size: var(--ui-font-size-section-title);
+  line-height: var(--ui-line-height-section-title);
+}
+
+.hashi-transition-detail,
+.hashi-transition-slow {
+  margin: var(--ui-space-2) 0 0;
+  color: var(--ui-text-secondary);
+  line-height: var(--ui-line-height-body);
+}
+
+.hashi-transition-slow {
+  color: var(--ui-status-warning);
+  font-size: var(--ui-font-size-label);
+}
+
+.hashi-transition-progress {
+  position: relative;
+  overflow: hidden;
+  block-size: 3px;
+  margin-block-start: var(--ui-space-6);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-border-subtle);
+}
+
+.hashi-transition-actions {
+  display: flex;
+  justify-content: center;
+  gap: var(--ui-space-3);
+  margin-block-start: var(--ui-space-6);
+}
+
+.hashi-connection-transition.is-failed .hashi-transition-mark {
+  border-color: var(--ui-status-danger);
+  color: var(--ui-status-danger);
+  animation: none;
+}
+
+@keyframes hashi-transition-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes hashi-transition-card-in {
+  from { opacity: 0; transform: translateY(10px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes hashi-transition-breathe {
+  0%, 100% { opacity: .76; transform: scale(.96); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+
+@keyframes hashi-transition-flow {
+  0% { opacity: 0; transform: translateX(-100%) scaleX(.3); }
+  45% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(100%) scaleX(.72); }
+}
+
+@media (max-width: 520px) {
+  .hashi-transition-card { padding: var(--ui-space-6) var(--ui-space-4); }
+  .hashi-transition-route { grid-template-columns: minmax(0, 1fr) 52px minmax(0, 1fr); }
+  .hashi-transition-actions { flex-direction: column; }
+  .hashi-transition-actions button { inline-size: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hashi-connection-transition,
+  .hashi-transition-card,
+  .hashi-transition-mark,
+  .hashi-transition-line i,
+  .hashi-transition-progress i {
+    animation: none;
+  }
+
+  .hashi-transition-progress i { opacity: 1; transform: scaleX(.5); }
+}

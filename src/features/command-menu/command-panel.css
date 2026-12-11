@@ -1,0 +1,87 @@
+/* Stage 4 command panels. Existing Workbench tokens only. */
+.command-panel-backdrop {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--ui-overlay); padding: var(--ui-space-4);
+}
+.command-panel {
+  display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  width: min(46rem, 100%); max-height: min(80dvh, 44rem);
+  gap: var(--ui-space-3); padding: var(--ui-space-4);
+  border: 1px solid var(--ui-border-normal); border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-card); color: var(--ui-text-primary);
+  box-shadow: var(--ui-shadow-overlay, 0 18px 48px rgba(0, 0, 0, .32));
+}
+.command-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ui-space-3); }
+.command-panel-heading h2 { margin: 0; font-size: var(--ui-font-size-title); }
+.command-panel-heading > button { min-width: 44px; min-height: 44px; }
+.command-panel-scope { margin: var(--ui-space-1) 0 0; color: var(--ui-text-secondary); font-size: var(--ui-font-size-metadata); }
+.command-panel-search { width: 100%; min-width: 0; font-size: 16px; }
+.command-panel-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--ui-space-3); }
+.command-panel-section > h3 {
+  margin: 0 0 var(--ui-space-2); color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata); font-weight: 600; text-transform: none;
+}
+.command-panel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: var(--ui-space-2); }
+.command-panel-grid > button {
+  display: flex; flex-direction: column; align-items: stretch; gap: 2px;
+  min-height: 48px; min-width: 0; padding: var(--ui-space-2) var(--ui-space-3);
+  text-align: start; white-space: normal; overflow-wrap: anywhere;
+  border: 1px solid var(--ui-border-normal); border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-control); color: inherit; font: inherit;
+}
+.command-panel-grid > button.is-danger { border-color: var(--ui-status-danger); }
+.command-panel-grid > button code { color: var(--ui-text-secondary); font-size: var(--ui-font-size-metadata); }
+.command-panel-action-label { color: var(--ui-text-primary); }
+.command-panel-quick { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); }
+.command-panel-quick > button {
+  display: inline-flex; align-items: center; gap: var(--ui-space-2);
+  min-height: 44px; max-width: 100%; padding: var(--ui-space-2) var(--ui-space-3);
+}
+.command-panel-badge {
+  padding: 0 var(--ui-space-1); border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-danger); color: var(--ui-status-danger);
+  font-size: var(--ui-font-size-metadata);
+}
+.command-panel-notice {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2);
+  margin: 0; padding: var(--ui-space-2) var(--ui-space-3);
+  border-radius: var(--ui-radius-control); background: var(--ui-surface-control);
+  color: var(--ui-text-secondary); font-size: var(--ui-font-size-metadata);
+}
+.command-panel-notice > p { margin: 0; }
+.command-panel-notice.is-error { color: var(--ui-status-danger); background: var(--ui-surface-danger); }
+.command-panel-notice.is-success { color: var(--ui-text-primary); }
+.command-panel-dialog-backdrop {
+  position: absolute; inset: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--ui-overlay); padding: var(--ui-space-4);
+}
+.command-panel-dialog {
+  display: flex; flex-direction: column; gap: var(--ui-space-2);
+  width: min(28rem, 100%); padding: var(--ui-space-4);
+  border: 1px solid var(--ui-border-normal); border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-card); color: var(--ui-text-primary);
+}
+.command-panel-dialog h3 { margin: 0; font-size: var(--ui-font-size-title); }
+.command-panel-dialog p { margin: 0; color: var(--ui-text-secondary); }
+.command-panel-dialog-command code { color: var(--ui-status-danger); overflow-wrap: anywhere; }
+.command-panel-dialog-field { display: flex; flex-direction: column; gap: var(--ui-space-1); }
+.command-panel-dialog-field > input { width: 100%; font-size: 16px; }
+.command-panel-dialog-hint { font-size: var(--ui-font-size-metadata); }
+.command-panel-dialog-actions { display: flex; justify-content: flex-end; gap: var(--ui-space-2); }
+.command-panel-dialog-actions > button { min-height: 44px; padding: var(--ui-space-2) var(--ui-space-4); }
+
+/* Mobile: a full-height sheet so nothing is clipped by the on-screen keyboard. */
+.app.is-mobile .command-panel-backdrop { align-items: flex-end; padding: 0; }
+.app.is-mobile .command-panel {
+  width: 100%; max-height: calc(var(--mobile-viewport-height, 100dvh) * .82);
+  border-radius: var(--ui-radius-card) var(--ui-radius-card) 0 0;
+  padding-block-end: max(var(--ui-space-4), env(safe-area-inset-bottom));
+}
+.app.is-mobile .command-panel-grid { grid-template-columns: 1fr; }
+@media (max-width: 720px) {
+  .command-panel-backdrop { align-items: flex-end; padding: 0; }
+  .command-panel { width: 100%; max-height: 86dvh; border-radius: var(--ui-radius-card) var(--ui-radius-card) 0 0; }
+  .command-panel-grid { grid-template-columns: 1fr; }
+}

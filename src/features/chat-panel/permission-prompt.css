@@ -1,0 +1,82 @@
+.chat-decision-dock { min-width: 0; min-height: 0; flex: 0 1 auto;
+  max-height: min(40dvh, 420px); overflow: auto; overscroll-behavior: contain; }
+.chat-decision-dock:not(:has(> :not([hidden]))) { display: none; }
+.app.is-mobile .mobile-page-chat .panel > .chat-decision-dock {
+  grid-row: 4; grid-column: 1 / -1; min-width: 0;
+  max-height: min(45dvh, 420px); overflow: auto; overscroll-behavior: contain;
+}
+/* Shared approval geometry. All colours, type, borders and radii belong to the owning theme. */
+.simple-mode :is(.permission-prompt, .permission-prompt-card) { --ui-on-brand: var(--simple-send-text); }
+.permission-prompt-card {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--ui-space-2);
+  margin: var(--ui-space-3) var(--ui-space-4);
+  padding: var(--ui-space-4);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-card);
+  color: var(--ui-text-primary);
+  font: var(--ui-font-size-compact-body)/1.5 var(--ui-font-ui);
+}
+.permission-prompt-card-heading { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--ui-space-2); }
+.permission-prompt-card-heading > span:last-child { margin-inline-start: auto; color: var(--ui-text-secondary); }
+.permission-prompt-card .permission-resources { margin: 0; }
+.permission-prompt-card .permission-resources strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.permission-prompt-card .permission-summary { min-width: 0; }
+.permission-prompt-card .permission-prompt-waiting { align-self: center; }
+.permission-prompt-card .permission-resources li { gap: 0; }
+.permission-prompt-backdrop {
+  position: fixed; inset: 0; z-index: var(--ui-z-index-modal);
+  display: grid; place-items: center; padding: var(--ui-space-4); background: var(--ui-overlay);
+}
+.permission-prompt[role="dialog"] {
+  padding: 0;
+  box-sizing: border-box; width: min(100%, 520px); max-height: calc(100dvh - 32px);
+  display: flex; flex-direction: column; overflow: hidden;
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-panel); background: var(--ui-surface-card);
+  color: var(--ui-text-primary); box-shadow: var(--ui-shadow-3);
+  font: var(--ui-font-size-compact-body)/var(--ui-line-height-body) var(--ui-font-ui); text-align: start;
+}
+.permission-prompt:focus { outline: none; }
+.permission-prompt :is(button,a,summary):focus-visible { outline: 2px solid var(--ui-focus-ring); outline-offset: 2px; }
+.permission-prompt-header { display: flex; justify-content: space-between; align-items: start; gap: var(--ui-space-3); padding: var(--ui-space-6); }
+.permission-prompt-header > button { min-width: 44px; min-height: 44px; }
+.permission-prompt-header h2 { margin: 0; font-size: var(--ui-font-size-section-title); line-height: 1.4; }
+.permission-prompt-eyebrow { margin: 0 0 var(--ui-space-2); color: var(--ui-text-secondary); }
+.permission-prompt-body { overflow: auto; overscroll-behavior: contain; padding: 0 var(--ui-space-6) var(--ui-space-4); min-height: 0; overflow-wrap: anywhere; }
+.permission-legacy-text { white-space: pre-wrap; }
+.permission-purpose { margin: 0 0 var(--ui-space-3); white-space: pre-wrap; }
+.permission-resources { display: grid; gap: var(--ui-space-3); padding: 0; margin: var(--ui-space-3) 0; list-style: none; }
+.permission-resources li { display: grid; gap: var(--ui-space-2); min-width: 0; }
+.permission-resources li > span, .permission-security-note, .permission-identifiers { color: var(--ui-text-secondary); }
+.permission-summary details code, .permission-identifiers code, .permission-identifiers time { display: block; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; margin-block: var(--ui-space-2); }
+.permission-summary summary, .permission-identifiers summary { cursor: pointer; min-height: var(--ui-target-size-preferred); align-content: center; }
+.permission-warning { padding: var(--ui-space-3); border-inline-start: 3px solid var(--ui-status-warning); background: color-mix(in srgb, var(--ui-status-warning) 14%, var(--ui-surface-card)); }
+.permission-prompt-footer { flex-shrink: 0; padding: var(--ui-space-4) var(--ui-space-6); border-block-start: 1px solid var(--ui-border-normal); background: var(--ui-surface-card); overflow: auto; max-height: 45dvh; }
+.permission-prompt .command-menu-rows { display: grid; gap: var(--ui-space-2); }
+.permission-prompt .command-menu-row { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); }
+.permission-prompt .command-menu-row > :is(button,a) { flex: 1; min-width: 0; min-height: var(--ui-target-size-preferred); padding: var(--ui-space-3); text-align: center; }
+.permission-prompt .command-menu-link { display: block; border-radius: var(--ui-radius-control); background: var(--ui-brand-primary); color: var(--ui-on-brand); text-decoration: none; font-weight: 600; }
+.permission-prompt :is(.permission-prompt-later,.permission-prompt-refresh), .permission-prompt-waiting { min-height: var(--ui-target-size-preferred); }
+.permission-prompt-later { display: block; margin-block-start: var(--ui-space-2); margin-inline-start: auto; }
+.permission-prompt-status { margin: var(--ui-space-3) var(--ui-space-4); color: var(--ui-text-secondary); overflow-wrap: anywhere; }
+.permission-prompt-backdrop--chat { place-items: stretch end; padding: 0; }
+.permission-prompt-backdrop--chat .permission-prompt { height: 100dvh; max-height: 100dvh; border-start-end-radius: 0; border-end-end-radius: 0; }
+@media (max-height: 480px) {
+  .permission-prompt-card { margin-block: var(--ui-space-1); padding: var(--ui-space-2); row-gap: 0; }
+  .permission-prompt-card-heading { grid-column: 1; }
+  .permission-prompt-card-heading > span:last-child { display: none; }
+  .permission-prompt-card .permission-summary { grid-column: 1; }
+  .permission-prompt-card .permission-resources li > span { display: none; }
+  .permission-prompt-card .permission-prompt-waiting { grid-column: 2; grid-row: 1 / span 2; }
+}
+@media (max-width: 640px) {
+  .permission-prompt-backdrop, .permission-prompt-backdrop--chat { place-items: end stretch; padding: 0; }
+  .permission-prompt[role="dialog"], .permission-prompt-backdrop--chat .permission-prompt[role="dialog"] {
+    width: 100%; height: auto; max-height: 94dvh;
+    border-radius: var(--ui-radius-panel) var(--ui-radius-panel) 0 0;
+  }
+  .permission-prompt-header { padding: var(--ui-space-4); }
+  .permission-prompt-body { padding-inline: var(--ui-space-4); }
+  .permission-prompt-footer { padding: var(--ui-space-3) var(--ui-space-4) max(var(--ui-space-3), env(safe-area-inset-bottom)); }
+}

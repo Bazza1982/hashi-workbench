@@ -1,0 +1,116 @@
+{
+  "envelope_version": 1,
+  "kasumi_type": "wordo",
+  "kasumi_version": "1.4.0-alpha.1",
+  "created_at": "2026-08-11T02:40:00Z",
+  "updated_at": "2026-08-11T02:40:00Z",
+  "document": {
+    "id": "doc_binding_fixture",
+    "title": "Engagement letter",
+    "sections": [
+      {
+        "sectionId": "sec_93b9d8a1",
+        "pmDocJson": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {"id": "blk_93b9d8a1"},
+              "content": [
+                {"type": "text", "text": "Client: "},
+                {
+                  "type": "template_binding_inline",
+                  "attrs": {
+                    "id": "wbn_225b2237-6ea5-46fd-bcfe-d488e966a2d4",
+                    "bindingId": "bnd_c15efea4-36c4-4a5f-aeee-67951f4d9814",
+                    "targetId": "tgt_6465ed52-8278-4196-9cf4-c513ed0b334a"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "attrs": {"id": "blk_range_fixture"},
+              "content": [
+                {"type": "text", "text": "Period end: "},
+                {
+                  "type": "template_binding_anchor",
+                  "attrs": {
+                    "id": "wbn_5de0c4b5-4cab-4261-b822-ddf4eaa5ca34",
+                    "targetId": "tgt_41f8d471-2dd7-4c4b-a580-a8bd0e593d31",
+                    "edge": "start"
+                  }
+                },
+                {"type": "text", "text": "2026-12-31"},
+                {
+                  "type": "template_binding_anchor",
+                  "attrs": {
+                    "id": "wbn_6e1fb436-9ce1-45b2-a34c-161fe06ff7e7",
+                    "targetId": "tgt_41f8d471-2dd7-4c4b-a580-a8bd0e593d31",
+                    "edge": "end"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "template_bindings": {
+    "contract_version": "1.0.0",
+    "registry_id": "tbr_62e89bea-4a8f-493e-ae7b-698ed2bdb302",
+    "bindings": [
+      {
+        "binding_id": "bnd_c15efea4-36c4-4a5f-aeee-67951f4d9814",
+        "key": "client.legal_name",
+        "label": "Client legal name",
+        "value_type": "text",
+        "cardinality": "scalar",
+        "required": true,
+        "fallback_value": "[Client legal name]",
+        "constraints": {"min_length": 1, "max_length": 200},
+        "value_state": {"status": "empty"}
+      },
+      {
+        "binding_id": "bnd_9c1c0fa1-9bf0-4ac9-8b43-629a95f6cc74",
+        "key": "engagement.period_end",
+        "label": "Period end",
+        "value_type": "date",
+        "cardinality": "scalar",
+        "required": true,
+        "fallback_value": "2026-12-31",
+        "value_state": {
+          "status": "filled",
+          "value": "2027-06-30",
+          "updated_at": "2026-08-11T02:40:00Z",
+          "updated_by": "fixture"
+        }
+      }
+    ],
+    "targets": [
+      {
+        "target_id": "tgt_6465ed52-8278-4196-9cf4-c513ed0b334a",
+        "binding_id": "bnd_c15efea4-36c4-4a5f-aeee-67951f4d9814",
+        "surface": "wordo",
+        "locator": {
+          "kind": "inline_node",
+          "section_id": "sec_93b9d8a1",
+          "node_id": "wbn_225b2237-6ea5-46fd-bcfe-d488e966a2d4"
+        }
+      },
+      {
+        "target_id": "tgt_41f8d471-2dd7-4c4b-a580-a8bd0e593d31",
+        "binding_id": "bnd_9c1c0fa1-9bf0-4ac9-8b43-629a95f6cc74",
+        "surface": "wordo",
+        "locator": {
+          "kind": "range",
+          "section_id": "sec_93b9d8a1",
+          "block_id": "blk_range_fixture",
+          "start_anchor_id": "wbn_5de0c4b5-4cab-4261-b822-ddf4eaa5ca34",
+          "end_anchor_id": "wbn_6e1fb436-9ce1-45b2-a34c-161fe06ff7e7"
+        }
+      }
+    ]
+  }
+}

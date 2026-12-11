@@ -1,0 +1,415 @@
+/* HASHI Minato semantic module host — stable presentation for Surface v3. */
+
+.minato-dashboard[data-minato-modular="true"] {
+  align-items: start;
+}
+
+.minato-dashboard-empty {
+  grid-column: 1 / -1;
+}
+
+.minato-module {
+  position: relative;
+  display: flex;
+  grid-column: span 4;
+  min-width: 0;
+  min-height: var(--ui-layout-size-control-panel-scroll-large);
+  flex-direction: column;
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-card);
+  box-shadow: var(--ui-shadow-1);
+}
+
+.minato-module-announcement {
+  position: absolute;
+  width: var(--ui-border-width-subtle);
+  height: var(--ui-border-width-subtle);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.minato-module[data-minato-span="small"] {
+  grid-column: span 3;
+}
+
+.minato-module[data-minato-span="wide"] {
+  grid-column: span 8;
+}
+
+.minato-module[data-minato-span="full"],
+.minato-module[data-minato-region="header"],
+.minato-module[data-minato-region="footer"] {
+  grid-column: 1 / -1;
+}
+
+.minato-module[data-minato-module-state="degraded"],
+.minato-module[data-minato-module-state="approval_pending"] {
+  border-color: var(--ui-status-warning);
+}
+
+.minato-module[data-minato-module-state="error"] {
+  border-color: var(--ui-status-danger);
+}
+
+.minato-module[data-minato-module-state="empty"] {
+  min-height: auto;
+}
+
+.minato-module[data-minato-module-state="empty"] .minato-empty {
+  min-height: var(--ui-control-height-comfortable);
+}
+
+.minato-module[data-emphasis="true"] {
+  border-color: var(--ui-brand-primary);
+}
+
+.minato-module-heading,
+.minato-module-heading-actions {
+  display: flex;
+  align-items: center;
+}
+
+.minato-module-heading {
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3);
+  border-bottom: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+}
+
+.minato-module-heading > div:first-child {
+  min-width: 0;
+}
+
+.minato-module-heading h2,
+.minato-module-heading p,
+.minato-summary-renderer p,
+.minato-module-compatibility,
+.minato-detail-list,
+.minato-metric-grid {
+  margin: 0;
+}
+
+.minato-module-heading h2 {
+  overflow-wrap: anywhere;
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-section-title);
+  font-weight: var(--ui-font-weight-section-title);
+  line-height: var(--ui-line-height-section-title);
+}
+
+.minato-module-heading p {
+  margin-block-start: var(--ui-space-1);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-compact-body);
+  line-height: var(--ui-line-height-compact-body);
+}
+
+.minato-module-heading-actions {
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+
+.minato-module-heading-actions button {
+  min-height: var(--ui-control-height-compact);
+}
+
+.minato-module-state-label {
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-status-warning);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-warning);
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.minato-module-body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.minato-module-compatibility {
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-bottom: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  background: var(--ui-surface-information);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.minato-summary-renderer {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.minato-summary-primary {
+  padding: var(--ui-space-4);
+}
+
+.minato-summary-primary strong {
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-card-title);
+  font-weight: var(--ui-font-weight-card-title);
+  line-height: var(--ui-line-height-card-title);
+}
+
+.minato-summary-primary p {
+  margin-block-start: var(--ui-space-2);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-body);
+  line-height: var(--ui-line-height-body);
+}
+
+.minato-module[data-minato-presentation="grid"] .minato-item-list,
+.minato-module[data-minato-module="hashi.collaboration"] .minato-item-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+}
+
+.minato-module[data-minato-presentation="compact"] .minato-item,
+.minato-module[data-minato-presentation="table"] .minato-item {
+  border-inline: 0;
+  background: transparent;
+}
+
+.minato-module[data-minato-module="hashi.decision"] .minato-item[data-status="waiting"],
+.minato-module[data-minato-role="change_proposals"] .minato-item {
+  border-color: var(--ui-status-warning);
+  background: var(--ui-surface-warning);
+}
+
+.minato-module[data-minato-module="hashi.timeline"] .minato-item-list,
+.minato-module[data-minato-module="hashi.workflow"] .minato-item-list {
+  counter-reset: minato-step;
+}
+
+.minato-module[data-minato-module="hashi.timeline"] .minato-item,
+.minato-module[data-minato-module="hashi.workflow"] .minato-item {
+  counter-increment: minato-step;
+  position: relative;
+  margin-inline-start: 0;
+  padding-inline-start: calc(var(--ui-control-height-compact) + var(--ui-space-3));
+}
+
+.minato-module[data-minato-module="hashi.timeline"] .minato-item::before,
+.minato-module[data-minato-module="hashi.workflow"] .minato-item::before {
+  content: counter(minato-step);
+  position: absolute;
+  inset-block-start: var(--ui-space-2);
+  inset-inline-start: var(--ui-space-2);
+  display: grid;
+  width: var(--ui-control-height-compact);
+  height: var(--ui-control-height-compact);
+  place-items: center;
+  border: var(--ui-border-width-subtle) solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-control);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.minato-metric-grid,
+.minato-detail-list {
+  display: grid;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-3);
+}
+
+.minato-metric-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.minato-metric,
+.minato-detail-list > div {
+  padding: var(--ui-space-3);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-panel);
+}
+
+.minato-metric dt,
+.minato-detail-list dt {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-label);
+  font-weight: var(--ui-font-weight-label);
+  line-height: var(--ui-line-height-label);
+}
+
+.minato-metric dd,
+.minato-detail-list dd {
+  margin: var(--ui-space-1) 0 0;
+  overflow-wrap: anywhere;
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-card-title);
+  line-height: var(--ui-line-height-card-title);
+}
+
+.minato-workflow-run-inspect {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-start: var(--ui-space-2);
+}
+
+.minato-workflow-run-details {
+  display: grid;
+  gap: var(--ui-space-3);
+  margin-block-start: var(--ui-space-3);
+  padding-block-start: var(--ui-space-3);
+  border-block-start: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+}
+
+.minato-workflow-run-identity {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.minato-workflow-run-identity code,
+.minato-workflow-run-artifacts code,
+.minato-workflow-run-records code {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.minato-workflow-run-section {
+  display: grid;
+  gap: var(--ui-space-2);
+}
+
+.minato-workflow-run-section h3 {
+  margin: 0;
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-label);
+  line-height: var(--ui-line-height-label);
+}
+
+.minato-workflow-run-records,
+.minato-workflow-run-artifacts {
+  display: grid;
+  gap: var(--ui-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.minato-workflow-run-records li,
+.minato-workflow-run-artifacts li {
+  display: grid;
+  gap: var(--ui-space-1);
+  padding: var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-panel);
+}
+
+.minato-workflow-run-records li {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.minato-workflow-run-artifacts span {
+  overflow-wrap: anywhere;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.minato-workflow-run-artifacts pre,
+.minato-workflow-run-result pre {
+  max-height: var(--ui-layout-size-control-panel-scroll-standard);
+  margin-block-end: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 879px) {
+  .minato-workflow-run-identity {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.minato-progress {
+  height: var(--ui-border-width-focus);
+  margin-block-start: var(--ui-space-2);
+  overflow: hidden;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-control);
+}
+
+.minato-progress span {
+  display: block;
+  width: var(--minato-progress);
+  height: 100%;
+  background: var(--ui-brand-primary);
+}
+
+.minato-mode[data-minato-density="compact"] .minato-module {
+  min-height: var(--ui-layout-size-control-panel-scroll-standard);
+}
+
+.minato-mode[data-minato-density="compact"] .minato-module-heading,
+.minato-mode[data-minato-density="compact"] .minato-summary-primary {
+  padding: var(--ui-space-2);
+}
+
+.minato-mode[data-minato-density="spacious"] .minato-module-heading,
+.minato-mode[data-minato-density="spacious"] .minato-summary-primary {
+  padding: var(--ui-space-4);
+}
+
+.app.theme-cli .minato-module {
+  box-shadow: none;
+}
+
+@media (max-width: 1179px) {
+  .minato-module,
+  .minato-module[data-minato-span="small"],
+  .minato-module[data-minato-span="wide"] {
+    grid-column: span 6;
+  }
+}
+
+@media (max-width: 879px) {
+  .minato-module,
+  .minato-module[data-minato-span] {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 639px) {
+  .minato-module-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .minato-module-heading-actions {
+    justify-content: flex-start;
+  }
+
+  .minato-module[data-minato-presentation="grid"] .minato-item-list,
+  .minato-module[data-minato-module="hashi.collaboration"] .minato-item-list,
+  .minato-metric-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .minato-progress span {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .minato-module,
+  .minato-module-state-label,
+  .minato-metric,
+  .minato-detail-list > div {
+    border-color: CanvasText;
+  }
+}

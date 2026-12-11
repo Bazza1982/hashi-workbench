@@ -1,0 +1,581 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kasumi.dev/contracts/template-binding/v1/template-binding.schema.json",
+  "title": "KASUMI_TEMPLATE_BINDING_CONTRACT_V1",
+  "description": "Canonical, non-executable template binding registry shared by Kasumi Wordo and Nexcel artefacts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract_version", "registry_id", "bindings", "targets"],
+  "properties": {
+    "contract_version": {
+      "const": "1.0.0"
+    },
+    "registry_id": {
+      "$ref": "#/$defs/registryId"
+    },
+    "bindings": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/binding"
+      }
+    },
+    "targets": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": {
+        "$ref": "#/$defs/target"
+      }
+    },
+    "extensions": {
+      "$ref": "#/$defs/extensions"
+    }
+  },
+  "$defs": {
+    "uuidV4": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "registryId": {
+      "type": "string",
+      "pattern": "^tbr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "bindingId": {
+      "type": "string",
+      "pattern": "^bnd_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "targetId": {
+      "type": "string",
+      "pattern": "^tgt_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "wordoNodeId": {
+      "type": "string",
+      "pattern": "^wbn_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "stableTableId": {
+      "type": "string",
+      "pattern": "^tbl_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "stableRowId": {
+      "type": "string",
+      "pattern": "^row_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "stableFieldId": {
+      "type": "string",
+      "pattern": "^fld_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "semanticId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$"
+    },
+    "key": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*){0,7}$"
+    },
+    "valueType": {
+      "oneOf": [
+        {
+          "enum": ["text", "number", "date", "boolean", "email", "choice", "record"]
+        },
+        {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^x-[a-z][a-z0-9_-]{0,31}\\.[a-z][a-z0-9_-]{0,39}$"
+        }
+      ]
+    },
+    "jsonValue": true,
+    "extensions": {
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_-]{0,31}(?:\\.[a-z][a-z0-9_-]{0,31})+$",
+        "maxLength": 96
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/jsonValue"
+      }
+    },
+    "choice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "label"],
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "recordField": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "label", "value_type", "required"],
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "value_type": {
+          "$ref": "#/$defs/valueType"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "constraints": {
+          "$ref": "#/$defs/constraints"
+        }
+      }
+    },
+    "constraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min_length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 262144
+        },
+        "max_length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 262144
+        },
+        "minimum": {
+          "type": "number"
+        },
+        "maximum": {
+          "type": "number"
+        },
+        "min_items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "max_items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "min_rows": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "max_rows": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "choices": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/$defs/choice"
+          }
+        },
+        "fields": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "#/$defs/recordField"
+          }
+        }
+      }
+    },
+    "formatting": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "locale": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 35,
+          "pattern": "^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$"
+        },
+        "date_style": {
+          "enum": ["iso", "short", "medium", "long"]
+        },
+        "number_style": {
+          "enum": ["decimal", "currency", "percent"]
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "precision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20
+        },
+        "prefix": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "suffix": {
+          "type": "string",
+          "maxLength": 100
+        }
+      }
+    },
+    "sourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider"],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+        },
+        "object_id": {
+          "$ref": "#/$defs/semanticId"
+        },
+        "field_id": {
+          "$ref": "#/$defs/semanticId"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      }
+    },
+    "emptyValueState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": {
+          "const": "empty"
+        }
+      }
+    },
+    "populatedValueState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "value", "updated_at", "updated_by"],
+      "properties": {
+        "status": {
+          "enum": ["filled", "defaulted"]
+        },
+        "value": {
+          "$ref": "#/$defs/jsonValue"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 80
+        },
+        "updated_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        }
+      }
+    },
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "binding_id",
+        "key",
+        "label",
+        "value_type",
+        "cardinality",
+        "required",
+        "value_state"
+      ],
+      "properties": {
+        "binding_id": {
+          "$ref": "#/$defs/bindingId"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "value_type": {
+          "$ref": "#/$defs/valueType"
+        },
+        "cardinality": {
+          "enum": ["scalar", "list", "table", "repeating"]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "default_value": {
+          "$ref": "#/$defs/jsonValue"
+        },
+        "fallback_value": {
+          "$ref": "#/$defs/jsonValue"
+        },
+        "formatting": {
+          "$ref": "#/$defs/formatting"
+        },
+        "constraints": {
+          "$ref": "#/$defs/constraints"
+        },
+        "source_ref": {
+          "$ref": "#/$defs/sourceRef"
+        },
+        "value_state": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/emptyValueState"
+            },
+            {
+              "$ref": "#/$defs/populatedValueState"
+            }
+          ]
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        }
+      }
+    },
+    "wordoNodeLocator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "section_id", "node_id"],
+      "properties": {
+        "kind": {
+          "enum": ["inline_node", "block_node"]
+        },
+        "section_id": {
+          "$ref": "#/$defs/semanticId"
+        },
+        "node_id": {
+          "$ref": "#/$defs/wordoNodeId"
+        }
+      }
+    },
+    "wordoRangeLocator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "section_id", "block_id", "start_anchor_id", "end_anchor_id"],
+      "properties": {
+        "kind": {
+          "const": "range"
+        },
+        "section_id": {
+          "$ref": "#/$defs/semanticId"
+        },
+        "block_id": {
+          "$ref": "#/$defs/semanticId"
+        },
+        "start_anchor_id": {
+          "$ref": "#/$defs/wordoNodeId"
+        },
+        "end_anchor_id": {
+          "$ref": "#/$defs/wordoNodeId"
+        }
+      }
+    },
+    "nexcelCellLocator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "table_id", "row_id", "field_id"],
+      "properties": {
+        "kind": {
+          "const": "cell"
+        },
+        "table_id": {
+          "$ref": "#/$defs/stableTableId"
+        },
+        "row_id": {
+          "$ref": "#/$defs/stableRowId"
+        },
+        "field_id": {
+          "$ref": "#/$defs/stableFieldId"
+        }
+      }
+    },
+    "nexcelFieldLocator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "table_id", "field_id"],
+      "properties": {
+        "kind": {
+          "const": "field"
+        },
+        "table_id": {
+          "$ref": "#/$defs/stableTableId"
+        },
+        "field_id": {
+          "$ref": "#/$defs/stableFieldId"
+        },
+        "row_ids": {
+          "type": "array",
+          "maxItems": 10000,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/stableRowId"
+          }
+        }
+      }
+    },
+    "nexcelRangeLocator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "table_id", "row_ids", "field_ids"],
+      "properties": {
+        "kind": {
+          "const": "range"
+        },
+        "table_id": {
+          "$ref": "#/$defs/stableTableId"
+        },
+        "row_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10000,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/stableRowId"
+          }
+        },
+        "field_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/stableFieldId"
+          }
+        }
+      }
+    },
+    "nexcelTableLocator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "table_id"],
+      "properties": {
+        "kind": {
+          "const": "table"
+        },
+        "table_id": {
+          "$ref": "#/$defs/stableTableId"
+        }
+      }
+    },
+    "targetBaseProperties": {
+      "type": "object",
+      "properties": {
+        "target_id": {
+          "$ref": "#/$defs/targetId"
+        },
+        "binding_id": {
+          "$ref": "#/$defs/bindingId"
+        },
+        "formatting": {
+          "$ref": "#/$defs/formatting"
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        }
+      }
+    },
+    "wordoTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target_id", "binding_id", "surface", "locator"],
+      "properties": {
+        "target_id": {
+          "$ref": "#/$defs/targetId"
+        },
+        "binding_id": {
+          "$ref": "#/$defs/bindingId"
+        },
+        "surface": {
+          "const": "wordo"
+        },
+        "locator": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/wordoNodeLocator"
+            },
+            {
+              "$ref": "#/$defs/wordoRangeLocator"
+            }
+          ]
+        },
+        "formatting": {
+          "$ref": "#/$defs/formatting"
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        }
+      }
+    },
+    "nexcelTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target_id", "binding_id", "surface", "locator"],
+      "properties": {
+        "target_id": {
+          "$ref": "#/$defs/targetId"
+        },
+        "binding_id": {
+          "$ref": "#/$defs/bindingId"
+        },
+        "surface": {
+          "const": "nexcel"
+        },
+        "locator": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/nexcelCellLocator"
+            },
+            {
+              "$ref": "#/$defs/nexcelFieldLocator"
+            },
+            {
+              "$ref": "#/$defs/nexcelRangeLocator"
+            },
+            {
+              "$ref": "#/$defs/nexcelTableLocator"
+            }
+          ]
+        },
+        "formatting": {
+          "$ref": "#/$defs/formatting"
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        }
+      }
+    },
+    "target": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/wordoTarget"
+        },
+        {
+          "$ref": "#/$defs/nexcelTarget"
+        }
+      ]
+    }
+  }
+}

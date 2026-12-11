@@ -1,0 +1,657 @@
+/* Mobile composition only. All colors/fonts/radii come from HWB-UI-DS-001.
+   The 759px boundary matches MOBILE_MEDIA_QUERY; no device/UA sniffing. */
+.workbench-screen {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.app > header[hidden],
+.workbench-screen[hidden],
+.telegram-layout > [hidden] { display: none !important; }
+
+.app.is-mobile {
+  position: fixed;
+  inset-inline: 0;
+  top: var(--mobile-viewport-top, 0px);
+  height: var(--mobile-viewport-height, 100dvh);
+  min-height: 0;
+  width: 100%;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+  overflow: hidden;
+}
+.app.is-mobile > .ticker-footer { display: none; }
+.app.is-mobile :where(button, select, input:not([type="checkbox"]):not([type="radio"])) {
+  min-height: var(--ui-target-size-preferred);
+}
+.app.is-mobile :where(input, select, textarea) { font-size: 16px; }
+.app.is-mobile button { touch-action: manipulation; }
+.mobile-bottom-nav {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ui-space-1);
+  padding: var(--ui-space-2) var(--ui-space-2) max(var(--ui-space-2), env(safe-area-inset-bottom, 0px));
+  border-top: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  background: var(--ui-surface-header);
+}
+.mobile-bottom-nav button {
+  display: flex;
+  min-width: 0;
+  min-height: 52px;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: var(--ui-space-1);
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  padding: var(--ui-space-1);
+  background: transparent;
+  color: var(--ui-text-muted);
+  font: inherit;
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+.mobile-bottom-nav button[aria-current="page"] {
+  background: var(--ui-surface-selected);
+  color: var(--ui-brand-foreground);
+}
+.mobile-bottom-nav svg { width: 22px; height: 22px; }
+.mobile-empty { padding: var(--ui-space-6); color: var(--ui-text-secondary); overflow-wrap: anywhere; }
+
+/* Home: names, real status and last message. No avatars, groups or fake badges. */
+.app.is-mobile .mobile-chat-layout {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+}
+.app.is-mobile .telegram-sidebar {
+  flex: 1 1 auto;
+  min-height: 0;
+  /* The desktop stack caps this at six touch targets below 880px. On mobile,
+     the list is the whole page, not a short sidebar above a chat panel. */
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--ui-surface-app);
+}
+.app.is-mobile .telegram-sidebar-header {
+  min-height: 72px;
+  padding: var(--ui-space-3) var(--ui-space-4);
+  background: var(--ui-surface-header);
+}
+.app.is-mobile #chat-mode-title { display: flex; align-items: baseline; gap: var(--ui-space-2); }
+.mobile-brand { color: var(--ui-brand-foreground); font-size: var(--ui-font-size-page-title); }
+.app.is-mobile .telegram-sidebar-actions button { background: transparent; border-color: var(--ui-border-subtle); font-size: var(--ui-font-size-label); }
+.app.is-mobile .telegram-chat-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 var(--ui-space-4);
+  gap: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: auto;
+}
+.app.is-mobile .telegram-chat-item {
+  display: flex;
+  padding: 0;
+  border: 0;
+  border-bottom: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.app.is-mobile .telegram-chat-more { display: inline-grid; flex: 0 0 var(--ui-target-size-minimum); align-self: center; }
+.app.is-mobile .telegram-chat-item.active { background: var(--ui-chat-list-selected); box-shadow: none; }
+.app.is-mobile .telegram-chat-select { min-height: 80px; flex: 1 1 auto; min-width: 0; gap: var(--ui-space-1); padding: var(--ui-space-2); border-radius: 0; }
+.app.is-mobile .telegram-chat-item-top { width: 100%; min-width: 0; gap: 6px; }
+.app.is-mobile .telegram-chat-name { flex: 1 1 auto; min-width: 0; font-size: 17px; line-height: 24px; }
+.app.is-mobile .telegram-chat-meta { display: none; }
+.app.is-mobile .telegram-chat-state { order: -1; }
+.app.is-mobile .telegram-chat-state > span:last-child {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.mobile-chat-time { flex: 0 0 auto; color: var(--ui-text-muted); font-size: var(--ui-font-size-metadata); font-weight: 400; }
+.app.is-mobile .telegram-chat-preview {
+  display: -webkit-box;
+  width: 100%;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+  font-size: var(--ui-font-size-compact-body);
+  line-height: var(--ui-line-height-compact-body);
+  font-weight: 400;
+}
+.app.is-mobile .telegram-chat-preview.telegram-chat-working {
+  display: flex;
+  -webkit-line-clamp: initial;
+  white-space: nowrap;
+}
+
+/* Nested chat pages retain the existing AgentPanel instance and send actions. */
+.mobile-chat-header, .mobile-page-heading {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-width: 0;
+  min-height: 64px;
+  padding: var(--ui-space-2);
+  gap: var(--ui-space-2);
+  border-bottom: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  background: var(--ui-surface-header);
+}
+.mobile-chat-header button { margin: 0; background: transparent; border: 0; }
+.mobile-chat-back, .mobile-chat-tools { flex: 0 0 44px; width: 44px; padding: 0; font-size: 28px; color: var(--ui-brand-foreground); }
+.mobile-chat-identity { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; text-align: start; padding: 0; color: var(--ui-text-primary); }
+.mobile-chat-identity strong, .mobile-chat-identity small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mobile-chat-identity strong { font-size: 17px; line-height: 24px; }
+.mobile-chat-identity small { color: var(--ui-text-muted); font-size: var(--ui-font-size-metadata); font-weight: 400; }
+.app.is-mobile .telegram-main { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden; }
+.app.is-mobile .telegram-main > .panel { flex: 1 1 auto; min-width: 0; min-height: 0; width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+.app.is-mobile .mobile-page-chat .panel {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  grid-template-rows: auto auto minmax(0, 1fr) repeat(10, auto);
+  gap: 0 var(--ui-space-2);
+  padding: 0 var(--ui-space-3) max(var(--ui-space-3), env(safe-area-inset-bottom, 0px));
+  background: var(--ui-chat-mobile-background);
+  background-image: var(--ui-chat-background-image);
+  background-size: 72px 64px;
+}
+.app.is-mobile .mobile-page-chat .panel:has(.stop-chat-request) {
+  grid-template-columns: 48px minmax(0, 1fr) 48px 48px;
+}
+.app.is-mobile .mobile-page-chat .panel-header { display: none; }
+.app.is-mobile .mobile-page-chat .panel > .live-call-panel-owner {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  padding: var(--ui-space-2) 0;
+  background: transparent;
+}
+.app.is-mobile .mobile-page-chat .chat-notice-stack { grid-row: 2; grid-column: 1 / -1; min-width: 0; }
+.app.is-mobile .mobile-page-chat .chat-pinned-message-bar { max-height: 100px; overflow: auto; margin-top: var(--ui-space-2); }
+.app.is-mobile .mobile-page-chat .chat {
+  grid-row: 3; grid-column: 1 / -1;
+  min-height: 0; padding: var(--ui-space-4) 0;
+  border: 0; border-radius: 0; background: transparent;
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain;
+  font-size: var(--ui-font-size-body); line-height: var(--ui-line-height-body);
+}
+.app.is-mobile .mobile-page-chat .msg {
+  width: fit-content; max-width: 100%; min-width: 0;
+  margin: 0 0 var(--ui-space-3);
+  padding: var(--ui-space-3);
+  border: var(--ui-chat-bubble-border);
+  border-radius: var(--ui-chat-bubble-radius);
+  background: var(--ui-chat-agent-bubble);
+  box-shadow: var(--ui-chat-bubble-shadow);
+  line-height: var(--ui-line-height-body);
+}
+.app.is-mobile .chat-transcript:not(.is-text-selection-mode) .msg-content {
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+}
+.app.is-mobile .chat-transcript.is-text-selection-mode .msg-content {
+  -webkit-user-select:text;
+  user-select:text;
+  -webkit-touch-callout:default;
+}
+.app.is-mobile .msg-context-menu {
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+}
+.app.is-mobile .mobile-page-chat .msg.user { margin-inline-start: auto; background: var(--ui-chat-user-bubble); }
+.app.is-mobile .msg.user .user-message-body.is-clamped { max-height: 52px; }
+.app.is-mobile .msg-header { flex-wrap: wrap; gap: var(--ui-space-1); min-width: 0; }
+.app.is-mobile .msg-content { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.app.is-mobile .msg-content table { display: block; max-width: 100%; overflow-x: auto; }
+.app.is-mobile .msg-content pre { max-width: 100%; overflow-x: auto; }
+.app.is-mobile .msg-content img { max-width: 100%; height: auto; }
+
+.app.is-mobile:is(.theme-telegram, .theme-whatsapp, .theme-wechat, .theme-jp-green) .mobile-page-chat .msg {
+  margin-block-end: calc(var(--ui-chat-message-gap) + var(--ui-space-2));
+}
+
+.app.is-mobile:is(.theme-telegram, .theme-whatsapp, .theme-wechat, .theme-jp-green) .mobile-page-chat .msg.user,
+.app.is-mobile:is(.theme-telegram, .theme-whatsapp, .theme-wechat, .theme-jp-green) .mobile-page-chat .msg.assistant {
+  max-width: min(86%, 34rem);
+  padding: var(--ui-chat-bubble-padding);
+}
+
+.app.is-mobile:is(.theme-telegram, .theme-whatsapp, .theme-wechat, .theme-jp-green) .mobile-page-chat .msg.has-delivery-error {
+  width: min(86%, 34rem);
+}
+
+.app.is-mobile .mobile-page-chat .msg.has-ingress-confirmation {
+  width: min(86%, 34rem);
+}
+
+.app.is-mobile .mobile-page-chat .ingress-confirmation-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app.is-mobile .mobile-page-chat .ingress-confirmation-actions button {
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+}
+
+.app.is-mobile:is(.theme-telegram, .theme-whatsapp, .theme-wechat, .theme-jp-green) .mobile-page-chat .msg.is-group-start,
+.app.is-mobile:is(.theme-telegram, .theme-whatsapp, .theme-wechat, .theme-jp-green) .mobile-page-chat .msg.is-group-middle {
+  margin-block-end: var(--ui-chat-group-gap);
+}
+
+.app.is-mobile:is(.theme-telegram, .theme-whatsapp, .theme-wechat, .theme-jp-green) .mobile-page-chat .msg.assistant {
+  margin-inline-start: calc(var(--ui-chat-avatar-size) + var(--ui-space-2));
+}
+
+.app.is-mobile:is(.theme-telegram, .theme-whatsapp, .theme-wechat, .theme-jp-green) .msg-avatar {
+  inset-inline-start: calc((var(--ui-chat-avatar-size) + var(--ui-space-2)) * -1);
+}
+
+.app.is-mobile.theme-wechat .mobile-page-chat .msg.user {
+  margin-inline-end: calc(var(--ui-chat-avatar-size) + var(--ui-space-2));
+}
+
+.app.is-mobile.theme-wechat .mobile-page-chat .msg.user > .msg-avatar {
+  inset-inline-start: auto;
+  inset-inline-end: calc((var(--ui-chat-avatar-size) + var(--ui-space-2)) * -1);
+}
+
+.app.is-mobile.theme-teams .mobile-page-chat .msg.user,
+.app.is-mobile.theme-teams .mobile-page-chat .msg.assistant {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: var(--ui-space-4) var(--ui-space-3);
+  padding-inline-start: calc(var(--ui-chat-avatar-size) + var(--ui-space-6));
+  border: 0;
+  border-bottom: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  border-radius: 0;
+  background: var(--ui-surface-card);
+  box-shadow: none;
+}
+
+.app.is-mobile.theme-teams .msg-avatar {
+  inset-block-start: var(--ui-space-4);
+  inset-inline-start: var(--ui-space-3);
+}
+.app.is-mobile .mobile-page-chat .panel > .run-question-dock {
+  grid-row: 4; grid-column: 1 / -1;
+  min-width: 0;
+  max-height: min(45dvh, 420px);
+  padding-inline: 0;
+}
+.app.is-mobile .mobile-page-chat .panel > .chat-runtime-notice {
+  grid-row: 5; grid-column: 1 / -1;
+  min-width: 0; overflow-wrap: anywhere;
+}
+.app.is-mobile .mobile-page-chat .panel > .voice-status-stack {
+  grid-row: 6; grid-column: 1 / -1;
+  display: flex; flex-direction: column;
+  min-width: 0;
+}
+.app.is-mobile .mobile-page-chat .panel > .voice-status-stack > * { min-width: 0; }
+/* The recorder's "sent" notice repeats what the transcription line below it
+   already says. A phone shows one line per stage, so it drops that superseded
+   notice only while a second voice status line is actually there to take over:
+   the selector requires that follow-up line, so when it exits (the transcription
+   finished while the Run is still going) the "sent" feedback comes back instead
+   of leaving an empty status area. A recording, failure, retained recording or
+   confirmation keeps its own line and never matches this rule. */
+.app.is-mobile .mobile-page-chat .panel > .voice-status-stack[data-superseded-sent='true']:has(> .voice-recorder-status + .voice-recorder-status) > .voice-recorder-status:first-child { display: none; }
+.app.is-mobile .mobile-page-chat .attachments { grid-row: 7; grid-column: 1 / -1; flex-wrap: nowrap; max-height: 72px; overflow: auto; }
+.app.is-mobile .mobile-page-chat .preview-grid { grid-row: 8; grid-column: 1 / -1; flex-wrap: nowrap; max-height: 88px; overflow: auto; }
+.app.is-mobile .mobile-page-chat .preview-grid img { max-height: 72px; width: auto; object-fit: contain; }
+.app.is-mobile .mobile-page-chat .attachment-error { grid-row: 9; grid-column: 1 / -1; margin: var(--ui-space-1) 0; }
+.app.is-mobile .mobile-page-chat .panel > .composer-draft-banner {
+  grid-row: 10;
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  margin: var(--ui-space-2) 0 0;
+  align-items: stretch;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+}
+.app.is-mobile .mobile-page-chat .composer-draft-banner-text {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.app.is-mobile .mobile-page-chat .composer-draft-banner-actions {
+  width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.app.is-mobile .mobile-page-chat .composer-draft-banner-actions button {
+  flex: 1 1 9rem;
+  min-width: 0;
+  min-height: var(--ui-target-size-minimum);
+  height: auto;
+  padding-block: var(--ui-space-2);
+  white-space: normal;
+}
+.app.is-mobile .mobile-page-chat .panel > .chat-queue-notice {
+  grid-row: 11;
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin-top: var(--ui-space-2);
+  padding: var(--ui-space-1) var(--ui-space-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* A single composer row: attachment, growing field, primary action. */
+.app.is-mobile .mobile-page-chat .panel > .composer-field {
+  grid-row: 13; grid-column: 2;
+  align-self: end;
+  min-width: 0;
+  margin: var(--ui-space-2) 0 0;
+}
+.app.is-mobile .mobile-page-chat .composer-field textarea {
+  box-sizing: border-box;
+  /* One fixed box, always two lines tall: 2 x 22px line-height + 2 x 16px padding.
+     Nothing resizes it while the keyboard owns the input session; longer text
+     scrolls inside the field instead of relaying out the page. */
+  width: 100%; min-width: 0; min-height: 56px; height: 76px; max-height: 76px;
+  margin: 0;
+  padding: var(--ui-space-4);
+  /* No JS box writes: the UA sizes and scrolls the field itself. */
+  resize: none; overflow-x: hidden; overflow-y: auto;
+  scrollbar-gutter: auto; scrollbar-width: thin;
+  font-size: 16px; line-height: 22px;
+  background: var(--ui-surface-control); color: var(--ui-text-primary);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-chat-composer-radius);
+}
+/* Reserved whether or not the toggles are showing, so typing the first
+   character cannot change the text width under the iOS input session. */
+.app.is-mobile .mobile-page-chat .composer-field textarea {
+  padding-inline-end: calc(2 * var(--ui-target-size-minimum) + var(--ui-space-3));
+}
+.app.is-mobile .mobile-page-chat .composer-field textarea::placeholder {
+  color: var(--ui-text-placeholder);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.app.is-mobile .mobile-page-chat .controls-row { display: contents; }
+.app.is-mobile .mobile-page-chat .controls-row .spacer { display: none; }
+.app.is-mobile .mobile-page-chat .controls-row button {
+  grid-row: 13; grid-column: 3; align-self: end;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 48px; min-width: 48px; height: 48px; min-height: 48px;
+  margin: var(--ui-space-2) 0 var(--ui-space-1); padding: 0;
+  border-radius: var(--ui-radius-pill);
+  line-height: 1;
+}
+.app.is-mobile .mobile-page-chat .controls-row .attach-btn {
+  grid-column: 1;
+  background: transparent; color: var(--ui-text-secondary); border-color: transparent;
+}
+.app.is-mobile .mobile-page-chat .controls-row .attach-btn:hover:not(:disabled) {
+  background: var(--ui-surface-hover); color: var(--ui-text-primary);
+}
+.app.is-mobile .mobile-page-chat .mobile-composer-icon {
+  display: block; flex: 0 0 auto;
+  width: var(--ui-icon-size-large); height: var(--ui-icon-size-large);
+  pointer-events: none;
+}
+.app.is-mobile .mobile-page-chat .controls-row .send { grid-column: 3; }
+.app.is-mobile .mobile-page-chat .controls-row .stop-chat-request { grid-column: 4; }
+.app.is-mobile .mobile-page-chat .panel.composer-expanded {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.app.is-mobile .mobile-page-chat .panel.composer-expanded > .composer-field:not([hidden]) {
+  grid-row: 1; grid-column: 1 / -1;
+  align-self: stretch;
+  display: flex;
+  /* Vertical growth must not depend on a percentage height that can resolve
+     to auto inside a nested flex/grid chain (that collapse left the expanded
+     composer a one-line sliver with blank space below it). */
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+}
+.app.is-mobile .mobile-page-chat .panel.composer-expanded .composer-field textarea {
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  max-height: none;
+  align-self: stretch;
+  overflow-y: auto;
+  /* The clear and collapse toggles stay absolutely positioned at the field's
+     top end: reserve the whole toggle band so the first line of text is never
+     covered, and keep the right padding clear of both 44px targets. */
+  padding-block-start: calc(var(--ui-target-size-minimum) + var(--ui-space-2));
+  padding-inline-end: calc(2 * var(--ui-target-size-minimum) + var(--ui-space-3));
+}
+.app.is-mobile .mobile-page-chat .panel.composer-expanded .controls-row button {
+  grid-row: 2;
+}
+/* Keep both in-field toggles inside the composer bounds in the expanded state;
+   the collapse control must never poke past the textarea's rounded corner,
+   and the clear control stays left of it so the two never overlap. */
+.app.is-mobile .mobile-page-chat .panel.composer-expanded .composer-clear-toggle {
+  inset-block-start: var(--ui-space-2);
+  inset-inline-end: calc(var(--ui-target-size-minimum) + var(--ui-space-2));
+}
+.app.is-mobile .mobile-page-chat .panel.composer-expanded .composer-expand-toggle {
+  inset-block-start: var(--ui-space-2);
+  inset-inline-end: var(--ui-space-2);
+}
+.app.is-mobile .mobile-page-details .chat-insights { display: flex; flex: 1 1 auto; width: 100%; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
+.app.is-mobile .mobile-page-controls .panel { display: block; overflow: auto; padding: var(--ui-space-4); }
+.app.is-mobile .mobile-page-controls .panel > :not(.panel-header) { display: none; }
+.app.is-mobile .mobile-page-controls .runtime-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-4); margin-top: var(--ui-space-4); }
+.app.is-mobile .mobile-page-controls .runtime-control { grid-template-columns: minmax(0, 1fr); }
+.app.is-mobile .mobile-page-controls .runtime-control select { width: 100%; min-width: 0; }
+.mobile-agent-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ui-space-2); padding: var(--ui-space-3) var(--ui-space-4); color: var(--ui-text-secondary); font-size: var(--ui-font-size-label); }
+
+/* Settings is the existing header, rearranged, not a parallel preferences store. */
+.app.is-mobile > header.mobile-settings {
+  display: flex; flex: 1 1 auto; min-height: 0; width: 100%;
+  flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start;
+  margin: 0; padding: var(--ui-space-6) var(--ui-space-4);
+  gap: var(--ui-space-4); overflow: auto; border: 0;
+}
+.mobile-settings h1, .mobile-page-heading h1 { margin: 0; font-size: var(--ui-font-size-page-title); line-height: var(--ui-line-height-page-title); }
+.app.is-mobile .mobile-settings .header-brand { padding: var(--ui-space-4); background: var(--ui-surface-card); border: var(--ui-border-width-subtle) solid var(--ui-border-subtle); border-radius: var(--ui-radius-card); }
+.app.is-mobile .mobile-settings .header-right { width: 100%; align-items: stretch; }
+.app.is-mobile .mobile-settings .metrics { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-2); }
+.app.is-mobile .mobile-settings .metric-chip { display: flex; width: 100%; min-height: 56px; padding: var(--ui-space-3); border-radius: var(--ui-radius-card); flex-wrap: wrap; font-size: var(--ui-font-size-body); }
+.app.is-mobile .mobile-settings .metric-chip label { flex: 1 1 80px; }
+.app.is-mobile .mobile-settings .metric-chip select { flex: 1 1 150px; min-width: 0; max-width: 100%; margin: 0; }
+/* Theme and Language are the same kind of field: identical growth and width
+   rules keep their labels, start edges and select widths aligned on phones. */
+.app.is-mobile .mobile-settings .metric-chip .theme-style-select { field-sizing: fixed; flex: 1 1 150px; inline-size: auto; }
+/* Backend select and diagnostics belong to one card. The field keeps the whole
+   first row; the diagnostics entry wraps onto the next row as a compact action
+   pinned to the select's trailing edge. It shares the field's alignment axis and
+   surface instead of spanning the card as a full-bleed button of its own. */
+.app.is-mobile .mobile-settings .hashi-connection-chip { row-gap: var(--ui-space-2); }
+.app.is-mobile .mobile-settings .hashi-connection-chip .hashi-diagnostics-wrap {
+  display: flex; flex: 0 0 auto; align-items: center;
+  margin-inline-start: auto;
+}
+.app.is-mobile .mobile-settings .hashi-connection-chip .hashi-diagnostics-toggle {
+  width: auto;
+  min-height: var(--ui-target-size-preferred);
+  padding-inline: var(--ui-space-3);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-control);
+}
+@media (max-width: 340px) {
+  .app.is-mobile > header.mobile-settings {
+    padding-inline: var(--ui-space-1);
+  }
+  .app.is-mobile .mobile-settings .metric-chip {
+    padding-inline: var(--ui-space-1);
+  }
+}
+.app.is-mobile .mobile-settings .chat-list-preference-chip { align-items: center; justify-content: space-between; }
+.app.is-mobile .mobile-settings .chat-list-preference-chip input {
+  width: var(--ui-icon-size-large);
+  height: var(--ui-icon-size-large);
+  margin: 0;
+  accent-color: var(--ui-brand-primary);
+}
+.app.is-mobile .mobile-settings .metric-dot-only { justify-content: flex-start; }
+.mobile-agent-management-link {
+  display: flex;
+  width: 100%;
+  min-height: var(--ui-target-size-preferred);
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3);
+  text-align: start;
+}
+.mobile-agent-management-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  overflow-wrap: anywhere;
+}
+.mobile-agent-management-copy small {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-label);
+  font-weight: 400;
+  line-height: var(--ui-line-height-label);
+}
+.app.is-mobile .mobile-workspace { overflow: auto; }
+.app.is-mobile .mobile-workspace .grid { grid-template-columns: minmax(0, 1fr); overflow: visible; flex: 0 0 auto; }
+.app.is-mobile .mobile-workspace .sortable-wrapper { height: 70dvh; min-height: 360px; }
+
+/* Reuse the actual Canvas and Minato operational console; no pretend file library. */
+.app.is-mobile .canvas-layout {
+  flex: 1 1 0;
+  /* Override the legacy small-screen 3-panel minimum (720px). The canvas
+     shares the viewport with the in-flow nav; it must be allowed to shrink. */
+  min-height: 0;
+  gap: var(--ui-space-2);
+  overflow: hidden;
+}
+.app.is-mobile .canvas-toolbar {
+  position: relative; z-index: var(--ui-z-index-popover);
+  width: 100%; max-width: 100%; flex-wrap: nowrap; min-height: var(--ui-target-size-preferred); padding: var(--ui-space-2);
+  border: 0; border-bottom: var(--ui-border-width-subtle) solid var(--ui-border-normal); border-radius: 0;
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-inline: contain; scrollbar-width: thin; touch-action: pan-x;
+}
+.app.is-mobile .canvas-toolbar > * { flex-shrink: 0; }
+.app.is-mobile .canvas-switcher { max-width: min(46vw, var(--ui-layout-size-control-panel-form-label-maximum)); }
+.app.is-mobile .canvas-toolbar button { min-width: var(--ui-target-size-minimum); flex: 0 0 auto; white-space: nowrap; }
+.app.is-mobile .canvas-toolbar-divider { display: none; }
+.app.is-mobile :is(.canvas-file-menu-panel, .canvas-view-menu-panel, .canvas-switcher-panel) {
+  position: fixed;
+  top: calc(var(--mobile-viewport-top, 0px) + env(safe-area-inset-top, 0px) + 68px);
+  inset-inline: var(--ui-space-3);
+  width: auto; min-width: 0; max-width: none;
+  max-height: calc(var(--mobile-viewport-height, 100dvh) - 170px);
+  overflow: auto;
+}
+.app.is-mobile .canvas-workspace { position: relative; grid-template-columns: minmax(0, 1fr) !important; min-height: 0; }
+.app.is-mobile .canvas-surface { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; }
+.app.is-mobile .canvas-workspace > :is(.canvas-shelf, .canvas-side-panel) {
+  position: absolute; inset: 0; z-index: var(--ui-z-index-drawer);
+  width: 100%; min-width: 0; max-width: none; max-height: 100%;
+  border-radius: 0; overflow: auto; background: var(--ui-surface-panel);
+}
+.app.is-mobile .canvas-side-panel-content { overscroll-behavior: contain; }
+.app.is-mobile .canvas-side-panel-resizer { display: none; }
+.app.is-mobile .canvas-node-list { max-height: 45%; overflow: auto; }
+.app.is-mobile .canvas-dialog { max-width: calc(100vw - 24px); max-height: calc(var(--mobile-viewport-height, 100dvh) - 24px); overflow: auto; }
+.app.is-mobile .canvas-kasumi-dialog { max-width: 100vw; max-height: var(--mobile-viewport-height, 100dvh); }
+.app.is-mobile :is(.canvas-dialog, .canvas-kasumi-dialog) > :is(header, footer) { flex-wrap: wrap; }
+.app.is-mobile .canvas-workflow-run, .app.is-mobile .canvas-workflow-run-actions { flex-wrap: wrap; min-width: 0; }
+.app.is-mobile .minato-mode { padding: var(--ui-space-3); overflow-x: hidden; }
+.app.is-mobile .minato-command-bar { flex-direction: column; align-items: stretch; gap: var(--ui-space-3); padding: var(--ui-space-3); }
+.app.is-mobile .minato-controls { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; }
+.app.is-mobile .minato-controls select { min-width: 0; width: 100%; max-width: none; }
+.app.is-mobile .minato-dashboard { grid-template-columns: minmax(0, 1fr); }
+.app.is-mobile .minato-dashboard > * { grid-column: 1 / -1 !important; min-width: 0; }
+.app.is-mobile :is(.minato-item-actions, .minato-confirmation, .minato-view-heading, .minato-item-heading) { flex-wrap: wrap; }
+.app.is-mobile :is(.minato-item, .minato-notice, .minato-confirmation) { overflow-wrap: anywhere; }
+.app.is-mobile:has([role="dialog"], [role="alertdialog"], dialog[open]) > .mobile-bottom-nav { visibility: hidden; pointer-events: none; }
+
+.app.is-mobile .mobile-page-chat .chat-transcript {
+  grid-row: 3;
+  grid-column: 1 / -1;
+  min-height: 0;
+}
+.app.is-mobile .mobile-settings .instance-restart-actions { width: 100%; }
+.app.is-mobile .instance-restart-dialog-backdrop {
+  align-items: end;
+  padding: 0;
+}
+.app.is-mobile .instance-restart-dialog {
+  width: 100%;
+  max-height: calc(var(--mobile-viewport-height, 100dvh) - var(--ui-space-4));
+  padding: var(--ui-space-6) var(--ui-space-4) max(var(--ui-space-6), env(safe-area-inset-bottom));
+  border-radius: var(--ui-radius-panel) var(--ui-radius-panel) 0 0;
+}
+.app.is-mobile .instance-restart-dialog-actions button { flex: 1 1 0; }
+
+/* Short surfaces use the same accessible chat/details/controls pages as compact
+   windows. Auxiliary rows scroll within a bounded share; composition stays put. */
+
+/* Short surfaces: native height media query, no JS viewport flag. */
+@media (max-height: 600px) {
+  .app.is-mobile .mobile-chat-header { min-height: 48px; padding-block: 0; }
+  .app.is-mobile .mobile-bottom-nav { padding-block: 0; }
+  .app.is-mobile .mobile-bottom-nav button { min-height: 44px; flex-direction: row; }
+  /* The expanded composer owns its two-row grid, including above a keyboard. */
+  .app.is-mobile .mobile-page-chat .panel:not(.composer-expanded) {
+    grid-template-rows: var(--short-live, 0px) var(--short-notice, 0px) minmax(64px, 1fr)
+      var(--short-question, 0px) var(--short-runtime, 0px) var(--short-voice, 0px)
+      var(--short-attachments, 0px) var(--short-preview, 0px) var(--short-error, 0px)
+      var(--short-conflict, 0px) var(--short-queue, 0px) var(--short-command-picker, 0px) auto;
+  }
+  .app.is-mobile .mobile-page-chat .panel:has(> .live-call-panel-owner:not([hidden])) { --short-live: minmax(0, 0.12fr); }
+  .app.is-mobile .mobile-page-chat .panel > .live-call-panel-owner:not([hidden]) { min-height: 0; max-height: 100%; overflow: auto; margin-block: 0; }
+  .app.is-mobile .mobile-page-chat .panel:has(> .chat-notice-stack:not(:empty):not([hidden])) { --short-notice: minmax(0, 0.12fr); }
+  .app.is-mobile .mobile-page-chat .panel > .chat-notice-stack:not(:empty):not([hidden]) { min-height: 0; max-height: 100%; overflow: auto; margin-block: 0; }
+  .app.is-mobile .mobile-page-chat .panel:has(> .run-question-dock:not([hidden])) { --short-question: minmax(0, 0.12fr); }
+  .app.is-mobile .mobile-page-chat .panel > .run-question-dock:not([hidden]) { min-height: 0; max-height: 100%; overflow: auto; margin-block: 0; }
+  .app.is-mobile .mobile-page-chat .panel:has(> .chat-runtime-notice:not([hidden])) { --short-runtime: minmax(0, 0.12fr); }
+  .app.is-mobile .mobile-page-chat .panel > .chat-runtime-notice:not([hidden]) { min-height: 0; max-height: 100%; overflow: auto; margin-block: 0; }
+  /* Voice status lines carry actions (finish/cancel, send again/discard, confirm),
+     so the short status row takes the height its content needs instead of a fixed
+     12% slice that clips the buttons. A bounded maximum keeps the transcript and
+     composer usable; only content beyond that height scrolls inside. */
+  .app.is-mobile .mobile-page-chat .panel:has(> .voice-status-stack:not(:empty)) { --short-voice: auto; }
+  .app.is-mobile .mobile-page-chat .panel > .voice-status-stack:not(:empty) {
+    min-height: 0; max-height: min(160px, calc(var(--mobile-viewport-height, 100dvh) * 0.4));
+    overflow: auto; margin-block: 0;
+  }
+  .app.is-mobile .mobile-page-chat .panel:has(> .attachments:not([hidden])) { --short-attachments: minmax(0, 0.12fr); }
+  .app.is-mobile .mobile-page-chat .panel > .attachments:not([hidden]) { min-height: 0; max-height: 100%; overflow: auto; margin-block: 0; }
+  .app.is-mobile .mobile-page-chat .panel:has(> .preview-grid:not([hidden])) { --short-preview: minmax(0, 0.12fr); }
+  .app.is-mobile .mobile-page-chat .panel > .preview-grid:not([hidden]) { min-height: 0; max-height: 100%; overflow: auto; margin-block: 0; }
+  .app.is-mobile .mobile-page-chat .panel:has(> .attachment-error:not([hidden])) { --short-error: minmax(0, 0.12fr); }
+  .app.is-mobile .mobile-page-chat .panel > .attachment-error:not([hidden]) { min-height: 0; max-height: 100%; overflow: auto; margin-block: 0; }
+  .app.is-mobile .mobile-page-chat .panel:has(> .composer-draft-banner:not([hidden])) { --short-conflict: minmax(0, 0.12fr); }
+  .app.is-mobile .mobile-page-chat .panel > .composer-draft-banner:not([hidden]) { min-height: 0; max-height: 100%; overflow: auto; margin-block: 0; }
+  .app.is-mobile .mobile-page-chat .panel:has(> .chat-queue-notice:not([hidden])) { --short-queue: auto; }
+  .app.is-mobile .mobile-page-chat .panel > .chat-queue-notice:not([hidden]) { min-height: 0; max-height: min(64px, calc(var(--mobile-viewport-height, 100dvh) * 0.16)); overflow: auto; margin-block: 0; }
+  .app.is-mobile .mobile-page-chat .panel:has(> .command-picker:not([hidden])) { --short-command-picker: auto; }
+  .app.is-mobile .mobile-page-chat .panel > .command-picker:not([hidden]) { min-height: 0; margin-block: 0; }
+}

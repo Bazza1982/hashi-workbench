@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hashi.local/contracts/artefact_preview_v1.schema.json",
+  "title": "HASHI_ARTEFACT_PREVIEW_V1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "kind",
+    "status",
+    "title"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "kind": {
+      "enum": [
+        "resource",
+        "document",
+        "spreadsheet",
+        "transcript",
+        "translation",
+        "notes",
+        "image",
+        "video",
+        "audio"
+      ]
+    },
+    "status": {
+      "enum": [
+        "ready",
+        "pending",
+        "failed",
+        "unavailable"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 1200
+    },
+    "excerpt": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "media_type": {
+      "type": "string",
+      "maxLength": 160
+    },
+    "language": {
+      "type": "string",
+      "maxLength": 35
+    },
+    "quality": {
+      "enum": [
+        "draft",
+        "formal",
+        "reviewed"
+      ]
+    },
+    "thumbnail_ref": {
+      "$ref": "#/$defs/opaqueReference"
+    },
+    "poster_ref": {
+      "$ref": "#/$defs/opaqueReference"
+    },
+    "error_code": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$"
+    },
+    "width": {
+      "$ref": "#/$defs/dimension"
+    },
+    "height": {
+      "$ref": "#/$defs/dimension"
+    },
+    "duration_seconds": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 31536000
+    },
+    "page_count": {
+      "$ref": "#/$defs/structuralCount"
+    },
+    "section_count": {
+      "$ref": "#/$defs/structuralCount"
+    },
+    "row_count": {
+      "$ref": "#/$defs/structuralCount"
+    },
+    "column_count": {
+      "$ref": "#/$defs/structuralCount"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "opaqueReference": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$"
+    },
+    "dimension": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 32768
+    },
+    "structuralCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000
+    }
+  }
+}

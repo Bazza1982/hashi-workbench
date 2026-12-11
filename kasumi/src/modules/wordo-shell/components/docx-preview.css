@@ -1,0 +1,62 @@
+.wordo-docx-preview-shell {
+  min-height: 100%;
+  padding: 32px 0 60px;
+}
+
+.wordo-docx-preview-status,
+.wordo-docx-preview-error {
+  width: min(980px, calc(100% - 48px));
+  margin: 0 auto 16px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.wordo-docx-preview-status {
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.wordo-docx-preview-error {
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.wordo-docx-preview-host {
+  min-height: 100%;
+}
+
+.wordo-docx-preview-host > section.wordo-docx-preview {
+  margin: 0 auto 32px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
+}
+
+/* Printing (PDF export in preview mode) must show the whole document: drop the
+   viewport height/overflow clipping and the on-screen chrome. */
+@media print {
+  .wordo-docx-preview-viewport {
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+    background: #fff !important;
+    padding: 0 !important;
+  }
+
+  .wordo-docx-preview-shell {
+    padding: 0 !important;
+    min-height: 0 !important;
+  }
+
+  .wordo-docx-preview-host {
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  .wordo-docx-preview-host > section.wordo-docx-preview {
+    box-shadow: none !important;
+    margin: 0 auto !important;
+  }
+}

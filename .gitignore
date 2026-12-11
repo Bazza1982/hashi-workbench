@@ -1,0 +1,48 @@
+node_modules/
+node_modules.pre-update/
+node_modules.pre-update.old/
+node_modules.pre-update.new/
+node_modules.failed/
+dist.pre-update/
+dist.pre-update.old/
+dist.failed/
+# Self-update coordination and rollback assets
+.wb-update-release/
+dist.failed-heal/
+node_modules.failed-heal/
+dist/
+.vite/
+.worktrees/
+public/kasumi-app/
+*.log
+tool_action_audit.jsonl
+__pycache__/
+*.py[cod]
+.DS_Store
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+!.env.demo.example
+demo-profile.json
+secrets.json
+*.token
+
+# Private runtime state (never commit user designs, runs, or transcripts)
+state/
+.workbench-private/
+data/
+flow/runs/
+superloops/loops/
+superloops/recordings/
+
+# Electron/package outputs
+.package-build/
+release/
+out/
+
+# Synthetic browser validation output
+/test-results/
+/dist-demo/
+/playwright-report/

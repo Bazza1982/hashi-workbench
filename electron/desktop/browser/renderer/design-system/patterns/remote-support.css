@@ -1,0 +1,69 @@
+/* HASHI Remote panel (Debug settings) */
+.hashi-remote-card {
+  margin-top: var(--ui-space-4);
+}
+.hashi-remote-token-row {
+  display: grid;
+  gap: var(--ui-space-2);
+  margin: var(--ui-space-3) 0 var(--ui-space-2);
+}
+.hashi-remote-token-row input[type="password"] {
+  width: 100%;
+  max-width: calc(var(--ui-layout-width-dialog-maximum) - var(--ui-space-16));
+  font-family: var(--ui-font-family-mono);
+}
+.hashi-remote-token-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+.hashi-remote-meta {
+  margin-top: var(--ui-space-3);
+}
+
+.hashi-remote-token-block {
+  display: grid;
+  gap: var(--ui-space-2);
+  margin: var(--ui-space-3) 0 var(--ui-space-1);
+  max-width: calc(var(--ui-layout-width-dialog-maximum) - var(--ui-space-16));
+}
+.hashi-remote-token-block input[type="password"] {
+  width: 100%;
+  font-family: var(--ui-font-family-mono);
+}
+.hashi-remote-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+.hashi-remote-actions .secondary {
+  min-width: calc(var(--ui-control-height-comfortable) + var(--ui-space-6));
+  padding: var(--ui-space-1) var(--ui-space-3);
+}
+.hashi-remote-peers-wrap {
+  margin-top: var(--ui-space-3);
+}
+.hashi-remote-peers-title {
+  margin: 0 0 var(--ui-space-1);
+  font-size: var(--ui-font-size-body);
+}
+.hashi-remote-peers-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ui-font-size-label);
+}
+.hashi-remote-peers-table th,
+.hashi-remote-peers-table td {
+  border-bottom: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  padding: var(--ui-space-1);
+  text-align: start;
+  vertical-align: top;
+}
+.hashi-remote-peers-table .peer-online td:nth-child(2) {
+  color: var(--ui-status-success);
+  font-weight: var(--ui-font-weight-control);
+}
+html[data-theme="dark"] .hashi-remote-peers-table .peer-online td:nth-child(2),
+html[data-theme="cli"] .hashi-remote-peers-table .peer-online td:nth-child(2) {
+  color: var(--ui-status-success);
+}

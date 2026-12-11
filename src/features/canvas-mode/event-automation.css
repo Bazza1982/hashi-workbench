@@ -1,0 +1,16 @@
+.hea-panel { margin: 0.5rem 1rem; padding: 1rem; border: 1px solid var(--ui-border-normal); border-radius: 0.65rem; background: var(--ui-surface-card); display: grid; gap: 0.75rem; }
+.hea-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.hea-header > div, .hea-rule > div:first-child, .hea-rules, .hea-history { display: grid; gap: 0.3rem; }
+.hea-panel small { display: block; opacity: 0.8; font-size: 0.83em; overflow-wrap: anywhere; }
+.hea-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.65rem; align-items: end; }
+.hea-form label { display: grid; gap: 0.25rem; font-size: 0.88em; }
+.hea-form select, .hea-form textarea { width: 100%; min-width: 0; padding: 0.45rem; color: inherit; background: var(--ui-surface-card); border: 1px solid var(--ui-border-normal); border-radius: 0.3rem; }
+.hea-prompt { grid-column: 1 / -1; }
+.hea-form > button { justify-self: start; }
+.hea-rule { display: flex; justify-content: space-between; gap: 1rem; padding: 0.6rem 0; border-top: 1px solid var(--ui-border-subtle); }
+.hea-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: flex-start; }
+.hea-error { color: var(--ui-status-danger); overflow-wrap: anywhere; }
+.hea-history { max-height: 8rem; overflow: auto; }
+@media (max-width: 680px) { .hea-form { grid-template-columns: minmax(0, 1fr); } .hea-rule { flex-direction: column; } }
+
+.hea-launcher { display: flex; justify-content: flex-end; padding: 0.3rem 1rem 0; }

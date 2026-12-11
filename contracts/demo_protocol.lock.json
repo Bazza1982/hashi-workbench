@@ -1,0 +1,11 @@
+{
+  "protocol": "hashi.shared-demo",
+  "version": 2,
+  "contract_repository": "Bazza1982/HASHI",
+  "contract_commit": "fb9e6979ea65320845765c68e2ff87364b9d6a8a",
+  "contract_path": "docs/demo-mode/CONTRACT.md",
+  "upstream_machine_schema": null,
+  "consumer_projection": "shared/demo_protocol.js",
+  "wire_assumptions": "docs/demo-mode/WIRE_PROFILE.md",
+  "real_hashi_integration_verified": false
+}

@@ -1,0 +1,176 @@
+/* Workbench Control Panel Settings pattern — APT-UI-DS-001 P4. */
+
+.settings-view,
+.settings-group-primary,
+.settings-group-header,
+.settings-group-continuation {
+  box-sizing: border-box;
+  width: min(100%, var(--ui-layout-width-settings-maximum));
+  max-width: var(--ui-layout-width-settings-maximum);
+  margin-inline: auto;
+}
+
+.settings-view,
+.settings-group-primary,
+.settings-group-header {
+  margin-top: var(--ui-space-6);
+}
+
+.settings-group-primary,
+.settings-group-header,
+.settings-group-continuation {
+  margin-bottom: 0;
+  padding: var(--ui-space-6);
+}
+
+/*
+ * The legacy shell applies a three-class margin rule to every non-chat card.
+ * Match that specificity here so composed settings sections retain the
+ * compact, continuous rhythm required by the design-system contract.
+ */
+main > .view.card.settings-group-primary,
+main > .view.card.settings-group-header,
+main > .view.card.settings-group-continuation {
+  margin-inline: auto;
+  margin-bottom: 0;
+}
+
+main > .view.card.settings-group-primary,
+main > .view.card.settings-group-header {
+  margin-top: var(--ui-space-6);
+}
+
+main > .view.card.settings-group-continuation {
+  margin-top: 0;
+}
+
+.settings-group-continuation {
+  margin-top: 0;
+  border-top-color: transparent;
+  border-start-start-radius: var(--ui-radius-card);
+  border-start-end-radius: var(--ui-radius-card);
+}
+
+.settings-group-continuation.settings-page-tail {
+  margin-bottom: var(--ui-space-6);
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-space-3);
+  margin-top: var(--ui-space-6);
+}
+
+.settings-link {
+  display: flex;
+  min-height: calc(var(--ui-control-height-comfortable) * 2);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ui-space-1);
+  padding: var(--ui-space-4);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-card);
+  color: var(--ui-text-primary);
+  box-shadow: none;
+  text-align: start;
+}
+
+/* The author-level flex declaration above otherwise overrides the browser's
+   built-in hidden presentation. PIN-hidden settings must leave no visible,
+   layout, pointer or keyboard-focus surface for everyday users. */
+.settings-link[hidden] {
+  display: none;
+}
+
+.settings-link:hover,
+.settings-link:focus-visible,
+.settings-link[aria-current="page"] {
+  border-color: var(--ui-focus-ring);
+  background: var(--ui-surface-hover);
+  color: var(--ui-text-primary);
+}
+
+.settings-link span {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-compact-body);
+  font-weight: var(--ui-font-weight-compact-body);
+  line-height: var(--ui-line-height-compact-body);
+}
+
+.settings-heading h2,
+.settings-group-header h2 {
+  margin: 0 0 var(--ui-space-2);
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-page-title);
+  font-weight: var(--ui-font-weight-page-title);
+  line-height: var(--ui-line-height-page-title);
+}
+
+.settings-group-continuation > h2,
+.settings-group-primary > h2 {
+  margin: 0 0 var(--ui-space-2);
+  font-size: var(--ui-font-size-section-title);
+  font-weight: var(--ui-font-weight-section-title);
+  line-height: var(--ui-line-height-section-title);
+}
+
+.settings-group-header > .muted,
+.settings-group-continuation > .muted,
+.settings-group-primary > .muted {
+  max-width: var(--ui-layout-width-chat-reading-maximum);
+  color: var(--ui-text-secondary);
+}
+
+.settings-group-primary .subcard,
+.settings-group-continuation .subcard,
+.settings-control-slot .settings-api-toggle {
+  box-shadow: none;
+}
+
+.settings-bottom-navigation {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: var(--ui-space-6);
+  padding-top: var(--ui-space-4);
+  border-top: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+}
+
+.settings-bottom-navigation .back-to-settings {
+  margin: 0;
+}
+
+html[dir="rtl"] .settings-link,
+html[dir="rtl"] .settings-heading,
+html[dir="rtl"] .settings-group-primary,
+html[dir="rtl"] .settings-group-header,
+html[dir="rtl"] .settings-group-continuation {
+  text-align: start;
+}
+
+@media (max-width: 879px) {
+  .settings-view,
+  .settings-group-primary,
+  .settings-group-header,
+  .settings-group-continuation {
+    width: auto;
+    margin-inline: var(--ui-space-3);
+    padding: var(--ui-space-4);
+  }
+
+  .settings-grid,
+  .personalisation-form,
+  .language-settings-form,
+  #view-primary-agent .primary-agent-settings-form,
+  #view-voice-agent .voice-settings-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.autonomy-risk-divider {
+  display: grid;
+  gap: var(--ui-space-2);
+  max-width: var(--ui-layout-width-chat-reading-maximum);
+  padding-block-start: var(--ui-space-6);
+  border-block-start: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+}

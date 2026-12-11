@@ -1,0 +1,126 @@
+# Mobile Chinese IME guard: verification and temporary diagnostics
+
+During Pinyin composition, the native textarea owns its value and selection.
+React must not assign value/defaultValue or rearrange text controls as marked
+characters arrive. Final text and ordinary edits update the shared draft.
+Reconciliation must wait: save/pull acknowledgements and same-document journal adoption
+cannot replace marked text, intermediate Pinyin must not be journaled/autosaved, and
+textarea height/visual viewport writes must wait for the final input event train.
+
+The scope fence is released on composition end, interrupted blur/page departure or
+textarea removal. A completed edit records its final native text before pending
+draft replies resume. Losing focus, leaving the page or removing the field while
+composing releases the fence without promoting tentative text. An input marked
+insertCompositionText remains tentative even when isComposing is false.
+Temporary read-only presentation retains the textarea node, hides it and makes it
+read-only; it still forbids sending. A composition end or blur caused by this
+read-only transition releases the fence without confirming native marked text:
+the last confirmed draft remains authoritative until the user actually edits or
+confirms the candidate. Returning never forces focus or a selection. The existing
+per-device ordering, conflict and send fences remain authoritative.
+
+A hidden → visible cycle without blur/compositionend/pagehide releases an orphaned
+composition fence without confirming the native marked text. Layout and pending
+draft replies resume against the last confirmed text. A queued confirmed edit
+can autosave; visibility alone never journals/saves the tentative Pinyin suffix.
+Remote text adoption and cache restoration cannot replace that native value.
+Actual input, compositionend or an explicit text action confirms the new edit;
+continuing native composition re-arms protection. Attachment-only completion
+keeps confirmed text and attachment metadata, without promoting tentative Pinyin.
+A later pagehide/removal also cannot promote an already-tentative value.
+Recovery mirrors the actual native DOM value if the OS changed it while events
+were lost, without assigning the DOM value or moving the caret. An already
+observed compositionend retains its existing final-input settling task.
+
+## Focused automated checks
+
+Run on Node 24 with the installed Playwright Chromium and WebKit engines:
+
+```text
+node --test --test-concurrency=1 tests/composer_ime_browser.test.mjs tests/workbench_mobile_recovery.test.mjs tests/composer_chat_mode_ime.test.mjs
+node --test --test-concurrency=1 src/features/chat-panel/composerImeDiagnostics.test.js src/features/chat-panel/composerDraftSync.test.js src/features/chat-panel/composerDraftDeviceSync.test.js src/features/chat-panel/composerDraftReact.test.js src/features/chat-panel/composerDraftOwnershipReact.test.js
+```
+
+The browser fixture bundles the real AgentPanel, draft journal/sync and mobile hooks.
+It uses a temporary loopback Workbench draft store, never the installed services or
+a user's conversation. The fixture server and browsers close at test completion.
+
+Chromium uses **Input.imeSetComposition**, asserts a trusted composition start,
+and commits through **Input.insertText**. Cases cover delayed save replies,
+remote refresh/reconnect, another tab's journal, repeated tab activation,
+renderer freeze/resume, final Chinese text, selection, and stable textarea identity.
+The visibility-only regressions assert recovery before any end/blur/pagehide or
+resumed input, for both an empty editor and an existing draft. Another native
+case suppresses delivery of OS composition events while hidden, then verifies
+a trusted non-composing Chinese input with no delivered compositionend. Delayed
+replies, continuing composition, pagehide, Clear and attachment completion are
+checked independently; none use a synthetic composition start.
+
+Windows automation can leave all tabs visible even after tab activation, in both
+headed and headless Chrome. Visibility/keyboard geometry signals are therefore
+explicit fault inputs, rather than claimed real iOS background transitions.
+Renderer freeze/resume and browser editing/composition are native engine operations.
+
+WebKit checks real editing-engine (trusted input) insertion after compositionend,
+selection and draft persistence, interrupted blur, read-only/layout handoffs and
+immediate send after a commit. Its composition lifecycle edges are fault-injected:
+this is **not an iPhone Pinyin candidate-bar acceptance test**. Synthetic events
+alone are not the evidence for the Chromium composition guard.
+
+## Chat container and conflict integration regressions
+
+The earlier IME and rotation fixtures rendered AgentPanel directly. They did not
+exercise ChatMode's navigation-focus effect: crossing back into compact layout
+focused Back, blurring an active native composition. The integrated fixture now
+renders ChatMode, AgentPanel, both mobile hooks and the real draft router/store.
+Chromium uses native composition across the breakpoint, then commits Chinese
+without refocusing; Chromium and WebKit check stable selection/focus through a
+round trip and preserve focus transfer for explicit chat navigation.
+
+Draft regressions cover two independent ownership errors:
+- A remote clear must not discard an explicit pending journal edit merely because
+  its activity timestamp precedes the server deletion. Both pull and batch paths
+  preserve unsaved work for conflict resolution; clean old cache still clears.
+- Keep this must rebase on the conflict's remote snapshot, not just its revision.
+  Otherwise choosing text equal to the old baseline skips saving the choice.
+  Repeated pulls must preserve the chosen result without repeating mutations.
+  Already-converged choices must settle status and clear the pending journal.
+
+Run npm run test:chat-drafts and npm run test:e2e:chat-drafts for these
+regressions. These reproduce concrete source defects; they do not establish
+that every reported physical-device symptom has the same cause.
+
+## Temporary content-free diagnostics
+
+Opt in on a test URL with `?imeDiagnostics=1` (or append `&imeDiagnostics=1`).
+The in-memory `window.__workbenchImeDiagnostics` API provides `read()`, `clear()`
+and `stop()`. It stops/clears after ten minutes and retains at most 200 entries.
+It sends nothing to the server, console, persistent storage or normal telemetry.
+
+Only fixed event/phase names, a time, an ephemeral node mount counter, focus,
+read-only and visibility flags enter the buffer. It never reads textarea value
+or records typed text, event.data, selection positions, draft scope identifiers,
+DOM objects or arbitrary metadata. A unit test enforces this allowlist and limit.
+
+## Physical iPhone acceptance (pending when no device is available)
+
+Use an approved nonproduction build of this change. Record iPhone model, iOS
+version and Safari versus installed Home Screen app. Keep personal draft content
+out of reports; use a disposable nonproduction conversation.
+
+1. Enable Chinese Pinyin. Type Pinyin, select candidates, edit a selection in the
+   middle of existing Chinese text, and confirm the committed text is retained.
+2. Switch to another app and back while candidates are open and after committing.
+   Repeat at least 20 times, including lock/unlock and keyboard dismissal/reopen.
+3. Repeat while a draft reply is delayed, Wi-Fi disconnects/reconnects, another
+   browser edits the same draft, and the conversation briefly becomes read-only.
+4. Verify candidates still convert after returning, the editor was not replaced,
+   selection is retained where the OS preserves it, and no message is sent by
+   candidate-confirming Enter. After a final commit, Send must use that text.
+5. Reload and verify final committed text and attachments follow existing draft
+   conflict rules. Confirm viewport and textarea size settle after composition.
+6. Export only the diagnostic metadata, note visible behavior separately, and
+   stop diagnostics. An automated pass must not be reported as this acceptance.
+
+Scope: Workbench UI/draft synchronization only. No HASHI Core, general polling,
+workflow/Actions, unrelated UI, automatic merge or service deployment changes.

@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Workbench Browser</title>
+    <link rel="icon" type="image/png" href="../../assets/brand/workbench-value-app-icon.png" />
+    <link rel="stylesheet" href="../design-system/tokens.generated.css" />
+    <link rel="stylesheet" href="../design-system/components.generated.css" />
+    <link rel="stylesheet" href="../design-system/icons.css" />
+    <link rel="stylesheet" href="../themes.css" />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="../theme_controller.js"></script>
+  </head>
+  <body data-locked="true">
+    <header id="browser-chrome" class="browser-chrome" hidden>
+      <div class="browser-tab-row">
+        <div
+          id="browser-tab-strip"
+          class="browser-tab-strip"
+          role="tablist"
+          aria-label="Tabs"
+        ></div>
+        <button
+          id="browser-new-tab"
+          class="browser-tab-new"
+          type="button"
+          data-icon="add"
+          title="New tab"
+        ></button>
+      </div>
+
+      <div class="browser-toolbar">
+        <div class="browser-nav-cluster" role="group" aria-label="Navigation">
+          <button id="browser-back" class="browser-icon-button" type="button" data-icon="back"></button>
+          <button id="browser-forward" class="browser-icon-button" type="button" data-icon="forward"></button>
+          <button id="browser-reload" class="browser-icon-button" type="button" data-icon="reload"></button>
+        </div>
+
+        <form id="browser-address-form" class="browser-address-form">
+          <span id="browser-address-security" class="browser-address-security"></span>
+          <label id="browser-address-label" class="sr-only" for="browser-address">Address</label>
+          <input
+            id="browser-address"
+            type="text"
+            inputmode="url"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            maxlength="4096"
+            list="browser-omnibox-list"
+          />
+          <datalist id="browser-omnibox-list"></datalist>
+          <button
+            id="browser-star"
+            class="browser-icon-button"
+            type="button"
+            data-icon="star"
+            title="Bookmark"
+          ></button>
+        </form>
+
+        <div class="browser-toolbar-end">
+          <button
+            id="browser-handoff"
+            class="browser-action-chip browser-handoff-chip browser-secondary-toolbar-action"
+            type="button"
+            title="Hand this tab to an Agent"
+            aria-controls="browser-handoff-panel"
+          >
+            <span class="browser-action-chip-icon" data-icon="handoff"></span>
+            <span id="browser-handoff-label" class="browser-toolbar-chip-label">Hand to Agent</span>
+          </button>
+          <button
+            id="browser-sources"
+            class="browser-action-chip browser-source-chip browser-secondary-toolbar-action"
+            type="button"
+            title="Set as source"
+            aria-controls="browser-sources-panel"
+          >
+            <span id="browser-sources-icon" class="browser-action-chip-icon" data-icon="sources"></span>
+            <span id="browser-sources-label" class="browser-toolbar-chip-label">Set as source</span>
+          </button>
+          <button id="browser-vault-fill" class="browser-icon-button" type="button" hidden title="Fill login">
+            <span id="browser-vault-fill-label" class="browser-toolbar-chip-label">Fill</span>
+          </button>
+          <span id="browser-takeover-separator" class="browser-toolbar-separator" aria-hidden="true" hidden></span>
+          <button id="browser-takeover" class="browser-action-chip browser-takeover-chip" type="button" hidden title="Take over">
+            <span class="browser-action-chip-icon" data-icon="takeover"></span>
+            <span id="browser-takeover-label" class="browser-toolbar-chip-label">Take over</span>
+          </button>
+
+          <p id="browser-feedback" class="browser-feedback" role="status" aria-live="polite" hidden></p>
+
+          <div class="browser-menu-wrap">
+            <button
+              id="browser-menu-button"
+              class="browser-icon-button"
+              type="button"
+              data-icon="more"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              aria-controls="browser-overflow-menu"
+              title="Menu"
+            ></button>
+          </div>
+        </div>
+      </div>
+
+      <div
+        id="browser-bookmark-bar"
+        class="browser-bookmark-bar"
+        role="toolbar"
+        aria-label="Bookmarks bar"
+        hidden
+      ></div>
+      <div id="browser-find-bar" class="browser-find-bar" hidden>
+        <label id="browser-find-label" class="sr-only" for="browser-find-input">Find in page</label>
+        <input
+          id="browser-find-input"
+          class="browser-find-input"
+          type="search"
+          autocomplete="off"
+          spellcheck="false"
+          maxlength="500"
+        />
+        <span id="browser-find-count" class="browser-find-count" aria-live="polite"></span>
+        <button id="browser-find-prev" class="browser-icon-button" type="button" data-icon="find-previous" title="Previous"></button>
+        <button id="browser-find-next" class="browser-icon-button" type="button" data-icon="find-next" title="Next"></button>
+        <button id="browser-find-close" class="browser-icon-button" type="button" data-icon="close" title="Close"></button>
+      </div>
+      <p id="browser-page-status" class="sr-only" role="status" aria-live="polite"></p>
+    </header>
+
+    <!--
+      Body-level portal: menu must not live inside the 88px fixed chrome box.
+      Page WebContentsView is detached while open; scrim fills the page rect.
+    -->
+    <div id="browser-overflow-scrim" class="browser-overflow-scrim" hidden>
+      <img id="browser-overflow-snapshot" class="browser-overflow-snapshot" alt="" />
+    </div>
+    <div id="browser-overflow-menu" class="browser-overflow-menu" role="menu" hidden>
+      <button id="browser-menu-new-tab" class="browser-menu-item" type="button" role="menuitem">
+        <span id="browser-menu-new-tab-label">New tab</span>
+        <kbd>Ctrl+T</kbd>
+      </button>
+      <button id="browser-new-private-tab" class="browser-menu-item" type="button" role="menuitem">
+        <span id="browser-new-private-tab-label">New private tab</span>
+        <kbd>Ctrl+Shift+N</kbd>
+      </button>
+      <button id="browser-reopen-closed-tab" class="browser-menu-item" type="button" role="menuitem">
+        <span id="browser-reopen-closed-tab-label">Reopen closed tab</span>
+        <kbd>Ctrl+Shift+T</kbd>
+      </button>
+      <div class="browser-menu-separator" role="separator"></div>
+      <div id="browser-zoom-row" class="browser-menu-zoom" role="group" aria-labelledby="browser-zoom-label">
+        <span id="browser-zoom-label">Zoom</span>
+        <div class="browser-menu-zoom-controls">
+          <button id="browser-zoom-out" type="button" data-icon="remove" title="Zoom out"></button>
+          <button id="browser-zoom-reset" type="button">100%</button>
+          <button id="browser-zoom-in" type="button" data-icon="add" title="Zoom in"></button>
+        </div>
+      </div>
+      <div class="browser-menu-separator" role="separator"></div>
+      <button id="browser-find-toggle" class="browser-menu-item" type="button" role="menuitem">
+        <span id="browser-find-toggle-label">Find</span>
+        <kbd>Ctrl+F</kbd>
+      </button>
+      <div class="browser-menu-separator" role="separator"></div>
+      <div id="browser-responsive-actions" class="browser-responsive-actions" role="group">
+        <button
+          id="browser-menu-handoff"
+          class="browser-menu-item"
+          type="button"
+          role="menuitem"
+          aria-controls="browser-handoff-panel"
+        >
+          <span class="browser-menu-item-leading">
+            <span class="browser-menu-item-icon" data-icon="handoff"></span>
+            <span id="browser-menu-handoff-label">Hand to Agent</span>
+          </span>
+        </button>
+        <button
+          id="browser-menu-sources"
+          class="browser-menu-item"
+          type="button"
+          role="menuitem"
+          aria-controls="browser-sources-panel"
+        >
+          <span class="browser-menu-item-leading">
+            <span id="browser-menu-sources-icon" class="browser-menu-item-icon" data-icon="sources"></span>
+            <span id="browser-menu-sources-label">Set as source</span>
+          </span>
+        </button>
+        <div class="browser-menu-separator" role="separator"></div>
+      </div>
+      <button id="browser-bookmarks" class="browser-menu-item" type="button" role="menuitem">
+        <span id="browser-bookmarks-label">Bookmarks</span>
+        <kbd>Ctrl+Shift+O</kbd>
+      </button>
+      <button id="browser-history" class="browser-menu-item" type="button" role="menuitem">
+        <span id="browser-history-label">History</span>
+        <kbd>Ctrl+H</kbd>
+      </button>
+      <button id="browser-downloads" class="browser-menu-item" type="button" role="menuitem">
+        <span id="browser-downloads-label">Downloads</span>
+        <kbd>Ctrl+J</kbd>
+      </button>
+      <div class="browser-menu-separator" role="separator"></div>
+      <button
+        id="browser-more-tools"
+        class="browser-menu-item browser-more-tools"
+        type="button"
+        role="menuitem"
+        aria-expanded="false"
+        aria-controls="browser-more-tools-group"
+      >
+        <span id="browser-more-tools-label">More tools</span>
+        <span class="browser-disclosure-icon" data-icon="find-next"></span>
+      </button>
+      <div id="browser-more-tools-group" class="browser-more-tools-group" role="group" hidden>
+        <button id="browser-passwords" class="browser-menu-item" type="button" role="menuitem">
+          <span id="browser-passwords-label">Passwords</span>
+        </button>
+        <button id="browser-page-summary" class="browser-menu-item" type="button" role="menuitem">
+          <span id="browser-page-summary-label">Summarise page</span>
+        </button>
+        <button id="browser-export-pdf" class="browser-menu-item" type="button" role="menuitem">
+          <span id="browser-export-pdf-label">Save page as PDF</span>
+        </button>
+        <button id="browser-permissions" class="browser-menu-item" type="button" role="menuitem">
+          <span id="browser-permissions-label">Site permissions</span>
+        </button>
+        <button id="browser-policy" class="browser-menu-item" type="button" role="menuitem">
+          <span id="browser-policy-label">Domain policy</span>
+        </button>
+        <button id="browser-audit" class="browser-menu-item" type="button" role="menuitem">
+          <span id="browser-audit-label">Action audit</span>
+        </button>
+      </div>
+      <div class="browser-menu-separator" role="separator"></div>
+      <label id="browser-agent-control-row" class="browser-menu-item browser-menu-check" hidden>
+        <input
+          id="browser-agent-control"
+          type="checkbox"
+          role="menuitemcheckbox"
+          aria-checked="false"
+        />
+        <span id="browser-agent-control-label">Allow Agent control</span>
+      </label>
+      <span id="browser-agent-state" class="browser-menu-note" hidden></span>
+      <div class="browser-menu-separator browser-menu-agent-sep" role="separator" hidden></div>
+      <button id="browser-lock" class="browser-menu-item" type="button" role="menuitem">
+        <span id="browser-lock-label">Lock browser</span>
+      </button>
+    </div>
+
+    <section
+      id="browser-summary-panel"
+      class="browser-history-panel"
+      role="complementary"
+      hidden
+      aria-labelledby="browser-summary-title"
+    >
+      <div class="browser-history-header">
+        <div class="browser-history-heading">
+          <h2 id="browser-summary-title">Page summary</h2>
+          <div class="browser-summary-actions">
+            <button id="browser-summary-copy" class="browser-text-button secondary" type="button">
+              <span id="browser-summary-copy-label">Copy summary</span>
+            </button>
+            <button id="browser-summary-close" class="browser-text-button secondary" type="button">
+              <span id="browser-summary-close-label">Close</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="browser-history-body browser-summary-body">
+        <article id="browser-summary-content" class="browser-summary-content" dir="auto">
+          <h3 id="browser-summary-page-title"></h3>
+          <p id="browser-summary-url" class="browser-summary-url"></p>
+          <dl id="browser-summary-details" class="browser-summary-details"></dl>
+          <section id="browser-summary-headings-section" class="browser-summary-section">
+            <h4 id="browser-summary-headings-title">Page outline</h4>
+            <ul id="browser-summary-headings" class="browser-summary-headings"></ul>
+          </section>
+          <section id="browser-summary-excerpt-section" class="browser-summary-section">
+            <h4 id="browser-summary-excerpt-title">Excerpt</h4>
+            <p id="browser-summary-excerpt" class="browser-summary-excerpt"></p>
+          </section>
+        </article>
+        <p id="browser-summary-empty" class="browser-history-empty muted" hidden></p>
+      </div>
+    </section>
+
+    <section
+      id="browser-handoff-panel"
+      class="browser-history-panel browser-handoff-panel"
+      role="complementary"
+      hidden
+      aria-labelledby="browser-handoff-title"
+    >
+      <div class="browser-history-header">
+        <div class="browser-history-heading">
+          <h2 id="browser-handoff-title">Hand this tab to an Agent</h2>
+          <button id="browser-handoff-close" class="browser-text-button secondary" type="button">
+            <span id="browser-handoff-close-label">Close</span>
+          </button>
+        </div>
+      </div>
+      <div class="browser-history-body browser-handoff-body">
+        <p id="browser-handoff-note" class="browser-panel-note">
+          The same live tab, sign-in session, and in-progress form state stay in place.
+        </p>
+        <article class="browser-context-card">
+          <strong id="browser-handoff-page-title" dir="auto"></strong>
+          <small id="browser-handoff-page-url" dir="ltr"></small>
+        </article>
+        <form id="browser-handoff-form" class="browser-panel-form">
+          <label for="browser-handoff-agent">
+            <span id="browser-handoff-agent-label">Agent</span>
+            <select id="browser-handoff-agent" required></select>
+          </label>
+          <label for="browser-handoff-task">
+            <span id="browser-handoff-task-label">Task</span>
+            <textarea
+              id="browser-handoff-task"
+              maxlength="4000"
+              rows="5"
+              required
+              placeholder="Continue this work, but ask before submitting."
+            ></textarea>
+          </label>
+          <fieldset class="browser-handoff-permissions">
+            <legend id="browser-handoff-permission-label">Permission</legend>
+            <label>
+              <input type="radio" name="browser-handoff-permission" value="read" />
+              <span id="browser-handoff-read-label">Read only</span>
+            </label>
+            <label>
+              <input type="radio" name="browser-handoff-permission" value="fill" checked />
+              <span id="browser-handoff-fill-label">Fill fields</span>
+            </label>
+            <label>
+              <input type="radio" name="browser-handoff-permission" value="operate" />
+              <span id="browser-handoff-operate-label">Operate page</span>
+            </label>
+          </fieldset>
+          <label class="browser-panel-check">
+            <input id="browser-handoff-confirm-impact" type="checkbox" checked disabled />
+            <span id="browser-handoff-confirm-impact-label">
+              Ask before submitting, sending, paying, deleting, or publishing
+            </span>
+          </label>
+          <button id="browser-handoff-start" class="browser-text-button" type="submit">
+            <span id="browser-handoff-start-label">Start handoff</span>
+          </button>
+        </form>
+        <article id="browser-handoff-active" class="browser-active-card" hidden>
+          <div>
+            <strong id="browser-handoff-active-title"></strong>
+            <p id="browser-handoff-active-detail"></p>
+          </div>
+          <div class="browser-history-item-actions">
+            <button id="browser-handoff-pause" class="browser-text-button secondary" type="button">
+              <span id="browser-handoff-pause-label">Pause</span>
+            </button>
+            <button id="browser-handoff-stop" class="browser-text-button secondary" type="button">
+              <span id="browser-handoff-stop-label">Stop</span>
+            </button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section
+      id="browser-sources-panel"
+      class="browser-history-panel browser-sources-panel"
+      role="complementary"
+      hidden
+      aria-labelledby="browser-sources-title"
+    >
+      <div class="browser-history-header">
+        <div class="browser-history-heading">
+          <h2 id="browser-sources-title">Information sources</h2>
+          <button id="browser-sources-close" class="browser-text-button secondary" type="button">
+            <span id="browser-sources-close-label">Close</span>
+          </button>
+        </div>
+      </div>
+      <div class="browser-history-body browser-sources-body">
+        <p id="browser-sources-note" class="browser-panel-note">
+          Save this signed-in page as a precise #source that Workbench can check again.
+        </p>
+        <p id="browser-sources-private-note" class="browser-panel-note browser-panel-warning" hidden>
+          Private tabs cannot become persistent information sources.
+        </p>
+        <form id="browser-source-form" class="browser-panel-form">
+          <input id="browser-source-id" type="hidden" />
+          <label for="browser-source-name">
+            <span id="browser-source-name-label">Name</span>
+            <input id="browser-source-name" type="text" maxlength="120" required />
+          </label>
+          <label for="browser-source-alias">
+            <span id="browser-source-alias-label">Reference</span>
+            <span class="browser-source-alias-field">
+              <span aria-hidden="true">#</span>
+              <input id="browser-source-alias" type="text" maxlength="48" required />
+            </span>
+            <small id="browser-source-alias-note">Type this reference in Chat.</small>
+          </label>
+          <label for="browser-source-instructions">
+            <span id="browser-source-instructions-label">What should Workbench extract?</span>
+            <textarea
+              id="browser-source-instructions"
+              maxlength="2000"
+              rows="3"
+              placeholder="For example: unread messages, sender, subject, and urgency."
+            ></textarea>
+          </label>
+          <label for="browser-source-freshness">
+            <span id="browser-source-freshness-label">Fresh for (minutes)</span>
+            <input id="browser-source-freshness" type="number" min="1" max="10080" value="60" />
+          </label>
+          <label for="browser-source-agent">
+            <span id="browser-source-agent-label">Available to</span>
+            <select id="browser-source-agent">
+              <option value="">All Agents</option>
+            </select>
+          </label>
+          <label class="browser-panel-check">
+            <input id="browser-source-refresh" type="checkbox" checked />
+            <span id="browser-source-refresh-label">Allow future refreshes</span>
+          </label>
+          <label class="browser-panel-check">
+            <input id="browser-source-navigation" type="checkbox" checked />
+            <span id="browser-source-navigation-label">Allow same-site navigation while checking</span>
+          </label>
+          <button id="browser-source-save" class="browser-text-button" type="submit">
+            <span id="browser-source-save-label">Set as information source</span>
+          </button>
+        </form>
+        <div class="browser-panel-divider" role="separator"></div>
+        <ul id="browser-sources-list" class="browser-history-list"></ul>
+        <p id="browser-sources-empty" class="browser-history-empty muted" hidden>
+          No browser information sources yet.
+        </p>
+      </div>
+    </section>
+
+    <aside id="browser-download-shelf" class="browser-download-shelf" hidden>
+      <ul id="browser-download-shelf-list" class="browser-download-shelf-list"></ul>
+      <button id="browser-download-shelf-open" class="browser-text-button secondary" type="button">
+        <span id="browser-download-shelf-open-label">Downloads</span>
+      </button>
+    </aside>
+
+    <div id="browser-agent-occupancy" class="browser-agent-occupancy" hidden>
+      <p id="browser-agent-occupancy-text" class="browser-agent-occupancy-text"></p>
+      <div class="browser-agent-occupancy-actions">
+        <button id="browser-occupancy-pause" class="browser-text-button secondary" type="button" hidden>
+          <span id="browser-occupancy-pause-label">Pause</span>
+        </button>
+        <button id="browser-occupancy-takeover" class="browser-text-button" type="button">
+          <span id="browser-occupancy-takeover-label">Take over</span>
+        </button>
+        <button id="browser-occupancy-stop" class="browser-text-button secondary" type="button" hidden>
+          <span id="browser-occupancy-stop-label">Stop</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="browser-handoff-approval" class="browser-handoff-approval" hidden>
+      <div>
+        <strong id="browser-handoff-approval-title">Confirmation required</strong>
+        <p id="browser-handoff-approval-text" class="browser-handoff-approval-text"></p>
+      </div>
+      <div class="browser-handoff-approval-actions">
+        <button id="browser-handoff-approve" class="browser-text-button" type="button">
+          <span id="browser-handoff-approve-label">Approve once</span>
+        </button>
+        <button id="browser-handoff-deny" class="browser-text-button secondary" type="button">
+          <span id="browser-handoff-deny-label">Deny</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="browser-vault-approval" class="browser-vault-approval" hidden>
+      <p id="browser-vault-approval-text" class="browser-vault-approval-text"></p>
+      <div class="browser-vault-approval-actions">
+        <button id="browser-vault-approve" class="browser-text-button" type="button">
+          <span id="browser-vault-approve-label">Approve fill</span>
+        </button>
+        <button id="browser-vault-deny" class="browser-text-button secondary" type="button">
+          <span id="browser-vault-deny-label">Deny</span>
+        </button>
+      </div>
+    </div>
+
+    <section
+      id="browser-audit-panel"
+      class="browser-history-panel"
+      role="complementary"
+      hidden
+      aria-labelledby="browser-audit-title"
+    >
+      <div class="browser-history-header">
+        <div class="browser-history-heading">
+          <h2 id="browser-audit-title">Action audit</h2>
+          <button id="browser-audit-close" class="browser-text-button secondary" type="button">
+            <span id="browser-audit-close-label">Close</span>
+          </button>
+        </div>
+        <div class="browser-history-tools">
+          <button id="browser-audit-clear" class="browser-text-button secondary" type="button">
+            <span id="browser-audit-clear-label">Clear</span>
+          </button>
+        </div>
+      </div>
+      <div class="browser-history-body">
+        <ul id="browser-audit-list" class="browser-history-list"></ul>
+        <p id="browser-audit-empty" class="browser-history-empty muted" hidden></p>
+      </div>
+    </section>
+
+    <section
+      id="browser-policy-panel"
+      class="browser-history-panel"
+      role="complementary"
+      hidden
+      aria-labelledby="browser-policy-title"
+    >
+      <div class="browser-history-header">
+        <div class="browser-history-heading">
+          <h2 id="browser-policy-title">Domain policy</h2>
+          <button id="browser-policy-close" class="browser-text-button secondary" type="button">
+            <span id="browser-policy-close-label">Close</span>
+          </button>
+        </div>
+        <div class="browser-history-tools">
+          <label class="browser-policy-mode">
+            <input id="browser-policy-mode-open" type="radio" name="browser-policy-mode" value="open" />
+            <span id="browser-policy-mode-open-label">Open</span>
+          </label>
+          <label class="browser-policy-mode">
+            <input id="browser-policy-mode-allowlist" type="radio" name="browser-policy-mode" value="allowlist" />
+            <span id="browser-policy-mode-allowlist-label">Allowlist</span>
+          </label>
+          <input id="browser-policy-host" type="text" maxlength="253" placeholder="example.com" />
+          <button id="browser-policy-add-deny" class="browser-text-button secondary" type="button">
+            <span id="browser-policy-add-deny-label">Deny host</span>
+          </button>
+          <button id="browser-policy-add-allow" class="browser-text-button secondary" type="button">
+            <span id="browser-policy-add-allow-label">Allow host</span>
+          </button>
+        </div>
+      </div>
+      <div class="browser-history-body">
+        <h3 id="browser-policy-deny-title">Deny</h3>
+        <ul id="browser-policy-deny-list" class="browser-history-list"></ul>
+        <h3 id="browser-policy-allow-title">Allow</h3>
+        <ul id="browser-policy-allow-list" class="browser-history-list"></ul>
+      </div>
+    </section>
+
+    <section
+      id="browser-passwords-panel"
+      class="browser-history-panel"
+      role="complementary"
+      hidden
+      aria-labelledby="browser-passwords-title"
+    >
+      <div class="browser-history-header">
+        <div class="browser-history-heading">
+          <h2 id="browser-passwords-title">Passwords</h2>
+          <button id="browser-passwords-close" class="browser-text-button secondary" type="button">
+            <span id="browser-passwords-close-label">Close</span>
+          </button>
+        </div>
+        <div class="browser-history-tools browser-password-form">
+          <label class="sr-only" id="browser-password-username-label" for="browser-password-username">Username</label>
+          <input id="browser-password-username" type="text" autocomplete="username" maxlength="160" />
+          <label class="sr-only" id="browser-password-secret-label" for="browser-password-secret">Password</label>
+          <input id="browser-password-secret" type="password" autocomplete="new-password" maxlength="512" />
+          <button id="browser-password-generate" class="browser-text-button secondary" type="button">
+            <span id="browser-password-generate-label">Generate</span>
+          </button>
+          <button id="browser-password-save" class="browser-text-button secondary" type="button">
+            <span id="browser-password-save-label">Save</span>
+          </button>
+          <button id="browser-password-export" class="browser-text-button secondary" type="button">
+            <span id="browser-password-export-label">Export</span>
+          </button>
+        </div>
+        <p id="browser-passwords-note" class="muted"></p>
+      </div>
+      <div class="browser-history-body">
+        <ul id="browser-passwords-list" class="browser-history-list"></ul>
+        <p id="browser-passwords-empty" class="browser-history-empty muted" hidden></p>
+      </div>
+    </section>
+
+    <section
+      id="browser-downloads-panel"
+      class="browser-history-panel"
+      role="complementary"
+      hidden
+      aria-labelledby="browser-downloads-title"
+    >
+      <div class="browser-history-header">
+        <div class="browser-history-heading">
+          <h2 id="browser-downloads-title">Downloads</h2>
+          <button id="browser-downloads-close" class="browser-text-button secondary" type="button">
+            <span id="browser-downloads-close-label">Close</span>
+          </button>
+        </div>
+        <div class="browser-history-tools">
+          <button id="browser-downloads-clear" class="browser-text-button secondary" type="button">
+            <span id="browser-downloads-clear-label">Clear completed</span>
+          </button>
+        </div>
+      </div>
+      <div class="browser-history-body">
+        <ul id="browser-downloads-list" class="browser-history-list"></ul>
+        <p id="browser-downloads-empty" class="browser-history-empty muted" hidden></p>
+      </div>
+    </section>
+
+    <section
+      id="browser-permissions-panel"
+      class="browser-history-panel"
+      role="complementary"
+      hidden
+      aria-labelledby="browser-permissions-title"
+    >
+      <div class="browser-history-header">
+        <div class="browser-history-heading">
+          <h2 id="browser-permissions-title">Site permissions</h2>
+          <button id="browser-permissions-close" class="browser-text-button secondary" type="button">
+            <span id="browser-permissions-close-label">Close</span>
+          </button>
+        </div>
+        <div class="browser-history-tools">
+          <button id="browser-permissions-clear-all" class="browser-text-button secondary" type="button">
+            <span id="browser-permissions-clear-all-label">Clear all</span>
+          </button>
+        </div>
+      </div>
+      <div class="browser-history-body">
+        <section class="browser-history-section">
+          <h3 id="browser-permissions-recent-title">Recent denials</h3>
+          <ul id="browser-permissions-denials" class="browser-history-list"></ul>
+        </section>
+        <section class="browser-history-section">
+          <h3 id="browser-permissions-origins-title">Saved decisions</h3>
+          <ul id="browser-permissions-list" class="browser-history-list"></ul>
+          <p id="browser-permissions-empty" class="browser-history-empty muted" hidden></p>
+        </section>
+      </div>
+    </section>
+
+    <section
+      id="browser-bookmarks-panel"
+      class="browser-history-panel"
+      role="complementary"
+      hidden
+      aria-labelledby="browser-bookmarks-title"
+    >
+      <div class="browser-history-header">
+        <div class="browser-history-heading">
+          <h2 id="browser-bookmarks-title">Bookmarks</h2>
+          <button id="browser-bookmarks-close" class="browser-text-button secondary" type="button">
+            <span id="browser-bookmarks-close-label">Close</span>
+          </button>
+        </div>
+        <div class="browser-history-tools">
+          <label id="browser-bookmarks-search-label" class="sr-only" for="browser-bookmarks-search">
+            Search bookmarks
+          </label>
+          <input
+            id="browser-bookmarks-search"
+            class="browser-history-search"
+            type="search"
+            autocomplete="off"
+            spellcheck="false"
+            maxlength="500"
+          />
+          <label id="browser-bookmarks-folder-label" class="sr-only" for="browser-bookmarks-folder">
+            View folder
+          </label>
+          <select id="browser-bookmarks-folder" class="browser-bookmarks-folder-select"></select>
+          <button id="browser-bookmarks-new-folder" class="browser-text-button secondary" type="button">
+            <span id="browser-bookmarks-new-folder-label">New folder</span>
+          </button>
+          <button id="browser-bookmarks-toggle-bar" class="browser-text-button secondary" type="button">
+            <span id="browser-bookmarks-toggle-bar-label">Bookmark bar</span>
+          </button>
+          <button id="browser-bookmarks-export" class="browser-text-button secondary" type="button">
+            <span id="browser-bookmarks-export-label">Export</span>
+          </button>
+          <button id="browser-bookmarks-import" class="browser-text-button secondary" type="button">
+            <span id="browser-bookmarks-import-label">Import</span>
+          </button>
+          <input id="browser-bookmarks-import-file" type="file" accept=".html,text/html" hidden />
+        </div>
+      </div>
+      <div class="browser-history-body">
+        <form
+          id="browser-bookmark-editor"
+          class="browser-panel-form browser-bookmark-editor"
+          hidden
+        >
+          <h3 id="browser-bookmark-editor-title">Edit bookmark</h3>
+          <label>
+            <span id="browser-bookmark-name-label">Name</span>
+            <input
+              id="browser-bookmark-name"
+              type="text"
+              autocomplete="off"
+              maxlength="160"
+              required
+            />
+          </label>
+          <label id="browser-bookmark-location-field">
+            <span id="browser-bookmark-location-label">Folder</span>
+            <select id="browser-bookmark-location"></select>
+          </label>
+          <div id="browser-bookmark-url-field" class="browser-bookmark-url-field" hidden>
+            <span id="browser-bookmark-url-label">URL</span>
+            <small id="browser-bookmark-url"></small>
+          </div>
+          <div class="browser-bookmark-editor-actions">
+            <button id="browser-bookmark-save" class="browser-text-button" type="submit">
+              <span id="browser-bookmark-save-label">Save</span>
+            </button>
+            <button id="browser-bookmark-cancel" class="browser-text-button secondary" type="button">
+              <span id="browser-bookmark-cancel-label">Cancel</span>
+            </button>
+          </div>
+        </form>
+        <ul id="browser-bookmarks-list" class="browser-history-list"></ul>
+        <p id="browser-bookmarks-empty" class="browser-history-empty muted" hidden></p>
+      </div>
+    </section>
+
+    <section
+      id="browser-history-panel"
+      class="browser-history-panel"
+      role="complementary"
+      hidden
+      aria-labelledby="browser-history-title"
+    >
+      <div class="browser-history-header">
+        <div class="browser-history-heading">
+          <h2 id="browser-history-title">History</h2>
+          <button id="browser-history-close" class="browser-text-button secondary" type="button">
+            <span id="browser-history-close-label">Close</span>
+          </button>
+        </div>
+        <div class="browser-history-tools">
+          <label id="browser-history-search-label" class="sr-only" for="browser-history-search">
+            Search history
+          </label>
+          <input
+            id="browser-history-search"
+            class="browser-history-search"
+            type="search"
+            autocomplete="off"
+            spellcheck="false"
+            maxlength="500"
+          />
+          <button id="browser-history-clear" class="browser-text-button secondary" type="button">
+            <span id="browser-history-clear-label">Clear history</span>
+          </button>
+        </div>
+      </div>
+      <div class="browser-history-body">
+        <section class="browser-history-section" aria-labelledby="browser-history-closed-title">
+          <h3 id="browser-history-closed-title">Recently closed</h3>
+          <ul id="browser-history-closed-list" class="browser-history-list"></ul>
+        </section>
+        <section class="browser-history-section" aria-labelledby="browser-history-visits-title">
+          <h3 id="browser-history-visits-title" class="sr-only">Visits</h3>
+          <ul id="browser-history-list" class="browser-history-list"></ul>
+          <p id="browser-history-empty" class="browser-history-empty muted" hidden></p>
+        </section>
+      </div>
+    </section>
+
+    <main id="browser-gate" class="browser-gate">
+      <section class="browser-gate-card">
+        <img
+          class="browser-gate-mark"
+          src="../../assets/brand/workbench-value-orbit-mark.png"
+          alt=""
+          aria-hidden="true"
+        />
+
+        <form id="browser-setup-form" hidden novalidate>
+          <h1 id="browser-setup-title">Create browser PIN</h1>
+          <p id="browser-setup-note" class="muted"></p>
+          <label id="browser-pin-new-label" for="browser-pin-new">PIN</label>
+          <input
+            id="browser-pin-new"
+            type="password"
+            autocomplete="new-password"
+            minlength="4"
+            maxlength="8"
+            aria-describedby="browser-gate-message"
+            required
+          />
+          <label id="browser-pin-confirm-label" for="browser-pin-confirm">Confirm PIN</label>
+          <input
+            id="browser-pin-confirm"
+            type="password"
+            autocomplete="new-password"
+            minlength="4"
+            maxlength="8"
+            aria-describedby="browser-gate-message"
+            required
+          />
+          <button id="browser-set-pin" type="submit" data-ui-variant="primary">Set PIN</button>
+        </form>
+
+        <form id="browser-unlock-form" hidden novalidate>
+          <h1 id="browser-unlock-title">Unlock browser</h1>
+          <p id="browser-unlock-note" class="muted"></p>
+          <label id="browser-pin-label" for="browser-pin">PIN</label>
+          <input
+            id="browser-pin"
+            type="password"
+            autocomplete="current-password"
+            minlength="4"
+            maxlength="8"
+            aria-describedby="browser-gate-message"
+            required
+          />
+          <button id="browser-unlock" type="submit" data-ui-variant="primary">Unlock</button>
+        </form>
+
+        <p
+          id="browser-gate-message"
+          class="browser-gate-message"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        ></p>
+        <button id="browser-reset" class="browser-reset-button" type="button">Reset browser</button>
+      </section>
+    </main>
+
+    <script src="../design-system/icon_registry.js"></script>
+    <script src="pin_validation.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

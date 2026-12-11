@@ -1,0 +1,63 @@
+import { WORKBENCH_THEME_IDS } from './themeCatalog.js';
+
+export { WORKBENCH_THEME_IDS } from './themeCatalog.js';
+export const WORKBENCH_DEFAULT_THEME = 'dark';
+export const WORKBENCH_THEME_STORAGE_KEY = 'workbench-theme';
+
+const THEME_ALIASES = Object.freeze({
+  apple: 'apple2',
+  appleii: 'apple2',
+  retro: 'cli',
+  famicom: 'nintendo',
+  fc: 'nintendo',
+  win: 'win32',
+  windows: 'win32',
+});
+
+export function normalizeWorkbenchTheme(value) {
+  const normalized = String(value || '').trim().toLowerCase();
+  const resolved = THEME_ALIASES[normalized] || normalized;
+  return WORKBENCH_THEME_IDS.includes(resolved)
+    ? resolved
+    : WORKBENCH_DEFAULT_THEME;
+}
+
+function resolveStorage(storage) {
+  return storage === undefined ? globalThis.localStorage : storage;
+}
+
+export function readWorkbenchTheme(storage, logger = console) {
+  try {
+    const stored = resolveStorage(storage)?.getItem(WORKBENCH_THEME_STORAGE_KEY) || '';
+    const theme = normalizeWorkbenchTheme(stored);
+    if (stored && stored !== theme) {
+      logger.warn('[hashi.workbench.theme] unsupported stored theme; using Dark', {
+        stored_theme_length: String(stored).length,
+        fallback_theme: theme,
+      });
+    }
+    return theme;
+  } catch (error) {
+    logger.error('[hashi.workbench.theme] preference read failed; using Dark', error);
+    return WORKBENCH_DEFAULT_THEME;
+  }
+}
+
+export function persistWorkbenchTheme(
+  value,
+  { storage, logger = console, source = 'unknown' } = {},
+) {
+  const theme = normalizeWorkbenchTheme(value);
+  try {
+    resolveStorage(storage)?.setItem(WORKBENCH_THEME_STORAGE_KEY, theme);
+    logger.info('[hashi.workbench.theme] applied', {
+      theme,
+      source,
+      persisted: true,
+    });
+    return Object.freeze({ theme, persisted: true });
+  } catch (error) {
+    logger.error('[hashi.workbench.theme] preference persist failed', error);
+    return Object.freeze({ theme, persisted: false });
+  }
+}

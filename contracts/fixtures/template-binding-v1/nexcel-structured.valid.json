@@ -1,0 +1,72 @@
+{
+  "contract_version": "1.0.0",
+  "registry_id": "tbr_7b689bea-4a8f-493e-ae7b-698ed2bdb302",
+  "bindings": [
+    {
+      "binding_id": "bnd_a890ac8a-ce61-4138-82be-b22aa831887a",
+      "key": "contacts",
+      "label": "Contacts",
+      "value_type": "record",
+      "cardinality": "table",
+      "required": false,
+      "constraints": {
+        "max_rows": 100,
+        "fields": [
+          {
+            "key": "name",
+            "label": "Name",
+            "value_type": "text",
+            "required": true,
+            "constraints": {
+              "max_length": 200
+            }
+          },
+          {
+            "key": "email",
+            "label": "Email",
+            "value_type": "email",
+            "required": false
+          }
+        ]
+      },
+      "value_state": {
+        "status": "filled",
+        "value": [
+          {
+            "row_id": "row_97557226-a91a-4929-9027-0df0214623d3",
+            "fields": {
+              "name": "Example Person",
+              "email": "person@example.test"
+            }
+          }
+        ],
+        "updated_at": "2026-08-11T02:40:00Z",
+        "updated_by": "fixture"
+      }
+    }
+  ],
+  "targets": [
+    {
+      "target_id": "tgt_32921537-d74f-49d3-a3aa-c5f18d3071d5",
+      "binding_id": "bnd_a890ac8a-ce61-4138-82be-b22aa831887a",
+      "surface": "nexcel",
+      "locator": {
+        "kind": "range",
+        "table_id": "tbl_f063a85c-d743-48ee-b42b-c43c4476ae94",
+        "row_ids": [
+          "row_97557226-a91a-4929-9027-0df0214623d3",
+          "row_f2cf8357-567d-44a0-9de8-0af61de4c751"
+        ],
+        "field_ids": [
+          "fld_34dcf07a-4029-40ad-a4a9-0abc7e49db32",
+          "fld_67d8ca80-b782-4d38-a3de-9f3b79cbb9cb"
+        ]
+      }
+    }
+  ],
+  "extensions": {
+    "org.example.fixture": {
+      "purpose": "validator parity"
+    }
+  }
+}

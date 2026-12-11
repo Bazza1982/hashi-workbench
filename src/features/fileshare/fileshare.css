@@ -1,0 +1,74 @@
+.fileshare-mode {
+  flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto; padding: var(--ui-space-5);
+  background: var(--ui-surface-app); color: var(--ui-text-primary);
+}
+.fileshare-mode.is-dragging { outline: 3px dashed var(--ui-brand-primary); outline-offset: -8px; }
+.fileshare-mode button,.fileshare-mode [data-ui-component="button"],.fileshare-mode input:not([type="checkbox"]),.fileshare-mode select {
+  min-height: var(--ui-target-size-preferred);
+}
+.fileshare-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--ui-space-4); margin-bottom: var(--ui-space-4); }
+.fileshare-intro { flex: 1 1 280px; min-width: 0; }
+.fileshare-title-row { display: flex; align-items: center; gap: var(--ui-space-2); }
+.fileshare-heading h1 { font-size: var(--ui-font-size-page-title); line-height: var(--ui-line-height-page-title); margin: 0; }
+.fileshare-heading p { margin: var(--ui-space-2) 0 0; }
+.fileshare-heading p,.fileshare-drop-hint,.fileshare-file small { color: var(--ui-text-secondary); }
+.fileshare-primary-actions,.fileshare-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ui-space-2); }
+.fileshare-primary-actions { align-self: center; }
+.fileshare-primary-actions button { white-space: nowrap; }
+.fileshare-action-icon { width: 20px; height: 20px; flex: 0 0 auto; }
+.fileshare-icon-button { width: var(--ui-target-size-preferred); min-width: var(--ui-target-size-preferred); padding: 0; flex: 0 0 auto; }
+.fileshare-toolbar input { flex: 0 1 28rem; width: min(100%,28rem); min-width: 0; }
+.fileshare-filters { margin-top: var(--ui-space-4); }
+.fileshare-filters select { max-width: 100%; min-width: 0; }
+.fileshare-drop-hint { padding: var(--ui-space-3) var(--ui-space-4); border: 1px dashed var(--ui-border-normal); border-radius: var(--ui-radius-card); line-height: var(--ui-line-height-body); }
+.fileshare-drop-hint small { display: block; margin-top: var(--ui-space-1); }
+.fileshare-selection-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ui-space-2); margin-top: var(--ui-space-3); padding: var(--ui-space-2) var(--ui-space-3); border-radius: var(--ui-radius-card); background: var(--ui-surface-selected); }
+.fileshare-selection-bar > span { margin-inline-end: auto; }
+.fileshare-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,220px),1fr)); gap: var(--ui-space-3); margin-top: var(--ui-space-4); }
+.fileshare-file { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: var(--ui-space-2); min-width: 0;
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal); border-radius: var(--ui-radius-card); background: var(--ui-surface-card); padding: var(--ui-space-3); }
+.fileshare-file.is-selected { border-color: var(--ui-focus-ring); }
+.fileshare-file-heading { display: flex; justify-content: space-between; align-items: center; }
+.fileshare-file-heading input { width: 20px; height: 20px; margin-inline: var(--ui-space-2); }
+.fileshare-menu-button { width: var(--ui-target-size-preferred); padding: 0; font-size: var(--ui-font-size-page-title); }
+.fileshare-preview-button { display: flex; flex-direction: column; gap: var(--ui-space-2); min-width: 0; width: 100%; padding: var(--ui-space-2); text-align: start; }
+.fileshare-preview-button img { height: 128px; width: 100%; object-fit: contain; border-radius: var(--ui-radius-control); }
+.fileshare-preview-button strong { width: 100%; overflow-wrap: anywhere; text-align: start; line-height: var(--ui-line-height-body); }
+.fileshare-file-icon { font-size: 56px; min-height: 128px; display: grid; place-items: center; color: var(--ui-brand-foreground); }
+.fileshare-file small { padding-inline: var(--ui-space-2); }
+.fileshare-download { width: 100%; margin-top: auto; justify-content: flex-start; border-radius: var(--ui-radius-control); }
+.fileshare-actions { position: absolute; z-index: 5; inset-inline-end: var(--ui-space-3); top: 56px; display: grid; padding: var(--ui-space-2); gap: var(--ui-space-1);
+  background: var(--ui-surface-card); border: 1px solid var(--ui-border-normal); box-shadow: var(--ui-shadow-2); border-radius: var(--ui-radius-card); max-width: calc(100% - 24px); max-height: 65dvh; overflow: auto; }
+.fileshare-actions button { justify-content: flex-start; text-align: start; min-height: var(--ui-target-size-preferred); }
+.fileshare-progress { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); align-items: center; margin-block: var(--ui-space-3); }
+.fileshare-progress span { overflow-wrap: anywhere; max-width: 100%; }
+.fileshare-progress progress { flex: 1; min-width: 80px; }
+.fileshare-empty { padding: var(--ui-space-5); text-align: center; }
+.fileshare-dialog { color: var(--ui-text-primary); background: var(--ui-surface-card); border: 1px solid var(--ui-border-normal); border-radius: var(--ui-radius-card);
+  width: min(480px,calc(100vw - 32px)); padding: var(--ui-space-4); box-shadow: var(--ui-shadow-2); }
+.fileshare-dialog::backdrop { background: rgb(0 0 0 / 45%); }
+.fileshare-dialog label { display: grid; gap: var(--ui-space-2); }
+.fileshare-dialog input,.fileshare-dialog select { width: 100%; min-width: 0; }
+.fileshare-rename-field { display: flex; align-items: center; min-width: 0; gap: var(--ui-space-2); }
+.fileshare-rename-field input { flex: 1 1 auto; min-width: 0; }
+.fileshare-extension { flex: 0 0 auto; max-width: 40%; overflow-wrap: anywhere; padding: var(--ui-space-2); border-radius: var(--ui-radius-control); background: var(--ui-surface-control); color: var(--ui-text-secondary); }
+.fileshare-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--ui-space-2); margin-top: var(--ui-space-4); }
+.fileshare-canvas-card img { width: 100%; max-height: 160px; object-fit: contain; }
+.fileshare-canvas-card button,.fileshare-canvas-card a { margin-inline-end: var(--ui-space-2); }
+@media (max-width: 759px) {
+  .fileshare-mode { padding: var(--ui-space-4); }
+  .fileshare-heading { gap: var(--ui-space-3); }
+  .fileshare-intro { flex-basis: 100%; }
+  .fileshare-primary-actions { display: grid; grid-template-columns: minmax(0,1fr) auto; width: 100%; }
+  .fileshare-host-action { grid-row: 2; grid-column: 1 / -1; }
+  .fileshare-filters { display: grid; grid-template-columns: minmax(0,1fr) auto; }
+  .fileshare-search { grid-column: 1 / -1; width: 100%; }
+  .fileshare-filters button { padding-inline: var(--ui-space-3); }
+  .fileshare-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--ui-space-2); }
+  .fileshare-file { padding: var(--ui-space-2); }
+  .fileshare-actions { position: fixed; inset: auto var(--ui-space-3) calc(80px + env(safe-area-inset-bottom)); max-width: none; }
+  .fileshare-preview-button img,.fileshare-file-icon { height: 100px; min-height: 100px; }
+  .fileshare-selection-bar { display: grid; grid-template-columns: minmax(0,1fr) auto; }
+  .fileshare-selection-bar > button[data-ui-variant="primary"] { grid-row: 2; grid-column: 1 / -1; white-space: normal; }
+  .fileshare-selection-bar > button[data-ui-variant="quiet"] { grid-row: 1; grid-column: 2; }
+}

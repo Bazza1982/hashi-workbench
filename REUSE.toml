@@ -1,0 +1,159 @@
+version = 1
+
+# Preserve the inherited MIT baseline. More specific entries classify Workbench
+# additions, upstream components and approved bundled assets.
+[[annotations]]
+path = "**"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Barry Li"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = [
+  "kasumi/**",
+  "fixtures/ete/**",
+  "specs/ete/v1/template-binding.schema.json",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 KASUMI contributors"
+SPDX-License-Identifier = "MIT"
+
+# Independently developed Workbench material in the public candidate.
+# Exceptions below retain upstream terms.
+[[annotations]]
+path = [
+  ".env.example",
+  ".gitignore",
+  "CLA.md",
+  "CONTRIBUTING.md",
+  "SECURITY.md",
+  ".github/ISSUE_TEMPLATE/**",
+  ".github/PULL_REQUEST_TEMPLATE.md",
+  "COMPATIBILITY_SHIMS.json",
+  "LICENSE_SCOPE.md",
+  "NOTICE_WORKBENCH.md",
+  "README.md",
+  "scripts/generate_timeout_cue.py",
+  "REUSE.toml",
+  "THIRD_PARTY_NOTICES.md",
+  "contracts/**",
+  "debug_log.cjs",
+  "docs/WORKBENCH_EXTRACTION_BASELINE.json",
+  "docs/ARCHITECTURE.md",
+  "electron/**",
+  "fixtures/minato_modules/**",
+  "package-lock.json",
+  "package.json",
+  "packaging/**",
+  "playwright.word-import.config.js",
+  "requirements-workbench.txt",
+  "scripts/discover_hashi_remote.mjs",
+  "scripts/start_workbench_v2.sh",
+  "scripts/workflow_soak.mjs",
+  "server/agents.test.js",
+  "server/agent_overview_proxy.js",
+  "server/agent_overview_proxy.test.js",
+  "server/artefact_*",
+  "server/canvas/**",
+  "server/canvas_*",
+  "server/chat_path_attachments*",
+  "server/debug_log.test.js",
+  "server/hashi_*",
+  "server/kasumi_mcp_client*",
+  "server/local_workbench_request*",
+  "server/minato/**",
+  "server/minato_*",
+  "server/nexcel_workbook_validator.js",
+  "server/office_*",
+  "server/preview_*.js",
+  "server/runtime_routes.e2e.test.js",
+  "server/template_binding_validator.js",
+  "server/transcript_policy*",
+  "server/word_import.test.js",
+  "server/word_import_routes.js",
+  "server/word_import_service.js",
+  "server/word_package_inspector.js",
+  "server/word_test_fixture.js",
+  "server/workflow_*",
+  "shared/**",
+  "src/design-system/**",
+  "src/designSystemContract.test.js",
+  "src/features/**",
+  "src/layoutPolicy.js",
+  "src/layoutPolicy.test.js",
+  "src/test/e2e/word-import.spec.js",
+  "src/themePreference.js",
+  "src/themePreference.test.js",
+  "src/uiObservability.js",
+  "superloops/contracts/canvas_semantics_v1.schema.json",
+  "superloops/templates/auto_debug/canvas.template.json"
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Barry Li"
+SPDX-License-Identifier = "AGPL-3.0-only"
+
+[[annotations]]
+path = ["standalone_desktop/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Barry Li"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["src/features/call/vad/ort*.mjs", "src/features/call/vad/ort*.wasm", "src/features/call/vad/ORT_LICENSE", "src/features/call/vad/ORT_THIRD_PARTY_NOTICES"]
+precedence = "override"
+SPDX-FileCopyrightText = "Microsoft Corporation"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["src/features/call/vad/silero_vad_v5.onnx", "src/features/call/vad/SILERO_LICENSE"]
+precedence = "override"
+SPDX-FileCopyrightText = "Silero Team"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "public/blackboard/libs/motion-12.23.6.min.js"
+precedence = "override"
+SPDX-FileCopyrightText = "2024 Framer B.V."
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "public/blackboard/libs/konva-9.3.16.min.js"
+precedence = "override"
+SPDX-FileCopyrightText = "2014-present Anton Lavrenov"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "public/blackboard/libs/three-0.160.1.min.js"
+precedence = "override"
+SPDX-FileCopyrightText = "2010-2024 three.js authors"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "public/blackboard/libs/matter-0.20.0.min.js"
+precedence = "override"
+SPDX-FileCopyrightText = "2014 Liam Brummitt"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "public/blackboard/libs/katex-0.16.11.min.*"
+precedence = "override"
+SPDX-FileCopyrightText = "2013-2020 Khan Academy and other contributors"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["public/blackboard/libs/echarts-5.5.1.min.js", "public/blackboard/libs/ECHARTS-NOTICE.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = "2017-2024 The Apache Software Foundation"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "tests/fixtures/fileshare/reference.doc"
+precedence = "override"
+SPDX-FileCopyrightText = "morungos/node-word-extractor contributors"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["electron/desktop/browser/**", "public/avatars/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Barry Li"
+SPDX-License-Identifier = "AGPL-3.0-only"

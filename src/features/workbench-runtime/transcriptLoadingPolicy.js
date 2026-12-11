@@ -1,0 +1,2 @@
+export const INITIAL_TRANSCRIPT_LIMIT = 60;
+export const OLDER_TRANSCRIPT_PAGE_LIMIT = 80;

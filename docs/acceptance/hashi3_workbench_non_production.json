@@ -1,0 +1,329 @@
+{
+  "schema_version": 1,
+  "suite_version": 2,
+  "suite_id": "hashi3-workbench-non-production",
+  "title": "HASHI3 与 Workbench 非生产发布验收",
+  "description": "复用 HASHI live_acceptance 工具的联合验收清单。必须实际认证确认 HASHI3，并冻结两个仓库和加载资产。所有条目必过；本文件不授予操作权限，也不代表不可绕过的发布拦截已接入。",
+  "policy": {
+    "interactive": true,
+    "automatic_lifecycle_actions": false,
+    "default_output_root": "state/live-tests",
+    "core_source_must_remain_unchanged": true,
+    "git_head_must_remain_unchanged": true,
+    "working_tree_must_remain_unchanged": true,
+    "required_status": "pass"
+  },
+  "evidence_types": [
+    "screenshot",
+    "transcript",
+    "runtime_receipt",
+    "snapshot",
+    "comparison",
+    "observation"
+  ],
+  "items": [
+    {
+      "id": "candidate_identity",
+      "title": "冻结 HASHI3 与 Workbench 的实际候选版本",
+      "required": true,
+      "depends_on": [],
+      "operator_steps": [
+        "确认使用独立 Workbench 测试入口与浏览器资料，通过既有认证读取实际连接身份为 HASHI3；保存本轮授权和资源清单。",
+        "保存两个 checkout 的真实分支、完整提交、文件树及干净状态，清单版本、依赖锁、构建资产、Worker/相关共享 Function 加载回执。",
+        "保存 candidate.json 和两个仓库及 Core 的初始快照；记录每项有限 deadline、页面同步窗口及精确 Agent/Session/Run 身份。"
+      ],
+      "pass_criteria": [
+        "实际连接、加载代码与两份源码候选一致；目录名、下拉框文字和提交存在不能单独作为证据。",
+        "两个工作树干净，单写入者且目标非生产；必要操作已有本轮授权。",
+        "缺少身份、版本、加载或期限证据时记 blocked。"
+      ],
+      "evidence_minimum": {
+        "snapshot": 2,
+        "runtime_receipt": 1,
+        "screenshot": 1,
+        "observation": 1
+      }
+    },
+    {
+      "id": "deployment_page",
+      "title": "验证实际部署页面、版本、认证与 LAN HTTP 兼容性",
+      "required": true,
+      "depends_on": [
+        "candidate_identity"
+      ],
+      "operator_steps": [
+        "对实际测试 Workbench URL 运行 npm run verify:deployment，明确传入完整候选提交、预期分支、认证实例和连接 ID。",
+        "保存部署门回执；分别核对普通浏览器和移除 crypto.randomUUID 的 LAN HTTP 兼容场景。",
+        "核对真实聊天页面、浏览器渲染错误、390px 窄屏、刷新及实际加载资产；服务状态或 HTTP 200 不代替页面检查。"
+      ],
+      "pass_criteria": [
+        "服务器源码与构建 UI 均来自同一干净候选提交，实际认证实例及连接与预期一致且 gateway ready。",
+        "普通与 LAN HTTP 兼容场景均无 pageerror、console error 或关键资源失败；聊天、窄屏和刷新全部通过。",
+        "部署门失败、未运行、版本或认证目标未知时记 blocked，不得报告部署完成。"
+      ],
+      "evidence_minimum": {
+        "runtime_receipt": 1,
+        "observation": 1
+      }
+    },
+    {
+      "id": "regression_evidence",
+      "title": "复核能抓住缺陷的回归证据",
+      "required": true,
+      "depends_on": [
+        "deployment_page"
+      ],
+      "operator_steps": [
+        "运行所属模块、直接消费方及风险匹配的既有检查，保存命令、候选、退出码和范围。",
+        "对本次缺陷或最关键改变记录缺陷版失败与候选版通过的同一行为检查；使用真实临时持久化和异常收尾路径。",
+        "停止变更必须覆盖前台执行任务与生成子任务同时取消，重新打开存储并核对 Run、活动接口和页面状态；不只验证 cancel 被调用。"
+      ],
+      "pass_criteria": [
+        "原始失败能定位本次行为缺陷；候选对应检查通过，未通过放宽期望或更换场景获得绿色。",
+        "代码、测试和文档的完整差异被复核，既有正确行为与直接消费方保留。",
+        "测试数量、Core gate 或一次静态 validate 不代替真实产品验收。"
+      ],
+      "evidence_minimum": {
+        "transcript": 2,
+        "snapshot": 1,
+        "observation": 1
+      }
+    },
+    {
+      "id": "normal_completion",
+      "title": "自然完成、刷新及下一请求",
+      "required": true,
+      "depends_on": [
+        "regression_evidence"
+      ],
+      "operator_steps": [
+        "通过真实 Workbench 向选定 HASHI3 测试 Agent 发送一个有界任务，保留 request_id 与受理时间。",
+        "等其自然结束，核对 Worker 活动、权威 Run、活动接口和页面，然后刷新或重新进入同一 Session。",
+        "发起另一个有界请求并核对它正常完成；不通过 /stop 或重启帮助前一请求结束。"
+      ],
+      "pass_criteria": [
+        "同一 Run 保存 completed，final 只显示一次，活动槽释放且页面在窗口内结束。",
+        "刷新后状态与权威记录一致，后续新请求可用且不混淆历史身份。"
+      ],
+      "evidence_minimum": {
+        "runtime_receipt": 2,
+        "screenshot": 2,
+        "observation": 2
+      }
+    },
+    {
+      "id": "agent_stop_terminal",
+      "title": "真实前台停止、落盘与刷新闭环",
+      "required": true,
+      "depends_on": [
+        "normal_completion"
+      ],
+      "operator_steps": [
+        "在可识别前台请求真实进入运行后，通过外部前端的 Agent-wide /stop 入口操作，保存停止前后相同 request_id。",
+        "在 deadline 内核对执行结束、权威 Run 重新读取为 stopped、终态接口及活动槽；保存脱敏停止回执。",
+        "核对页面立即结束，再刷新、离开并重新进入同一 Session，确认不会恢复转圈。",
+        "发起获准的新请求，确认它拥有新 request_id 并能完成。"
+      ],
+      "pass_criteria": [
+        "成功停止后，实际执行、durable Run、接口和页面共同终结；Worker 空闲但 Run 为 running 必须判 fail。",
+        "用户停止不能误报成 Provider 故障，不能有后来的成功 final 或旧 Run 复活。",
+        "截图和停止回执各自不代替权威 Run 与任务已结束的证明。"
+      ],
+      "evidence_minimum": {
+        "runtime_receipt": 2,
+        "snapshot": 2,
+        "screenshot": 2,
+        "observation": 2
+      }
+    },
+    {
+      "id": "cancel_scope",
+      "title": "单 Run 与 Agent-wide 停止的不同范围",
+      "required": true,
+      "depends_on": [
+        "agent_stop_terminal"
+      ],
+      "operator_steps": [
+        "在获准测试 Agent 的两个 Session 和另一个测试 Agent 中建立可识别的有界请求。",
+        "使用 Workbench 单 Run 取消入口，只取消指定 Session 的指定 Run，核对其他请求继续或完成。",
+        "在单独场景验证 /stop 对同一 Agent 的当前工作生效，而不影响另一 Agent。",
+        "检查重复取消及 final 已提交的边界；保存明确受理或拒绝事实。"
+      ],
+      "pass_criteria": [
+        "单 Run 取消与 Agent-wide /stop 各符合既有契约，结果始终对应精确身份。",
+        "其他 Session/Agent 不被错误取消或混入结果；已提交 final 的拒绝不会被说成成功停止。"
+      ],
+      "evidence_minimum": {
+        "runtime_receipt": 2,
+        "snapshot": 1,
+        "screenshot": 2,
+        "observation": 2
+      }
+    },
+    {
+      "id": "stop_owned_work",
+      "title": "受管任务、延迟与周期边界",
+      "required": true,
+      "depends_on": [
+        "cancel_scope"
+      ],
+      "operator_steps": [
+        "只在获准范围建立前台、脱离前台、受管进程、待处理与一次性延迟测试工作；记录原有周期定义。",
+        "停止该 Agent，核对原停止范围内每项任务、进程及待处理状态，覆盖启动中的进程和完整 job 集合。",
+        "通过受控回归核对旧完成回调不能重启工作；实机确认停止前的工作不产生后续成功结果。",
+        "保留现行批准的 heartbeat/cron/nudge 定义语义；如观察下一周期，它必须是新 request_id；随后清理本轮临时资源。"
+      ],
+      "pass_criteria": [
+        "不能因任务脱离前台、进程尚在启动或列表分页而遗漏停止范围。",
+        "一次性工作清除、旧回调被隔离；周期定义与已有任务数据未被擅自改变。",
+        "合法新周期与被停止的旧 Run 有不同身份，不能把新消息当成旧请求恢复。"
+      ],
+      "evidence_minimum": {
+        "runtime_receipt": 2,
+        "snapshot": 2,
+        "screenshot": 1,
+        "observation": 2
+      }
+    },
+    {
+      "id": "failure_terminal",
+      "title": "开始前与执行中失败收尾",
+      "required": true,
+      "depends_on": [
+        "stop_owned_work"
+      ],
+      "operator_steps": [
+        "使用获准且隔离的失败 fixture，分别触发模型开始前和执行中可识别的错误，不改变生产凭据或共享 Provider。",
+        "分别核对权威失败记录、终态接口、资源释放、页面原因和刷新结果。",
+        "在故障结束后发起新的有界请求；核对没有未经批准的重试或有副作用的重放。"
+      ],
+      "pass_criteria": [
+        "两条失败路径均保存终态，在窗口内结束转圈并显示适当原因。",
+        "下一请求可用，实际失败不被隐藏为成功，不把取消误称 Provider 故障。",
+        "fixture 只控制故障来源，不能 mock 掉产品持久化、结束通知或实际渲染。"
+      ],
+      "evidence_minimum": {
+        "runtime_receipt": 2,
+        "snapshot": 2,
+        "screenshot": 2,
+        "observation": 2
+      }
+    },
+    {
+      "id": "refresh_reentry",
+      "title": "运行、完成、失败与停止后的重新进入",
+      "required": true,
+      "depends_on": [
+        "failure_terminal"
+      ],
+      "operator_steps": [
+        "对 running、completed、failed、stopped 的可识别测试 Run 分别刷新并重新进入对应 Session。",
+        "核对用户消息、final、活动提示、时间、停止/错误提示与重新读取的权威记录一致。",
+        "在另一个 Session 或测试实例间切换后返回，核对目标身份、未发送草稿和既有历史。"
+      ],
+      "pass_criteria": [
+        "终态不会恢复旧转圈；运行状态也不能仅因刷新就被隐藏为结束。",
+        "历史、草稿和 Session 不串线，final 不重复、不丢失，旧活动不占据新请求。"
+      ],
+      "evidence_minimum": {
+        "snapshot": 2,
+        "screenshot": 2,
+        "observation": 2
+      }
+    },
+    {
+      "id": "reconnect_ordering",
+      "title": "前端断连恢复与晚到事件",
+      "required": true,
+      "depends_on": [
+        "refresh_reentry"
+      ],
+      "operator_steps": [
+        "仅中断独立测试前端的连接，保留受测 HASHI3 运行；通过有界请求观察恢复后的状态重取。",
+        "核对断连前的 request_id、权威终态、已保存 final、草稿与恢复页面。",
+        "复核已终态之后晚到 progress、重复 final 及乱序事件的真实渲染/状态策略回归；保存可对应同一 Run 的证据。"
+      ],
+      "pass_criteria": [
+        "恢复后重取权威状态而非复活缓存中的忙碌；final 只显示一次。",
+        "旧事件不能回退终态，草稿与 Session 保留，断连不触发未经批准的重放。",
+        "页面与接口矛盾时判 fail，不以隐藏活动指示器制造通过。"
+      ],
+      "evidence_minimum": {
+        "runtime_receipt": 1,
+        "transcript": 1,
+        "screenshot": 2,
+        "observation": 2
+      }
+    },
+    {
+      "id": "frontend_usability",
+      "title": "桌面、窄屏和可操作反馈",
+      "required": true,
+      "depends_on": [
+        "reconnect_ordering"
+      ],
+      "operator_steps": [
+        "在桌面和受支持窄屏中操作真实状态、停止/取消、错误与后续输入入口。",
+        "检查重要状态、可聚焦按钮、键盘操作、遮挡及未发送草稿。",
+        "变更涉及文字或能力配置时核对既有完整语言集、有效选择和实际运行消费；其他专项在冻结前扩展清单。"
+      ],
+      "pass_criteria": [
+        "状态与操作入口清晰可用，未被布局遮住，结束状态不依靠颜色或动画猜测。",
+        "修改文字遵循既有语言政策；显示选择与实际消费一致。"
+      ],
+      "evidence_minimum": {
+        "screenshot": 2,
+        "observation": 2
+      }
+    },
+    {
+      "id": "cleanup_invariants",
+      "title": "临时资源清理与最终不变量",
+      "required": true,
+      "depends_on": [
+        "frontend_usability"
+      ],
+      "operator_steps": [
+        "仅清理本轮列出的临时任务、进程、文件和 fixture，重新读取原有任务及相关保存状态。",
+        "使用已有 snapshot/compare 工具比较 HASHI Core、提交及工作树；核对 Core PID 保持不变。",
+        "另外保存并比较 Workbench checkout、提交、工作树和浏览器构建身份，因为现有 HASHI runner 不自动检查它。",
+        "发现未知变化、数据丢失或仍有进程/活动槽未结束，保留证据并阻断。"
+      ],
+      "pass_criteria": [
+        "本轮资源收尾完成，原有定义与数据保留；没有通过手改数据库或强制清理掩盖错误。",
+        "源码、构建、Core 与 target 身份符合冻结基线；没有未经授权的生命周期变化。",
+        "两仓库、真实加载和测试清单均没有在测试中被更换。"
+      ],
+      "evidence_minimum": {
+        "comparison": 1,
+        "snapshot": 2,
+        "runtime_receipt": 1,
+        "observation": 2
+      }
+    },
+    {
+      "id": "release_review",
+      "title": "按确切版本独立复核放行",
+      "required": true,
+      "depends_on": [
+        "cleanup_invariants"
+      ],
+      "operator_steps": [
+        "由独立复核者按冻结的 HASHI/Workbench 版本对照所有必过结果、原始证据、红/绿及完整差异。",
+        "重点重查取消和失败的异常退出、权威保存、晚到事件、刷新后页面，以及所有已知问题。",
+        "记录复核者、时间、确切两版本、剩余事项和允许的放行范围；无独立复核或必过证据不足记 blocked。",
+        "运行 finish 并保存报告；在生产发布前审查这一确切报告，不能把静态 validate 或口头报告作为替代。"
+      ],
+      "pass_criteria": [
+        "所有必过项及最后不变量通过，无已知未闭环缺陷；复核结论不扩大证据范围。",
+        "blocked、skip、未测试、未知和缺证据均阻止验收通过。",
+        "非生产验收、生产采用与用户实测分别报告；本清单不自动授予发布或运行操作权限。"
+      ],
+      "evidence_minimum": {
+        "runtime_receipt": 1,
+        "snapshot": 1,
+        "observation": 1
+      }
+    }
+  ]
+}

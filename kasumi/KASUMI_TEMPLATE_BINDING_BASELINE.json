@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "contract_owner": "Kasumi core",
+  "contract_name": "Kasumi Template Binding Contract",
+  "contract_version": "1.0.0",
+  "canonical_schema": "contracts/template-binding/v1/template-binding.schema.json",
+  "canonical_schema_sha256": "1529d3d9c44b92f2ecd2c5480be5ba02391fa86acd40579355e88c69d9459098",
+  "consumer_schema_copies": [
+    "../contracts/kasumi_template_binding_v1.schema.json",
+    "../specs/ete/v1/template-binding.schema.json"
+  ],
+  "upstream_repository": "https://github.com/Bazza1982/KASUMI",
+  "upstream_base_release": "v1.3.0-alpha.1",
+  "upstream_base_revision": "a7eee219cdbdba2e3a2d061eb19df0917dda33cc",
+  "hashi_embedded_candidate_version": "v1.4.0-alpha.1",
+  "hashi_base_revision": "eb176b4305d95b7b8c2774c77ac37b702f83271e",
+  "implementation_branch": "feature-workbench",
+  "release_status": "implemented-candidate-not-published",
+  "recorded_at": "2026-08-11"
+}

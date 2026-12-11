@@ -1,0 +1,16 @@
+export const NEXCEL_IMPORT_DIAGNOSTICS = Object.freeze({
+  vbaPresent: 'nexcel.import.vba_present',
+  macroSheetPresent: 'nexcel.import.macro_sheet_present',
+  activeXPresent: 'nexcel.import.activex_present',
+  embeddedObjectPresent: 'nexcel.import.embedded_object_present',
+  externalLinkPresent: 'nexcel.import.external_link_present',
+  connectionPresent: 'nexcel.import.connection_present',
+  hiddenSheetExposed: 'nexcel.import.hidden_sheet_exposed',
+  veryHiddenSheetExposed: 'nexcel.import.very_hidden_sheet_exposed',
+  cachedFormulaPreserved: 'nexcel.import.cached_formula_preserved',
+  formulaCacheMissing: 'nexcel.import.formula_cache_missing',
+  mergedRangePreserved: 'nexcel.import.merged_range_preserved',
+  drawingInventoryOnly: 'nexcel.import.drawing_inventory_only',
+  mimeContentMismatch: 'nexcel.import.mime_content_mismatch',
+  activeFormulaReference: 'nexcel.import.active_formula_reference',
+} as const)

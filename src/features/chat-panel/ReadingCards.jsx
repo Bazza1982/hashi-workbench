@@ -1,0 +1,171 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
+import ProgressiveAudioPlayer from './ProgressiveAudioPlayer.jsx';
+import { subscribeReadings, readingSnapshot, configureReadingConnection, loadReadings,
+  playSavedReading, deleteReading, readingPhase, stopReading, closeReadingDock } from './readingPlayback.js';
+import { readingText } from './readingText.js';
+import './readings.css';
+import { formatSpeechFallback } from './speechPresentation.js';
+import { getChatMessageText } from './chatMessageText.js';
+export function isVisibleSavedReading(record, agent, connectionId) {
+  if (!record || record.agent !== agent || record.connection_id !== connectionId) return false;
+  if (record.result?.skipped) return false;
+  if (record.state !== 'running' && !(record.parts?.length)) return false;
+  return true;
+}
+export function useSavedReadings(agent, { readOnly = false } = {}) {
+  const state = useSyncExternalStore(subscribeReadings, readingSnapshot, readingSnapshot);
+  const [next, setNext] = useState(null), [loadError, setLoadError] = useState(false);
+  useEffect(() => {
+    let stale = false;
+    setNext(null);
+    setLoadError(false);
+    if (readOnly) return;
+    void loadReadings(agent).then(page => { if (!stale) setNext(page?.next || null); })
+      .catch(() => { if (!stale) setLoadError(true); });
+    return () => { stale = true; };
+  }, [agent, state.connectionId, readOnly]);
+  const more = async () => {
+    if (readOnly) return;
+    setLoadError(false);
+    try {
+      const page = await loadReadings(agent, { before: next });
+      if (page) setNext(page.next || null);
+    } catch {
+      setLoadError(true);
+    }
+  };
+  return { state, records:state.entries.filter(record => isVisibleSavedReading(record, agent, state.connectionId)), next, more, loadError };
+}
+// Move the stable portal host, never recreate the media element on navigation.
+function placeHost(host, target) {
+  if (!host || !target || host.parentNode === target) return;
+  const audio = host.querySelector('audio.msg-voice-player');
+  const resume = audio && !audio.paused, position = audio?.currentTime, rate = audio?.playbackRate;
+  if (target.moveBefore && host.isConnected && target.isConnected) target.moveBefore(host, null);
+  else {
+    target.appendChild(host);
+    if (audio && Number.isFinite(position)) audio.currentTime = position;
+    if (audio && rate) audio.playbackRate = rate;
+    if (resume) void audio.play().catch(() => {});
+  }
+}
+export function ReadingCard({ reading, language='en' }) {
+  const state = useSyncExternalStore(subscribeReadings, readingSnapshot, readingSnapshot);
+  const text=readingText(language), [error,setError]=useState('');
+  const slotRef = useRef(null);
+  const playerSlot = useCallback(node => {
+    const doc = node?.ownerDocument || slotRef.current?.ownerDocument;
+    if (!node && slotRef.current) {
+      const host = slotRef.current.querySelector('.reading-player-host');
+      placeHost(host, document.querySelector('[data-reading-fallback]'));
+    }
+    slotRef.current = node;
+    if(doc) queueMicrotask(() => doc.dispatchEvent(new doc.defaultView.Event('hashi-reading-slots')));
+  }, []);
+  const active=state.active?.id===reading.id, count=reading.parts?.length||0;
+  if (reading.state !== 'running' && !count) return null;
+  // The shared player only owns a slot while it has audio to show; a failed or
+  // not-yet-started reading keeps its own playable entry instead of an empty bar.
+  const playerReady=active&&Boolean(state.active?.asset);
+  const busy=reading.state==='running' && !count;
+  const phase=active ? state.phase : '';
+  const action=async fn => { setError(''); try { await fn(); } catch(failure) { setError(failure.message); } };
+  const performance=reading.performance||{}, first=reading.parts?.[0]||{};
+  const notice=first.notice||formatSpeechFallback({fallbackFrom:first.fallback_from,provider:first.provider,
+    fallbackReason:first.fallback_reason,fallbackReasonCode:first.fallback_reason_code},getChatMessageText(language));
+  // A voiced reply is one Telegram-like line: the player carries play, time and
+  // progress, and the card adds no heading, facts or extra buttons around it.
+  const voiced = reading.reason === 'voice_reply';
+  if (voiced) return <div className="reading-card is-voice-line"
+    data-reading-id={reading.id} data-reading-state={reading.state} data-reading-line="voice_reply">
+    <div className="reading-player-slot" ref={playerSlot}>
+      {playerReady || !count ? null : <button type="button" className="reading-line-play" data-reading-line-play
+        onClick={() => void action(() => playSavedReading(reading))}>▶ {text.play}</button>}
+      {error ? <span role="status" className="is-failed">{error}</span> : null}
+    </div>
+  </div>;
+  return <div className="reading-card" data-reading-id={reading.id} data-reading-state={reading.state}>
+    <div className="reading-heading"><strong>{text.title}</strong>
+      <time dateTime={reading.created_at}>{new Date(reading.created_at).toLocaleString(language)}</time>
+      <span>{phase && text[phase] || (busy?text.preparing:reading.state==='completed'?text.saved:text.partial)}</span>
+    </div>
+    <div className="reading-facts">
+      {first.voice_name ? <span>{first.voice_name}</span>:null}
+      {performance.pending && performance.requested ? <span>{text.planning}</span>
+        : performance.applied ? <span>{text.applied}</span>
+        : performance.planned ? <span>{count?text.notApplied:text.planned}</span>
+          : performance.requested ? <span>{text.unavailable}</span>
+            : !busy ? <span>{text.plain}</span>:null}
+      {count ? <span>{text.retained}</span>:null}
+    </div>
+    {performance.instructions ? <details className="reading-direction">
+      <summary>{performance.source==='manual'?text.manual:text.style}{performance.planner_model?' · '+performance.planner_model:''}</summary>
+      <p>{performance.instructions}</p>
+      {performance.sampled?<small>{text.sampled}</small>:null}
+    </details>:null}
+    {notice?<p className="reading-notice msg-read-aloud-status is-fallback">{notice}</p>:null}
+    <div className="reading-player-slot" ref={playerSlot} />
+    <div className="reading-actions">
+      <button type="button" data-ui-variant="quiet" disabled={!count}
+        onClick={()=>void action(()=>playSavedReading(reading))}>
+        {active&&phase==='playing'?text.pause:text.play}
+      </button>
+      {count ? <button type="button" data-ui-variant="quiet"
+        onClick={()=>void action(async()=>{if(active)stopReading();await playSavedReading(reading);})}>{text.replay}</button>:null}
+      {reading.reason === 'message_read_aloud' ? <button type="button" data-ui-variant="quiet"
+        onClick={()=>void action(()=>deleteReading(reading))}>{text.remove}</button>:null}
+    </div>
+    {!count&&reading.state==='failed'?<span role="status">{text.noAudio}</span>:null}
+    {error?<span role="status" className="is-failed">{error}</span>:null}
+  </div>;
+}
+export default function ReadingDock({ connectionId, ui, language='en', activeAgentId, onOpenAgent }) {
+  const state=useSyncExternalStore(subscribeReadings,readingSnapshot,readingSnapshot);
+  const active=state.active, text=readingText(language);
+  const fallback=useRef(null), returning=useRef(false);
+  const [host]=useState(()=>typeof document==='undefined'?null:document.createElement('div'));
+  const [inline,setInline]=useState(false);
+  useEffect(()=>{configureReadingConnection(connectionId);return()=>configureReadingConnection('');},[connectionId]);
+  const phase=useCallback(value=>{if(active?.id)readingPhase(active.id,value);},[active?.id]);
+  useLayoutEffect(()=>{
+    if(!host)return undefined;
+    if(!active){host.remove();setInline(false);return undefined;}
+    host.className='reading-player-host';
+    const locate=()=>{
+      const slots=[...document.querySelectorAll('[data-reading-id] .reading-player-slot')];
+      const target=slots.find(slot=>active?.connectionId===state.connectionId && slot.parentElement.dataset.readingId===active?.id
+        && (!activeAgentId || activeAgentId===active?.agent) && slot.parentElement.getClientRects().length
+        && !slot.closest('[hidden]'));
+      placeHost(host,target||fallback.current);
+      setInline(Boolean(target));
+      if(target&&returning.current){returning.current=false;target.parentElement.scrollIntoView({block:'center'});}
+    };
+    locate();
+    const observer=new host.ownerDocument.defaultView.MutationObserver(locate);
+    observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','style','class']});
+    document.addEventListener('hashi-reading-slots',locate);
+    return()=>{observer.disconnect();document.removeEventListener('hashi-reading-slots',locate);};
+  },[host,active?.id,active?.agent,activeAgentId,state.connectionId]);
+  useEffect(()=>()=>host?.remove(),[host]);
+  if(!active || state.connectionId!==connectionId)return <div ref={fallback} data-reading-fallback className="reading-fallback" />;
+  const record=state.entries.find(item=>item.id===active.id && item.connection_id===active.connectionId) || active.record;
+  return <><div ref={fallback} data-reading-fallback className="reading-fallback" />
+    {host?createPortal(<aside className={'reading-dock '+(inline?'is-inline':'is-compact')}
+      aria-label={text.title} data-global-reading={active.id||'preparing'}>
+      {!inline?<div className="reading-dock-heading">
+        {active.connectionId===state.connectionId ? <button type="button" data-ui-variant="quiet" onClick={()=>{returning.current=true;onOpenAgent?.(active.agent);}}>
+          {text.returnTo} · {active.agent}
+        </button> : <span>{active.agent}</span>}
+        <button type="button" data-ui-variant="quiet" aria-label={text.close} onClick={closeReadingDock}>×</button>
+      </div>:null}
+      {active.storageDegraded ? <p className="reading-notice" role="status">{text.notSaved}</p> : null}
+      {active.asset?.stream
+        ? <ProgressiveAudioPlayer key={active.id} stream={active.asset.stream} ui={ui} name={text.title}
+            autoPlay command={state.command} onPlayback={phase} />
+        : <div role="status">{state.phase==='failed'?text.failed:state.phase==='stopped'?text.stopped:record?.performance?.pending&&record?.performance?.requested?text.planning:text.preparing}
+            {state.phase==='preparing'?<button type="button" data-ui-variant="quiet" onClick={stopReading}>{text.stop}</button>:null}
+            {inline && (state.phase==='failed' || state.phase==='stopped')?<button type="button" data-ui-variant="quiet" aria-label={text.close} onClick={closeReadingDock}>×</button>:null}</div>}
+    </aside>,host):null}
+  </>;
+}

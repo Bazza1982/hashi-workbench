@@ -1,0 +1,17 @@
+# Preserve the exact GNU licence bytes on every platform.
+LICENSE text eol=lf
+LICENSES/AGPL-3.0-only.txt text eol=lf
+
+# Byte-pinned contract artefacts must remain identical on every platform.
+kasumi/contracts/template-binding/v1/template-binding.schema.json text eol=lf
+contracts/kasumi_template_binding_v1.schema.json text eol=lf
+specs/ete/v1/template-binding.schema.json text eol=lf
+kasumi/contracts/template-binding/v1/fixtures/*.json text eol=lf
+contracts/fixtures/template-binding-v1/*.json text eol=lf
+
+# Self-update release tooling: keep JavaScript sources and tests strictly LF so
+# git diff --check and CI whitespace checks stay clean on Windows.
+scripts/*.mjs text eol=lf
+server/self_update_routes.js text eol=lf
+server/self_update_routes.test.js text eol=lf
+server/deploy_hardening.test.js text eol=lf

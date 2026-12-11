@@ -1,0 +1,169 @@
+{
+  "envelope_version": 2,
+  "kasumi_type": "nexcel",
+  "kasumi_version": "1.5.0-alpha.1",
+  "updated_at": "2026-08-12T00:00:00Z",
+  "workbook": {
+    "contract_version": "1.0.0",
+    "workbook_id": "wbk_11111111-1111-4111-8111-111111111111",
+    "active_worksheet_id": "wks_22222222-2222-4222-8222-222222222222",
+    "source_format": "application/vnd.ms-excel.sheet.macroEnabled.12",
+    "calculation": {
+      "mode": "cached_values_only",
+      "date_system": "1900",
+      "calculation_chain_present": true
+    },
+    "styles": [
+      {
+        "style_id": "sty_cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "number_format": "#,##0.00",
+        "horizontal_alignment": "right",
+        "font": {"name": "HASHI Sans", "size": 11, "bold": true, "color": "#112233"},
+        "fill": {"pattern": "solid", "foreground": "#DDEEFF"},
+        "border": {"bottom": {"style": "thin", "color": "#000000"}}
+      }
+    ],
+    "worksheets": [
+      {
+        "worksheet_id": "wks_22222222-2222-4222-8222-222222222222",
+        "source_sheet_id": 1,
+        "name": "Visible",
+        "position": 0,
+        "kind": "worksheet",
+        "visibility": "visible",
+        "review_exposure": "shown",
+        "table": {
+          "stable_id": "tbl_44444444-4444-4444-8444-444444444444",
+          "model": "worksheet_grid",
+          "fields": [
+            {"id": 1, "stable_id": "fld_66666666-6666-4666-8666-666666666666", "name": "A", "type": "number", "order": 1, "primary": true, "readOnly": false, "source_column": 1, "width": 18},
+            {"id": 2, "stable_id": "fld_77777777-7777-4777-8777-777777777777", "name": "B", "type": "formula", "order": 2, "primary": false, "readOnly": false, "source_column": 2, "width": 14}
+          ],
+          "rows": [
+            {
+              "id": 1,
+              "stable_id": "row_99999999-9999-4999-8999-999999999999",
+              "source_row": 1,
+              "order": "0000001.00000",
+              "height": 24,
+              "cells": {
+                "fld_66666666-6666-4666-8666-666666666666": {"kind": "literal", "address": "A1", "value_type": "text", "value": "Synthetic heading"},
+                "fld_77777777-7777-4777-8777-777777777777": {"kind": "literal", "address": "B1", "value_type": "blank"}
+              }
+            },
+            {
+              "id": 2,
+              "stable_id": "row_aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              "source_row": 2,
+              "order": "0000002.00000",
+              "cells": {
+                "fld_66666666-6666-4666-8666-666666666666": {"kind": "literal", "address": "A2", "value_type": "number", "value": 3, "style_ref": "sty_cccccccc-cccc-4ccc-8ccc-cccccccccccc"},
+                "fld_77777777-7777-4777-8777-777777777777": {"kind": "formula", "address": "B2", "formula": "A2*2", "cached_value": {"value_type": "number", "value": 6}, "cache_status": "source_cached", "style_ref": "sty_cccccccc-cccc-4ccc-8ccc-cccccccccccc"}
+              }
+            }
+          ]
+        },
+        "merged_ranges": [
+          {
+            "range_id": "mrg_dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            "source_a1": "A1:B1",
+            "start": {"row_id": "row_99999999-9999-4999-8999-999999999999", "field_id": "fld_66666666-6666-4666-8666-666666666666"},
+            "end": {"row_id": "row_99999999-9999-4999-8999-999999999999", "field_id": "fld_77777777-7777-4777-8777-777777777777"}
+          }
+        ],
+        "drawings": [
+          {
+            "drawing_id": "drw_eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+            "kind": "image",
+            "anchor": {
+              "from": {"row_id": "row_aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "field_id": "fld_66666666-6666-4666-8666-666666666666"},
+              "to": {"row_id": "row_aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "field_id": "fld_77777777-7777-4777-8777-777777777777"}
+            },
+            "fidelity": "inventory_only"
+          }
+        ],
+        "diagnostic_ids": ["diag_12345678-1234-4234-8234-123456789abc"]
+      },
+      {
+        "worksheet_id": "wks_33333333-3333-4333-8333-333333333333",
+        "source_sheet_id": 2,
+        "name": "VeryHidden",
+        "position": 1,
+        "kind": "worksheet",
+        "visibility": "very_hidden",
+        "review_exposure": "shown",
+        "table": {
+          "stable_id": "tbl_55555555-5555-4555-8555-555555555555",
+          "model": "worksheet_grid",
+          "fields": [
+            {"id": 1, "stable_id": "fld_88888888-8888-4888-8888-888888888888", "name": "A", "type": "text", "order": 1, "primary": true, "readOnly": false, "source_column": 1, "width": 0, "hidden": true}
+          ],
+          "rows": [
+            {
+              "id": 1,
+              "stable_id": "row_bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+              "source_row": 1,
+              "order": "0000001.00000",
+              "height": 0,
+              "hidden": true,
+              "cells": {
+                "fld_88888888-8888-4888-8888-888888888888": {"kind": "literal", "address": "A1", "value_type": "text", "value": "Hidden review value"}
+              }
+            }
+          ]
+        },
+        "merged_ranges": [],
+        "drawings": [],
+        "diagnostic_ids": ["diag_23456789-2345-4345-9345-23456789abcd"]
+      }
+    ],
+    "import_report": {
+      "diagnostic_version": "1.0.0",
+      "status": "review_required",
+      "source_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source_available": false,
+      "feature_inventory": {
+        "worksheet_count": 2,
+        "hidden_worksheet_count": 0,
+        "very_hidden_worksheet_count": 1,
+        "formula_count": 1,
+        "merged_range_count": 1,
+        "drawing_count": 1,
+        "vba_project_present": true
+      },
+      "diagnostics": [
+        {"diagnostic_id": "diag_ffffffff-ffff-4fff-8fff-ffffffffffff", "code": "nexcel.import.vba_present", "severity": "warning", "review_disposition": "required", "scope": {"kind": "workbook"}, "count": 1},
+        {"diagnostic_id": "diag_12345678-1234-4234-8234-123456789abc", "code": "nexcel.import.drawing_inventory_only", "severity": "warning", "review_disposition": "required", "scope": {"kind": "worksheet", "worksheet_id": "wks_22222222-2222-4222-8222-222222222222"}, "count": 1},
+        {"diagnostic_id": "diag_23456789-2345-4345-9345-23456789abcd", "code": "nexcel.import.very_hidden_sheet_exposed", "severity": "info", "review_disposition": "none", "scope": {"kind": "worksheet", "worksheet_id": "wks_33333333-3333-4333-8333-333333333333"}}
+      ],
+      "diagnostics_truncated": false
+    },
+    "extensions": {
+      "org.hashi.ete": {"source_binary_included": false},
+      "org.hashi.kasumi.nexcel.layout": {"maximum_digit_width_px": 7}
+    }
+  },
+  "template_bindings": {
+    "contract_version": "1.0.0",
+    "registry_id": "tbr_7b689bea-4a8f-493e-ae7b-698ed2bdb302",
+    "bindings": [
+      {
+        "binding_id": "bnd_a890ac8a-ce61-4138-82be-b22aa831887a",
+        "key": "review.note",
+        "label": "Review note",
+        "value_type": "text",
+        "cardinality": "scalar",
+        "required": false,
+        "value_state": {"status": "filled", "value": "Synthetic binding value", "updated_at": "2026-08-12T00:00:00Z", "updated_by": "fixture"}
+      }
+    ],
+    "targets": [
+      {
+        "target_id": "tgt_32921537-d74f-49d3-a3aa-c5f18d3071d5",
+        "binding_id": "bnd_a890ac8a-ce61-4138-82be-b22aa831887a",
+        "surface": "nexcel",
+        "locator": {"kind": "cell", "table_id": "tbl_55555555-5555-4555-8555-555555555555", "row_id": "row_bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "field_id": "fld_88888888-8888-4888-8888-888888888888"}
+      }
+    ]
+  }
+}

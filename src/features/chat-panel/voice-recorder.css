@@ -1,0 +1,8 @@
+.voice-recorder-button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; display: inline-flex; justify-content: center; align-items: center; }
+.voice-recorder-button.recording { outline: 2px solid currentColor; outline-offset: 2px; }
+.voice-recorder-status { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ui-space-2); font-size: var(--ui-font-size-metadata); line-height: var(--ui-line-height-metadata); padding: var(--ui-space-2) 0; grid-column: 1 / -1; }
+.voice-recorder-status:not(.voice-confirmation) > span { flex: 1 1 160px; }
+.voice-recorder-status.cancel-armed { color: var(--ui-status-danger); font-weight: var(--ui-font-weight-control); }
+.voice-recorder-status.voice-confirmation { align-items: stretch; flex-direction: column; border: var(--ui-border-width-subtle) solid var(--ui-border-subtle); border-radius: var(--ui-radius-card); padding: var(--ui-space-3); background: var(--ui-surface-card); }
+.voice-confirmation-transcript { margin: 0; padding: var(--ui-space-3); border-radius: var(--ui-radius-control); background: var(--ui-surface-control); color: var(--ui-text-primary); font-size: var(--ui-font-size-body); line-height: var(--ui-line-height-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.voice-confirmation-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ui-space-2); }

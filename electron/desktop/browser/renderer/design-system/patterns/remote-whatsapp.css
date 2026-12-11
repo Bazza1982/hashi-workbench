@@ -1,0 +1,34 @@
+/* WhatsApp Remote settings pattern; consumes only governed design tokens. */
+
+.remote-whatsapp-account {
+  display: grid;
+  gap: var(--ui-space-2);
+  margin: var(--ui-space-2) 0;
+  padding-block: var(--ui-space-3);
+  border-block: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+}
+
+.remote-whatsapp-account > div {
+  display: grid;
+  gap: var(--ui-space-1);
+}
+
+.remote-whatsapp-account dt {
+  color: var(--muted);
+}
+
+.remote-whatsapp-account dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.remote-whatsapp-account output {
+  color: var(--ui-text-primary);
+}
+
+#remote-whatsapp-allowed-numbers {
+  width: 100%;
+  min-height: calc(var(--ui-control-height-comfortable) * 2);
+  resize: vertical;
+}

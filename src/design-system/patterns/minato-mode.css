@@ -1,0 +1,985 @@
+/* HASHI Minato operation surface — semantic renderer for manifest v1. */
+
+.minato-mode {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+  overflow: auto;
+  padding-block-end: var(--ui-space-4);
+  scroll-padding: var(--ui-space-3);
+}
+
+.minato-command-bar,
+.minato-controls,
+.minato-view-heading,
+.minato-item-heading,
+.minato-item-actions,
+.minato-notice,
+.minato-confirmation {
+  display: flex;
+  align-items: center;
+}
+
+.minato-command-bar {
+  justify-content: space-between;
+  gap: var(--ui-space-4);
+  padding: var(--ui-space-4);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-surface-header);
+  box-shadow: var(--ui-shadow-1);
+}
+
+.minato-title-block {
+  min-width: 0;
+}
+
+.minato-title-block h1,
+.minato-title-block p,
+.minato-view h2,
+.minato-item p,
+.minato-updated,
+.minato-empty,
+.minato-notice p {
+  margin: 0;
+}
+
+.minato-title-block h1 {
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-page-title);
+  font-weight: var(--ui-font-weight-page-title);
+  line-height: var(--ui-line-height-page-title);
+}
+
+.minato-title-block p {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-compact-body);
+  line-height: var(--ui-line-height-compact-body);
+}
+
+.minato-eyebrow {
+  color: var(--ui-brand-foreground);
+  font-size: var(--ui-font-size-metadata);
+  font-weight: var(--ui-font-weight-label);
+  line-height: var(--ui-line-height-metadata);
+  letter-spacing: var(--ui-letter-spacing-eyebrow);
+}
+
+.minato-controls {
+  flex: 0 1 auto;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+
+.minato-controls label {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-label);
+  font-weight: var(--ui-font-weight-label);
+  line-height: var(--ui-line-height-label);
+}
+
+.minato-controls select {
+  min-width: var(--ui-layout-size-control-panel-form-control-standard);
+  max-width: var(--ui-layout-width-navigation);
+  min-height: var(--ui-control-height-default);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-control);
+  color: var(--ui-text-primary);
+  padding-inline: var(--ui-space-2);
+}
+
+.minato-updated {
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+  text-align: end;
+}
+
+.minato-notice {
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  min-height: var(--ui-control-height-default);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-control);
+  color: var(--ui-text-primary);
+}
+
+.minato-notice.is-information {
+  border-color: var(--ui-status-information);
+  background: var(--ui-surface-information);
+}
+
+.minato-notice.is-warning {
+  border-color: var(--ui-status-warning);
+  background: var(--ui-surface-warning);
+}
+
+.minato-notice.is-error {
+  border-color: var(--ui-status-danger);
+  background: var(--ui-surface-danger);
+}
+
+.minato-notice.is-success {
+  border-color: var(--ui-status-success);
+  background: var(--ui-surface-success);
+}
+
+.minato-notice p {
+  color: var(--ui-text-secondary);
+}
+
+.minato-state {
+  display: grid;
+  min-height: var(--ui-layout-size-workbench-panel-minimum-height);
+  place-items: center;
+  color: var(--ui-text-secondary);
+}
+
+.minato-dashboard {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--ui-space-3);
+}
+
+.minato-view {
+  display: flex;
+  grid-column: span 4;
+  min-width: 0;
+  min-height: var(--ui-layout-size-control-panel-scroll-large);
+  flex-direction: column;
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-card);
+  box-shadow: var(--ui-shadow-1);
+}
+
+.minato-view[data-minato-view="current_objective"],
+.minato-view[data-minato-view="activity_timeline"] {
+  grid-column: span 8;
+}
+
+.minato-view[data-minato-view="approval_queue"] {
+  border-color: var(--ui-border-strong);
+}
+
+.minato-view[data-ui-state="warning"] {
+  border-color: var(--ui-status-warning);
+}
+
+.minato-view[data-emphasis="true"] {
+  grid-column: span 8;
+  border-color: var(--ui-brand-primary);
+}
+
+.minato-view-heading {
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-3);
+  border-bottom: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+}
+
+.minato-view h2 {
+  min-width: 0;
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-section-title);
+  font-weight: var(--ui-font-weight-section-title);
+  line-height: var(--ui-line-height-section-title);
+}
+
+.minato-scope,
+.minato-status {
+  flex: 0 0 auto;
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.minato-scope {
+  padding: var(--ui-space-1) var(--ui-space-2);
+  background: var(--ui-surface-control);
+  color: var(--ui-text-muted);
+}
+
+.minato-item-list {
+  display: flex;
+  min-height: 0;
+  margin: 0;
+  padding: var(--ui-space-2);
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  overflow: auto;
+  list-style: none;
+}
+
+.minato-item {
+  padding: var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-panel);
+}
+
+.minato-item-heading {
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+}
+
+.minato-item-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-card-title);
+  font-weight: var(--ui-font-weight-card-title);
+  line-height: var(--ui-line-height-card-title);
+}
+
+.minato-agent-emoji {
+  margin-inline-end: var(--ui-space-1);
+}
+
+.minato-status {
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  color: var(--ui-text-secondary);
+}
+
+.minato-item[data-status="online"] .minato-status {
+  border-color: var(--ui-status-success);
+  background: var(--ui-surface-success);
+}
+
+.minato-item[data-status="waiting"] .minato-status,
+.minato-item[data-status="recovered"] .minato-status {
+  border-color: var(--ui-status-warning);
+  background: var(--ui-surface-warning);
+}
+
+.minato-item[data-status="offline"] .minato-status,
+.minato-item[data-status="inactive"] .minato-status {
+  color: var(--ui-text-muted);
+}
+
+.minato-item-summary {
+  margin-block-start: var(--ui-space-1);
+  overflow-wrap: anywhere;
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-compact-body);
+  line-height: var(--ui-line-height-compact-body);
+}
+
+.minato-item-meta {
+  margin-block-start: var(--ui-space-1);
+  overflow-wrap: anywhere;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.minato-item-actions {
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
+  margin-block-start: var(--ui-space-2);
+}
+
+.minato-item-actions button {
+  min-height: var(--ui-control-height-compact);
+}
+
+.minato-empty {
+  display: grid;
+  min-height: var(--ui-layout-size-control-panel-scroll-standard);
+  flex: 1 1 auto;
+  place-items: center;
+  padding: var(--ui-space-3);
+  color: var(--ui-text-muted);
+  text-align: center;
+}
+
+.minato-confirmation {
+  justify-content: space-between;
+  gap: var(--ui-space-4);
+  padding: var(--ui-space-3);
+  border: var(--ui-border-width-subtle) solid var(--ui-status-warning);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-surface-warning);
+  color: var(--ui-text-primary);
+}
+
+.minato-confirmation h2,
+.minato-confirmation p {
+  margin: 0;
+}
+
+.minato-surface-dialog-backdrop {
+  position: fixed;
+  z-index: var(--ui-z-index-modal);
+  display: grid;
+  inset: 0;
+  place-items: center;
+  padding: var(--ui-space-4);
+  background: var(--ui-overlay);
+}
+
+.minato-surface-dialog {
+  display: flex;
+  width: min(var(--ui-layout-width-dialog-maximum), 100%);
+  max-height: 100%;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-4);
+  overflow: auto;
+  border: var(--ui-border-width-strong) solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-surface-card);
+  color: var(--ui-text-primary);
+  box-shadow: var(--ui-shadow-3);
+}
+
+.minato-surface-dialog > header,
+.minato-surface-dialog > footer,
+.minato-surface-section-heading,
+.minato-surface-portability-actions,
+.minato-surface-checkbox {
+  display: flex;
+  align-items: center;
+}
+
+.minato-surface-dialog > header,
+.minato-surface-dialog > footer,
+.minato-surface-section-heading {
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+}
+
+.minato-surface-dialog > header > div,
+.minato-surface-section-heading > div {
+  min-width: 0;
+}
+
+.minato-surface-dialog > header > button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.minato-surface-dialog > header strong {
+  font-size: var(--ui-font-size-page-title);
+  font-weight: var(--ui-font-weight-page-title);
+  line-height: var(--ui-line-height-page-title);
+}
+
+.minato-surface-dialog > header p,
+.minato-surface-section-heading p,
+.minato-surface-dialog h2,
+.minato-surface-binding-meta,
+.minato-surface-privacy-note,
+.minato-surface-dialog > footer span {
+  margin: 0;
+}
+
+.minato-surface-dialog > header p,
+.minato-surface-section-heading p {
+  margin-block-start: var(--ui-space-1);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-compact-body);
+  line-height: var(--ui-line-height-compact-body);
+}
+
+.minato-surface-dialog-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-panel);
+}
+
+.minato-surface-dialog h2 {
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-section-title);
+  font-weight: var(--ui-font-weight-section-title);
+  line-height: var(--ui-line-height-section-title);
+}
+
+.minato-surface-status {
+  flex: 0 0 auto;
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-control);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.minato-surface-status.is-bound {
+  border-color: var(--ui-status-success);
+  background: var(--ui-surface-success);
+  color: var(--ui-text-primary);
+}
+
+.minato-surface-binding-form {
+  display: grid;
+  grid-template-columns: minmax(var(--ui-layout-size-control-panel-form-label-minimum), auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+
+.minato-surface-binding-form label {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-label);
+  font-weight: var(--ui-font-weight-label);
+  line-height: var(--ui-line-height-label);
+}
+
+.minato-surface-binding-form select {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--ui-control-height-default);
+  padding-inline: var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-control);
+  color: var(--ui-text-primary);
+}
+
+.minato-surface-binding-meta,
+.minato-surface-privacy-note,
+.minato-surface-dialog > footer span {
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.minato-surface-binding-meta.is-warning {
+  color: var(--ui-status-warning);
+}
+
+.minato-surface-checkbox {
+  align-items: flex-start;
+  gap: var(--ui-space-2);
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-label);
+  line-height: var(--ui-line-height-label);
+}
+
+.minato-surface-checkbox input {
+  flex: 0 0 auto;
+  margin-block-start: var(--ui-space-1);
+}
+
+.minato-surface-checkbox small {
+  display: block;
+  margin-block-start: var(--ui-space-1);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.minato-surface-portability-actions {
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+
+.minato-surface-dialog-loading {
+  display: grid;
+  min-height: var(--ui-layout-size-control-panel-scroll-standard);
+  place-items: center;
+  color: var(--ui-text-secondary);
+}
+
+.minato-confirmation h2 {
+  font-size: var(--ui-font-size-section-title);
+  line-height: var(--ui-line-height-section-title);
+}
+
+.minato-confirmation p {
+  margin-block-start: var(--ui-space-1);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-compact-body);
+  line-height: var(--ui-line-height-compact-body);
+}
+
+.minato-mode[data-minato-density="compact"] .minato-view {
+  min-height: var(--ui-layout-size-control-panel-scroll-standard);
+}
+
+.minato-mode[data-minato-density="compact"] .minato-view-heading,
+.minato-mode[data-minato-density="compact"] .minato-item {
+  padding: var(--ui-space-2);
+}
+
+.minato-mode[data-minato-density="spacious"] .minato-item-list {
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3);
+}
+
+.minato-mode[data-minato-device="mobile"] .minato-view,
+.minato-mode[data-minato-device="mobile"] .minato-view[data-emphasis="true"] {
+  grid-column: 1 / -1;
+}
+
+.minato-mode[data-minato-keyboard="true"] :focus-visible {
+  outline: var(--ui-border-width-focus) solid var(--ui-focus-ring);
+  outline-offset: var(--ui-border-width-focus);
+}
+
+.app.theme-cli .minato-command-bar,
+.app.theme-cli .minato-view,
+.app.theme-cli .minato-surface-dialog {
+  box-shadow: none;
+}
+
+@media (max-width: 1179px) {
+  .minato-view,
+  .minato-view[data-minato-view="current_objective"],
+  .minato-view[data-minato-view="activity_timeline"],
+  .minato-view[data-emphasis="true"] {
+    grid-column: span 6;
+  }
+}
+
+@media (max-width: 879px) {
+  .minato-command-bar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .minato-controls {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .minato-controls select {
+    flex: 1 1 var(--ui-layout-size-control-panel-form-control-narrow);
+    max-width: none;
+  }
+
+  .minato-view,
+  .minato-view[data-minato-view="current_objective"],
+  .minato-view[data-minato-view="activity_timeline"],
+  .minato-view[data-emphasis="true"] {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 639px) {
+  .minato-controls label {
+    flex-basis: 100%;
+  }
+
+  .minato-notice {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .minato-confirmation {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .minato-surface-dialog-backdrop {
+    padding: var(--ui-space-2);
+  }
+
+  .minato-surface-dialog > header,
+  .minato-surface-dialog > footer,
+  .minato-surface-section-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .minato-surface-binding-form {
+    grid-template-columns: 1fr;
+  }
+
+  .minato-surface-binding-form button,
+  .minato-surface-portability-actions button {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .minato-mode,
+  .minato-view,
+  .minato-item {
+    scroll-behavior: auto;
+  }
+}
+
+@media (forced-colors: active) {
+  .minato-item[data-status] .minato-status,
+  .minato-notice,
+  .minato-view[data-ui-state="warning"],
+  .minato-surface-dialog,
+  .minato-surface-dialog-section,
+  .minato-surface-status {
+    border-color: CanvasText;
+  }
+}
+
+/* Operations Console: three operating panels and nothing else. */
+.minato-console {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--ui-space-3);
+  align-items: start;
+}
+
+.minato-console > [data-minato-panel="issues"] {
+  grid-column: 1 / -1;
+}
+
+.minato-panel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-3);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-card);
+  box-shadow: var(--ui-shadow-1);
+}
+
+.minato-panel[data-minato-panel="approvals"] {
+  border-color: var(--ui-border-strong);
+}
+
+.minato-panel-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  justify-content: space-between;
+}
+
+.minato-panel-heading h2 {
+  min-width: 0;
+  margin: 0;
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-section-title);
+  font-weight: var(--ui-font-weight-section-title);
+  line-height: var(--ui-line-height-section-title);
+}
+
+.minato-panel-count {
+  flex: 0 0 auto;
+  min-width: var(--ui-space-5);
+  padding: 0 var(--ui-space-2);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-control);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+  text-align: center;
+}
+
+.minato-panel-count[data-count="0"] {
+  background: transparent;
+  color: var(--ui-text-secondary);
+}
+
+.minato-panel-hint,
+.minato-panel-empty,
+.minato-console-notice {
+  margin: 0;
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.minato-console-notice:empty {
+  display: none;
+}
+
+.minato-approval-list,
+.minato-canvas-list,
+.minato-issue-list,
+.minato-announcement-list {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  list-style: none;
+}
+
+.minato-approval,
+.minato-canvas,
+.minato-issue {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-control);
+}
+
+.minato-approval-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ui-space-2);
+  justify-content: space-between;
+}
+
+.minato-approval-toggle {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: var(--ui-space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  text-align: start;
+}
+
+.minato-approval-title {
+  min-width: 0;
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-body);
+  font-weight: var(--ui-font-weight-label);
+  overflow-wrap: anywhere;
+}
+
+.minato-approval-source,
+.minato-issue-component,
+.minato-issue-agents {
+  flex: 0 0 auto;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.minato-approval-actions {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ui-space-1);
+}
+
+.minato-approval-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+}
+
+.minato-approval-question,
+.minato-approval-proposal,
+.minato-issue-summary,
+.minato-canvas-count {
+  margin: 0;
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+  overflow-wrap: anywhere;
+}
+
+.minato-approval-proposal {
+  color: var(--ui-text-secondary);
+}
+
+.minato-approval-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.minato-approval-note textarea {
+  min-height: var(--ui-layout-size-control-panel-scroll-compact);
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-card);
+  color: var(--ui-text-primary);
+  font: inherit;
+  resize: vertical;
+}
+
+/* Agent decisions (permission requests and run questions) reuse the approval
+   banner, so a phone folds them exactly the same way; only the extras are new. */
+.minato-decision .permission-summary {
+  display: grid;
+  gap: var(--ui-space-1);
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.minato-decision .permission-summary :is(.permission-purpose, .permission-warning) {
+  margin: 0;
+}
+
+.minato-decision .permission-resources {
+  display: grid;
+  gap: var(--ui-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.minato-decision .permission-resources li {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1);
+  overflow-wrap: anywhere;
+}
+
+.minato-decision .permission-resources li > span,
+.minato-decision .permission-resources :is(summary, code) {
+  color: var(--ui-text-secondary);
+}
+
+.minato-decision-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1);
+}
+
+.minato-canvas-head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ui-space-2);
+  justify-content: space-between;
+}
+
+.minato-canvas-head strong {
+  min-width: 0;
+  color: var(--ui-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.minato-canvas-badge {
+  flex: 0 0 auto;
+  padding: 0 var(--ui-space-2);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-card);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.minato-canvas[data-state="running"] .minato-canvas-badge {
+  color: var(--ui-status-success);
+}
+
+.minato-canvas[data-state="partial"] .minato-canvas-badge {
+  color: var(--ui-status-warning);
+}
+
+.minato-canvas-actions,
+.minato-issue-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-1);
+}
+
+.minato-issue-head {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--ui-space-2);
+}
+
+.minato-issue-severity {
+  flex: 0 0 auto;
+  padding: 0 var(--ui-space-2);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-card);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+  text-transform: uppercase;
+}
+
+.minato-issue[data-severity="critical"] .minato-issue-severity,
+.minato-issue[data-severity="error"] .minato-issue-severity {
+  color: var(--ui-status-danger);
+}
+
+.minato-issue[data-severity="warning"] .minato-issue-severity {
+  color: var(--ui-status-warning);
+}
+
+.minato-issue-head code {
+  min-width: 0;
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+  overflow-wrap: anywhere;
+}
+
+.minato-issue-dispatch select {
+  max-width: 14rem;
+}
+
+.minato-announcement-list {
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.minato-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 900px) {
+  .minato-console {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Phone: a decision is a compact banner with its buttons on the right; the
+   details open on tap instead of pushing the queue off screen. */
+@media (max-width: 720px) {
+  .minato-approval-row {
+    flex-wrap: nowrap;
+  }
+
+  .minato-approval-toggle {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  .minato-approval-actions button {
+    padding-inline: var(--ui-space-2);
+    white-space: nowrap;
+  }
+
+  .minato-approval[data-expanded="false"] .minato-approval-detail {
+    display: none;
+  }
+
+  .minato-canvas-actions button,
+  .minato-issue-actions button,
+  .minato-issue-dispatch select {
+    flex: 1 1 auto;
+  }
+}

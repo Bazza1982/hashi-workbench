@@ -1,0 +1,115 @@
+{
+  "chat-panel-layout": {
+    "language": "javascript",
+    "command": [
+      "node",
+      "--test",
+      "--test-concurrency=1"
+    ],
+    "tests": [
+      "src/features/chat-mode/chatPanelLayout.test.js",
+      "src/features/chat-mode/chatPanelInteraction.test.js",
+      "src/features/chat-mode/chatPanelChatMode.test.js",
+      "src/features/chat-panel/office/officePreview.test.js",
+      "src/features/chat-panel/office/attachmentOfficePreview.browser.test.js"
+    ]
+  },
+  "drafts": {
+    "language": "javascript",
+    "command": [
+      "node",
+      "--test",
+      "--test-concurrency=1"
+    ],
+    "tests": [],
+    "npm_scripts": [
+      "test:chat-drafts"
+    ]
+  },
+  "responsiveness": {
+    "language": "javascript",
+    "command": [
+      "node",
+      "--test",
+      "--test-concurrency=1"
+    ],
+    "tests": [
+      "tests/regression/polling_energy_guards.test.mjs",
+      "src/features/workbench-runtime/visiblePolling.test.js",
+      "src/features/workbench-runtime/refreshModePolicy.test.js",
+      "src/features/workbench-runtime/requestPresentationPolicy.test.js",
+      "src/features/workbench-runtime/networkPriority.test.js",
+      "src/features/call/useCallController.test.js",
+      "server/debug_log.test.js",
+      "server/agent_overview_proxy.test.js",
+      "src/features/workbench-runtime/backgroundRequestRecovery.test.js"
+    ]
+  },
+  "core": {
+    "language": "javascript",
+    "command": [
+      "node",
+      "--test",
+      "--test-concurrency=1"
+    ],
+    "tests": [
+      "src/features/chat-mode/managementOfflineIndependence.test.js",
+      "src/features/workbench-shell/HashiRemoteDiagnostics.test.js",
+      "src/features/chat-panel/voiceReactIntegration.test.js",
+      "server/hashi_sse_bridge.http.test.js"
+    ],
+    "partitions": [
+      {
+        "paths": [
+          "src/**"
+        ],
+        "tests": [
+          "src/**",
+          "tests/**"
+        ]
+      },
+      {
+        "paths": [
+          "server/**"
+        ],
+        "tests": [
+          "server/**",
+          "shared/**"
+        ]
+      },
+      {
+        "paths": [
+          "shared/**"
+        ],
+        "tests": [
+          "**"
+        ]
+      },
+      {
+        "paths": [
+          "tests/**",
+          "scripts/**",
+          "electron/**"
+        ],
+        "tests": [
+          "**"
+        ]
+      }
+    ],
+    "npm_scripts": [
+      "test:guards",
+      "test:getfile",
+      "test:fileshare",
+      "test:server",
+      "pretest:ui-policy",
+      "test:ui-policy",
+      "test:background-unread",
+      "test:chat-cache",
+      "test:offline"
+    ],
+    "exclude_suites": [
+      "drafts",
+      "responsiveness"
+    ]
+  }
+}

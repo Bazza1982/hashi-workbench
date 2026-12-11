@@ -1,0 +1,158 @@
+"""Client-neutral, bounded manual desktop contract (Functions; no model calls)."""
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Mapping
+
+from standalone_desktop.keycodes import is_desktop_key
+
+VERSION = 1
+ACTIONS = frozenset({"desktop_info", "desktop_frame", "desktop_view", "desktop_control", "desktop_input", "desktop_close"})
+# Optional extensions must not make older desktop Workers undiscoverable.
+SUPPORTED_ACTIONS = ACTIONS | {"desktop_previews"}
+PREVIEW_MAX_DISPLAYS = 4
+PREVIEW_MAX_BYTES = 40 * 1024
+PREVIEW_INTERVAL = 2.0
+PREVIEW_TTL_MS = 4000
+PIN_FIELDS = ("instance_id", "capability_id", "device_id", "user_session_id", "worker_generation")
+MAX_FRAME_BYTES = 512 * 1024
+ULTRA_FRAME_BYTES = 256 * 1024
+ULTRA_BYTES_PER_SECOND = 4 * 1024 * 1024
+MAX_TEXT = 4096
+CONTROL_TTL = 16.0
+SESSION_TTL = 180.0
+FRAME_INTERVAL_SECONDS = {"standard": (0.5, 2.0), "smooth": (1 / 20, 0.5), "ultra_smooth": (1 / 30, 0.5)}
+ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$")
+
+
+class DesktopError(ValueError):
+    def __init__(self, code: str, status: int = 400):
+        super().__init__(code)
+        self.code, self.status = code, status
+
+    def projection(self):
+        # A target that cannot take the text is a Windows-side answer, not a
+        # Workbench fault: nothing was sent and retrying it changes nothing.
+        windows = {"desktop_locked", "desktop_input_failed", "desktop_displays_unavailable",
+                   "desktop_platform_unsupported", "desktop_text_multiline_unsupported"}
+        transport = {"desktop_outcome_unknown", "desktop_worker_unavailable"}
+        return {"error_code": self.code, "reason": self.code,
+                "layer": "windows" if self.code in windows else "transport" if self.code in transport else "hashi",
+                "retryable": self.code in {"desktop_locked", "desktop_worker_unavailable", "desktop_capture_busy",
+                                           "desktop_session_expired", "desktop_display_changed", "desktop_target_changed"}}
+
+
+def identifier(value, field="id") -> str:
+    if not isinstance(value, str) or not ID.fullmatch(value):
+        raise DesktopError(f"desktop_invalid_{field}")
+    return value
+
+
+def fields(value, allowed, required=()) -> dict:
+    if not isinstance(value, Mapping) or set(value) - set(allowed) or set(required) - set(value):
+        raise DesktopError("desktop_invalid_fields")
+    return dict(value)
+
+
+#: Refusals that mean "the target answered before taking anything". They are a
+#: definite answer, not an uncertain one: releasing control on them made the
+#: panel keep sending with a lease the server had already dropped. The sender
+#: side keeps the same list (src/features/remote-desktop/remoteDesktopPolicy.js).
+REFUSED_INPUT_CODES = frozenset({"desktop_text_multiline_unsupported"})
+
+
+def integer(value, low, high) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise DesktopError("desktop_invalid_number")
+    return value
+
+
+def unit(value) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= 1:
+        raise DesktopError("desktop_invalid_coordinate")
+    return float(value)
+
+
+def frame_interval_seconds(profile, *, idle: bool) -> float:
+    if not isinstance(profile, str) or profile not in FRAME_INTERVAL_SECONDS:
+        raise DesktopError("desktop_invalid_refresh_profile")
+    return FRAME_INTERVAL_SECONDS[profile][int(idle)]
+
+
+def preview_options(value) -> dict:
+    v = fields(value, {"display_ids", "display_revision"}, {"display_ids", "display_revision"})
+    ids = v["display_ids"]
+    if not isinstance(ids, list) or not 1 <= len(ids) <= PREVIEW_MAX_DISPLAYS:
+        raise DesktopError("desktop_invalid_display")
+    if any(not isinstance(item, str) or not 1 <= len(item) <= 128 for item in ids):
+        raise DesktopError("desktop_invalid_display")
+    if len(set(ids)) != len(ids):
+        raise DesktopError("desktop_invalid_display")
+    return {"display_ids": list(ids), "display_revision": identifier(v["display_revision"], "display_revision")}
+
+
+def view_options(value) -> dict:
+    v = fields(value, {"display_id", "display_ids", "small", "crop", "sequence"})
+    single, multiple = "display_id" in v, "display_ids" in v
+    if single == multiple:
+        raise DesktopError("desktop_invalid_display")
+    if single:
+        if not isinstance(v["display_id"], str) or not 1 <= len(v["display_id"]) <= 128:
+            raise DesktopError("desktop_invalid_display")
+        selection = {"display_id": v["display_id"]}
+    else:
+        display_ids = v["display_ids"]
+        if not isinstance(display_ids, list) or not 1 <= len(display_ids) <= 16:
+            raise DesktopError("desktop_invalid_display")
+        if any(not isinstance(display_id, str) or not 1 <= len(display_id) <= 128 for display_id in display_ids):
+            raise DesktopError("desktop_invalid_display")
+        if len(set(display_ids)) != len(display_ids):
+            raise DesktopError("desktop_invalid_display")
+        # Selection order is presentation-only. Canonicalizing it keeps one
+        # stable view revision for the same set of physical displays.
+        selection = {"display_ids": sorted(display_ids)}
+    if "small" in v and not isinstance(v["small"], bool):
+        raise DesktopError("desktop_invalid_size")
+    crop = v.get("crop") or {"x": 0, "y": 0, "width": 1, "height": 1}
+    crop = fields(crop, {"x", "y", "width", "height"}, {"x", "y", "width", "height"})
+    crop = {k: unit(n) for k, n in crop.items()}
+    if crop["width"] < .05 or crop["height"] < .05 or crop["x"] + crop["width"] > 1.000001 or crop["y"] + crop["height"] > 1.000001:
+        raise DesktopError("desktop_invalid_crop")
+    sequence = {"sequence": integer(v["sequence"], 1, 2**53 - 1)} if "sequence" in v else {}
+    return {**selection, "small": v.get("small", False), "crop": crop, **sequence}
+
+
+def validate_input(value) -> dict:
+    v = fields(value, {"seq", "kind", "x", "y", "button", "key", "text", "delta", "horizontal", "frame_id", "view_revision", "draft_line_break"}, {"seq", "kind"})
+    integer(v["seq"], 1, 2**53 - 1)
+    kind = v["kind"]
+    if kind not in {"move", "down", "up", "wheel", "key_down", "key_up", "text", "reset"}:
+        raise DesktopError("desktop_invalid_input")
+    if kind in {"move", "down", "wheel"}:
+        v["x"], v["y"] = unit(v.get("x")), unit(v.get("y"))
+    if kind in {"down", "up"} and v.get("button") not in {"left", "right", "middle"}:
+        raise DesktopError("desktop_invalid_button")
+    if kind in {"key_down", "key_up"}:
+        key = v.get("key")
+        if not is_desktop_key(key):
+            raise DesktopError("desktop_invalid_key")
+    if kind == "text":
+        text = v.get("text")
+        if not isinstance(text, str) or not 1 <= len(text) <= MAX_TEXT or "\0" in text or any(0xD800 <= ord(c) <= 0xDFFF for c in text):
+            raise DesktopError("desktop_invalid_text")
+        # The draft a segment belongs to may be longer than this event; the fact
+        # that it carries a line break has to travel with the segment, because a
+        # segment split before the break holds none of its own.
+        if not isinstance(v.get("draft_line_break", False), bool):
+            raise DesktopError("desktop_invalid_text")
+    if kind == "wheel":
+        integer(v.get("delta"), -1200, 1200)
+        if not isinstance(v.get("horizontal", False), bool):
+            raise DesktopError("desktop_invalid_wheel")
+    # Releases always remain possible, including with an expired frame.
+    if kind not in {"reset", "up", "key_up"}:
+        identifier(v.get("frame_id"), "frame")
+        identifier(v.get("view_revision"), "view_revision")
+    return v
+# HASHI-Fingerprint: hfp_0da8843501d6448f9adc950c2ddc2716

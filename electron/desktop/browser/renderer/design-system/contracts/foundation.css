@@ -1,0 +1,297 @@
+/* Control Panel foundational contract — APT-UI-DS-001 P6. */
+
+:root {
+  color-scheme: light dark;
+  --bg: var(--ui-surface-app);
+  --card: var(--ui-surface-card);
+  --text: var(--ui-text-primary);
+  --muted: var(--ui-text-muted);
+  --accent: var(--ui-brand-primary);
+  --pill: var(--ui-surface-hover);
+  --danger: var(--ui-status-danger);
+  --ok: var(--ui-status-success);
+  --focus: var(--ui-focus-ring);
+  font-family: var(--ui-font-ui);
+  font-size: var(--ui-font-size-body);
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--ui-space-2);
+  top: 0;
+  transform: translateY(-200%);
+  background: var(--accent);
+  color: var(--ui-on-brand);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  z-index: var(--ui-z-index-critical);
+  transition: transform var(--ui-motion-duration-fast) var(--ui-motion-easing-standard);
+}
+.skip-link:focus {
+  transform: translateY(var(--ui-space-2));
+}
+
+.sr-only {
+  position: absolute;
+  width: var(--ui-border-width-subtle);
+  height: var(--ui-border-width-subtle);
+  padding: 0;
+  margin: var(--ui-space-0);
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ui-space-4);
+  align-items: flex-start;
+  padding: var(--ui-space-4) var(--ui-space-6) var(--ui-space-2);
+  flex-wrap: wrap;
+}
+
+.top h1 {
+  margin: 0;
+  font-weight: 600;
+  letter-spacing: var(--ui-letter-spacing-normal);
+}
+
+.tagline {
+  margin: var(--ui-space-1) 0 0;
+  color: var(--muted);
+}
+
+.top-actions {
+  display: flex;
+  gap: var(--ui-space-2);
+  flex-wrap: wrap;
+}
+
+main {
+  padding: var(--ui-space-3) var(--ui-space-6) var(--ui-space-8);
+  display: grid;
+  gap: var(--ui-space-4);
+  max-width: var(--ui-layout-width-chat-reading-maximum);
+}
+
+.card {
+  background: var(--card);
+  border-radius: var(--ui-radius-card);
+  padding: var(--ui-space-4) var(--ui-space-4);
+  box-shadow: var(--ui-shadow-2);
+}
+
+.card h2 {
+  margin: 0 0 var(--ui-space-3);
+  font-size: var(--ui-font-size-body);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: var(--ui-font-size-compact-body);
+}
+
+.label {
+  color: var(--muted);
+  margin-right: var(--ui-space-2);
+}
+
+.pill {
+  display: inline-block;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  background: var(--pill);
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-font-size-compact-body);
+}
+
+.pill.waiting {
+  outline: var(--ui-border-width-subtle) solid var(--accent);
+}
+
+.message {
+  line-height: 1.45;
+}
+
+.message.error {
+  color: var(--danger);
+}
+
+.actions {
+  display: flex;
+  gap: var(--ui-space-3);
+  margin-top: var(--ui-space-3);
+  flex-wrap: wrap;
+}
+
+.actions.wrap {
+  margin-top: var(--ui-space-4);
+}
+
+button,
+textarea,
+input,
+select {
+  font: inherit;
+}
+
+textarea:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: var(--ui-border-width-focus) solid var(--focus);
+  outline-offset: var(--ui-border-width-focus);
+}
+
+textarea {
+  width: 100%;
+}
+
+.task-list {
+  display: grid;
+  gap: var(--ui-space-3);
+}
+
+.task-card {
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-card);
+  padding: var(--ui-space-3) var(--ui-space-4);
+  background: var(--ui-surface-card);
+  cursor: pointer;
+}
+
+.task-card[aria-selected="true"] {
+  border-color: var(--accent);
+}
+
+.task-card h3 {
+  margin: 0 0 var(--ui-space-1);
+  font-size: var(--ui-font-size-body);
+  font-weight: 600;
+}
+
+.task-meta {
+  color: var(--muted);
+  font-size: var(--ui-font-size-compact-body);
+}
+
+.capture-line {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  flex-wrap: wrap;
+}
+
+input[type="text"],
+input[type="number"],
+select {
+  width: 100%;
+  margin: var(--ui-space-1) 0 var(--ui-space-3);
+}
+
+.workspace-form,
+.subcard {
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-card);
+  padding: var(--ui-space-3);
+  margin: var(--ui-space-3) 0;
+}
+
+.scholar-panels {
+  display: grid;
+  gap: var(--ui-space-3);
+}
+
+.workspace-form label,
+.subcard label {
+  display: block;
+  color: var(--muted);
+  margin-top: var(--ui-space-2);
+}
+
+.inline-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-space-3);
+}
+
+.mono {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: var(--ui-layout-size-control-panel-scroll-maximum);
+  overflow: auto;
+}
+
+#scholar-sources,
+#scholar-code-actions,
+#scholar-proposals {
+  display: grid;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-1) 0;
+}
+
+.enrol-opts {
+  border: 0;
+  margin: var(--ui-space-2) 0;
+  padding: 0;
+  display: flex;
+  gap: var(--ui-space-4);
+  flex-wrap: wrap;
+}
+
+.check {
+  display: flex;
+  gap: var(--ui-space-2);
+  align-items: flex-start;
+  margin: var(--ui-space-2) 0;
+  color: var(--text);
+}
+
+.companion-slot {
+  position: fixed;
+  right: var(--ui-space-4);
+  bottom: var(--ui-space-4);
+  width: var(--ui-space-16);
+  height: var(--ui-space-16);
+  pointer-events: none;
+  opacity: 0.35;
+  border-radius: var(--ui-radius-pill);
+  border: var(--ui-border-width-subtle) dashed var(--ui-border-normal);
+}
+
+@media (max-width: 639px) {
+  main {
+    padding: var(--ui-space-3);
+  }
+}
+
+.app-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1);
+  padding: var(--ui-space-2) var(--ui-space-4);
+  border-bottom: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+}
+.nav-btn {
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  background: var(--ui-surface-control);
+  border-radius: var(--ui-radius-pill);
+  padding: var(--ui-space-1) var(--ui-space-3);
+  cursor: pointer;
+  font: inherit;
+}
+.nav-btn.active {
+  background: var(--ui-text-primary);
+  color: var(--ui-surface-card);
+  border-color: var(--ui-text-primary);
+}
+.view[hidden] { display: none; }

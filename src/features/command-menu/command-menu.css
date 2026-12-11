@@ -1,0 +1,92 @@
+/* Existing Workbench tokens only; no Telegram colors or separate theme. */
+.command-menu { margin-block-start: var(--ui-space-3); min-width: 0; }
+.msg:has(.command-menu) { width: 100%; }
+.command-menu-row { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); margin-block-end: var(--ui-space-2); }
+.command-menu-row > button, .command-menu-row > a {
+  display: inline-flex; justify-content: center; align-items: center;
+  flex: 1 1 9rem; min-width: 0; min-height: 44px; padding: var(--ui-space-2) var(--ui-space-3);
+  overflow-wrap: anywhere; white-space: normal; text-align: center;
+  font: inherit; line-height: 1.4; border-radius: var(--ui-radius-control);
+}
+.command-menu-link { color: var(--ui-brand-foreground); background: var(--ui-surface-control);
+  border: 1px solid var(--ui-border-normal); text-decoration: none; }
+.command-menu-footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); }
+.command-menu-footer > button { min-height: 44px; }
+.command-menu p, .command-picker p { margin-block: var(--ui-space-2); white-space: pre-wrap;
+  color: var(--ui-text-secondary); font-size: var(--ui-font-size-metadata); }
+.command-picker { display: flex; flex: 0 0 auto; flex-direction: column;
+  min-height: 0; max-height: min(42dvh, 360px); min-width: 0; overflow: hidden;
+  border: 1px solid var(--ui-border-normal); border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-card); padding: var(--ui-space-2); }
+.command-picker-heading { display: flex; align-items: center; justify-content: space-between; }
+.command-picker-heading > button { min-width: 44px; min-height: 44px; }
+.command-picker > input { min-width: 0; width: 100%; font-size: 16px; }
+.command-picker-options { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.command-picker-options > button { display: flex; flex-direction: column; align-items: stretch;
+  text-align: start; min-width: 0; width: 100%; min-height: 48px; white-space: normal;
+  padding: var(--ui-space-2); overflow-wrap: anywhere; }
+.command-picker-options > button[aria-selected="true"] { background: var(--ui-surface-selected); }
+.command-picker-options code { color: var(--ui-brand-foreground); }
+.command-picker-options span { color: var(--ui-text-secondary); font-size: var(--ui-font-size-metadata); }
+/* The mobile layout reserves this normally collapsed row above its composer.
+   No extra permanent button squeezes the input field. */
+.app.is-mobile .mobile-page-chat .command-picker { grid-column: 1 / -1; grid-row: 12; }
+
+/* Keep a deleted card's component alive just long enough to show callback
+   feedback; its old content/header are never displayed. */
+.msg.command-deleted:not(:has(.command-menu)) { display: none; }
+.msg.command-deleted .msg-header,
+.msg.command-deleted .msg-content > :not(.command-menu) { display: none; }
+.app.is-mobile .command-picker { max-height: calc(var(--mobile-viewport-height, 100dvh) * 0.36); }
+
+/* Short surfaces: native height media query, no JS viewport flag. */
+@media (max-height: 600px) {
+  .app.is-mobile .command-picker {
+    gap: var(--ui-space-1);
+    padding: var(--ui-space-1) var(--ui-space-2);
+    max-height: clamp(132px, calc(var(--mobile-viewport-height, 100dvh) - 196px), 260px);
+  }
+  .app.is-mobile .mobile-page-chat .panel:has(> .chat-queue-notice:not([hidden])) > .command-picker {
+    max-height: clamp(128px, calc(var(--mobile-viewport-height, 100dvh) - 236px), 240px);
+  }
+  .app.is-mobile .command-picker > input {
+    min-height: var(--ui-control-height-compact);
+  }
+}
+
+/* The `/getfile` result is a confirmation toast, not a row in the document
+   flow. Mounted in flow it stretched to the full shell width and pushed the
+   three-column workbench up, so it floats instead: bottom-end anchored, bounded
+   width, overlay shadow, same tokens as the other floating surfaces. */
+.getfile-toast {
+  position: fixed;
+  inset-block-end: calc(var(--ui-space-4) + env(safe-area-inset-bottom, 0px));
+  inset-inline-end: var(--ui-space-4);
+  z-index: var(--ui-z-index-toast);
+  width: min(22rem, calc(100vw - 2 * var(--ui-space-4)));
+  max-height: min(60vh, 32rem);
+  overflow: auto;
+  margin: 0;
+  padding: var(--ui-space-3);
+  background: var(--ui-surface-panel);
+  border: 1px solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-panel);
+  box-shadow: var(--ui-shadow-2);
+  color: var(--ui-text-primary);
+}
+.getfile-toast > p { margin: 0 0 var(--ui-space-2); }
+.getfile-toast > p:last-of-type { margin-block-end: 0; }
+/* The file library allows names up to 240 characters: wrap them inside the card
+   instead of scrolling the card sideways, and keep the actions compact (a phone
+   card must not stretch Preview/Download to its full width). */
+.getfile-toast > p { overflow-wrap: anywhere; word-break: break-word; }
+.getfile-toast .command-menu-row > button,
+.getfile-toast .command-menu-row > a { flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: nowrap; }
+.getfile-toast > button { inline-size: auto; max-inline-size: 100%; min-height: var(--ui-control-height-default); white-space: nowrap; }
+@media (max-width: 600px) {
+  .getfile-toast {
+    inset-inline: var(--ui-space-3);
+    inset-block-end: calc(var(--ui-space-3) + env(safe-area-inset-bottom, 0px));
+    width: auto;
+  }
+}

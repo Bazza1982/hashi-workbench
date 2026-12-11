@@ -1,0 +1,31 @@
+name: Simple upgrade checks
+'on':
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: simple-upgrade-workbench
+  cancel-in-progress: true
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      with:
+        submodules: 'false'
+        persist-credentials: 'false'
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: 24.22.3
+    - name: Install Workbench dependencies
+      env:
+        ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      run: npm ci --no-audit --no-fund
+    - name: Focused desktop, session and API checks
+      run: node scripts/check_simple_upgrade.mjs
+    - name: Build existing frontend and Kasumi
+      run: npm run build
+    - name: Record tested source revision
+      if: always()
+      run: git rev-parse HEAD

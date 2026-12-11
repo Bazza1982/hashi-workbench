@@ -1,0 +1,636 @@
+/* Shared interaction feedback. Motion remains restrained on wide layouts and
+   never targets streaming content height or Canvas geometry. */
+
+.app :where(button, [role="button"], summary) {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform var(--ui-motion-duration-fast) var(--ui-motion-easing-standard),
+    background-color var(--ui-motion-duration-fast) var(--ui-motion-easing-standard),
+    border-color var(--ui-motion-duration-fast) var(--ui-motion-easing-standard),
+    color var(--ui-motion-duration-fast) var(--ui-motion-easing-standard),
+    opacity var(--ui-motion-duration-fast) var(--ui-motion-easing-standard);
+}
+
+.app :where(button, [role="button"], summary):active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+/* Long touch rows should feel pressed without making the whole list jump. */
+.app.is-mobile .telegram-chat-select:active:not(:disabled),
+.app.is-regular .telegram-chat-select:active:not(:disabled) {
+  transform: none;
+  background: var(--ui-surface-pressed);
+}
+
+.app.is-mobile .mobile-bottom-nav button:active:not(:disabled),
+.app.is-regular .regular-navigation button:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .app.is-wide :where(button, [role="button"], summary):active:not(:disabled) {
+    transform: translateY(1px);
+  }
+}
+
+.app > :is(.workbench-screen:not([hidden]), .canvas-layout, .minato-mode, header.mobile-settings) {
+  /* `backwards`, never `both`: a forwards-filled transform animation leaves an
+     interpolated identity matrix (not the `none` keyword) on the element, which
+     keeps creating a containing block and captures every descendant
+     `position: fixed` overlay — drawers, modals and toasts get stuck inside the
+     screen and cannot cover the header. */
+  animation: experience-content-in var(--ui-motion-duration-normal) var(--ui-motion-easing-standard) backwards;
+}
+
+/* Compact navigation has a direction: drill-in, back, or peer-tab switch. */
+.app.is-mobile[data-nav-kind="detail"][data-nav-direction="forward"] :is(
+  .mobile-page-list .telegram-sidebar,
+  .mobile-page-chat .mobile-chat-header,
+  .mobile-page-chat .telegram-main,
+  .mobile-page-details .chat-insights,
+  .mobile-page-controls .telegram-main
+) {
+  animation: experience-compact-forward var(--ui-motion-duration-mobile-push) var(--ui-motion-easing-standard) backwards;
+}
+
+.app.is-mobile[data-nav-kind="detail"][data-nav-direction="back"] :is(
+  .mobile-page-list .telegram-sidebar,
+  .mobile-page-chat .mobile-chat-header,
+  .mobile-page-chat .telegram-main,
+  .mobile-page-details .chat-insights,
+  .mobile-page-controls .telegram-main
+) {
+  animation: experience-compact-back var(--ui-motion-duration-mobile-pop) var(--ui-motion-easing-standard) backwards;
+}
+
+.app.is-mobile[data-nav-kind="switch"] > :is(
+  .workbench-screen:not([hidden]),
+  .canvas-layout,
+  .minato-mode,
+  header.mobile-settings
+) {
+  animation: experience-peer-switch var(--ui-motion-duration-fast) var(--ui-motion-easing-standard) backwards;
+}
+
+/* iPad keeps its list/rail stable; only peer surfaces cross-fade. Agent-detail
+   changes are animated imperatively in ChatMode so the mounted panel survives. */
+.app.is-regular[data-nav-kind="switch"] > :is(
+  .workbench-screen:not([hidden]),
+  .canvas-layout,
+  .minato-mode,
+  header.mobile-settings
+) {
+  animation: experience-peer-switch var(--ui-motion-duration-normal) var(--ui-motion-easing-standard) backwards;
+}
+
+/* On modern phone browsers the View Transitions API gives the old and new
+   full-page snapshots a shared motion. Bottom navigation stays live and does
+   not slide with the content. CSS entry animations above remain the fallback. */
+@supports (view-transition-name: workbench-content) {
+  .app.is-mobile > :is(
+    .workbench-screen:not([hidden]),
+    .canvas-layout,
+    .minato-mode,
+    .simple-mode,
+    header.mobile-settings
+  ) {
+    view-transition-name: workbench-content;
+  }
+
+  html[data-workbench-view-transition="active"] .app.is-mobile > :is(
+    .workbench-screen:not([hidden]),
+    .canvas-layout,
+    .minato-mode,
+    .simple-mode,
+    header.mobile-settings
+  ),
+  html[data-workbench-view-transition="active"] .app.is-mobile :is(
+    .mobile-page-list .telegram-sidebar,
+    .mobile-page-chat .mobile-chat-header,
+    .mobile-page-chat .telegram-main,
+    .mobile-page-details .chat-insights,
+    .mobile-page-controls .telegram-main
+  ) {
+    animation: none !important;
+  }
+
+  /* The CSS entry motion is only a fallback. Do not replay it after a
+     supported View Transition has finished its snapshot animation. */
+  html[data-workbench-view-transition-supported="true"] .app.is-mobile > :is(
+    .workbench-screen:not([hidden]),
+    .canvas-layout,
+    .minato-mode,
+    .simple-mode,
+    header.mobile-settings
+  ),
+  html[data-workbench-view-transition-supported="true"] .app.is-mobile :is(
+    .mobile-page-list .telegram-sidebar,
+    .mobile-page-chat .mobile-chat-header,
+    .mobile-page-chat .telegram-main,
+    .mobile-page-details .chat-insights,
+    .mobile-page-controls .telegram-main
+  ) {
+    animation: none !important;
+  }
+
+  html[data-workbench-view-transition="active"]::view-transition-group(workbench-content) {
+    animation-duration: var(--ui-motion-duration-normal);
+    animation-timing-function: var(--ui-motion-easing-standard);
+  }
+
+  html[data-workbench-motion-kind="detail"][data-workbench-motion-direction="forward"]::view-transition-group(workbench-content) {
+    animation-duration: var(--ui-motion-duration-mobile-push);
+  }
+
+  html[data-workbench-motion-kind="detail"][data-workbench-motion-direction="back"]::view-transition-group(workbench-content) {
+    animation-duration: var(--ui-motion-duration-mobile-pop);
+  }
+
+  html[data-workbench-motion-kind="detail"][data-workbench-motion-direction="forward"]::view-transition-old(workbench-content) {
+    animation: experience-vt-old-forward var(--ui-motion-duration-mobile-push) var(--ui-motion-easing-standard) both;
+  }
+
+  html[data-workbench-motion-kind="detail"][data-workbench-motion-direction="forward"]::view-transition-new(workbench-content) {
+    animation: experience-vt-new-forward var(--ui-motion-duration-mobile-push) var(--ui-motion-easing-standard) both;
+  }
+
+  html[data-workbench-motion-kind="detail"][data-workbench-motion-direction="back"]::view-transition-old(workbench-content) {
+    animation: experience-vt-old-back var(--ui-motion-duration-mobile-pop) var(--ui-motion-easing-standard) both;
+  }
+
+  html[data-workbench-motion-kind="detail"][data-workbench-motion-direction="back"]::view-transition-new(workbench-content) {
+    animation: experience-vt-new-back var(--ui-motion-duration-mobile-pop) var(--ui-motion-easing-standard) both;
+  }
+
+  html[data-workbench-motion-kind="switch"]::view-transition-old(workbench-content) {
+    animation: experience-vt-peer-old var(--ui-motion-duration-fast) var(--ui-motion-easing-standard) both;
+  }
+
+  html[data-workbench-motion-kind="switch"]::view-transition-new(workbench-content) {
+    animation: experience-vt-peer-new var(--ui-motion-duration-fast) var(--ui-motion-easing-standard) both;
+  }
+}
+
+.msg:not(.typing-indicator) {
+  animation: experience-message-in var(--ui-motion-duration-normal) var(--ui-motion-easing-standard) both;
+}
+
+.feedback-banner-host {
+  position: fixed;
+  z-index: var(--ui-z-index-toast);
+  top: max(var(--ui-space-4), env(safe-area-inset-top, 0px));
+  inset-inline-end: max(var(--ui-space-4), env(safe-area-inset-right, 0px));
+  display: flex;
+  width: min(380px, calc(100vw - var(--ui-space-8)));
+  max-height: calc(100dvh - var(--ui-space-8));
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  overflow: auto;
+  pointer-events: none;
+}
+
+.app.is-wide .feedback-banner-host {
+  top: 104px;
+}
+
+.feedback-banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-3);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-panel);
+  box-shadow: var(--ui-shadow-3);
+  color: var(--ui-text-primary);
+  pointer-events: auto;
+  animation: experience-banner-in var(--ui-motion-duration-normal) var(--ui-motion-easing-standard) both;
+}
+
+.feedback-banner.is-danger {
+  border-color: var(--ui-status-danger);
+  background: var(--ui-surface-danger);
+}
+
+.feedback-banner.is-success {
+  border-color: var(--ui-status-success);
+  background: var(--ui-surface-success);
+}
+
+.feedback-banner.is-information {
+  border-color: var(--ui-status-information);
+  background: var(--ui-surface-information);
+}
+
+.feedback-banner-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+}
+
+.feedback-banner-copy span {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-label);
+  line-height: var(--ui-line-height-label);
+  overflow-wrap: anywhere;
+}
+
+.feedback-banner-dismiss {
+  width: var(--ui-target-size-minimum);
+  min-width: var(--ui-target-size-minimum);
+  min-height: var(--ui-target-size-minimum);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-section-title);
+}
+
+.panel-heading-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+
+.panel-heading-row > .title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.chat-agent-more-button {
+  display: inline-flex;
+  width: var(--ui-target-size-minimum);
+  min-width: var(--ui-target-size-minimum);
+  min-height: var(--ui-target-size-minimum);
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ui-text-secondary);
+}
+
+.chat-agent-more-button {
+  font-size: var(--ui-font-size-section-title);
+  line-height: 1;
+}
+
+.experience-settings {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-4);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-card);
+}
+
+.experience-settings h2 {
+  margin: 0;
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-section-title);
+  line-height: var(--ui-line-height-section-title);
+}
+
+.experience-setting-row {
+  display: flex;
+  min-height: var(--ui-target-size-preferred);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-4);
+  color: var(--ui-text-primary);
+}
+
+.experience-setting-row > span,
+.experience-setting-action,
+.experience-install-row {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+}
+
+.experience-setting-row small,
+.experience-setting-action small,
+.experience-install-row small {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-label);
+  line-height: var(--ui-line-height-label);
+}
+
+.experience-setting-row input[type="checkbox"] {
+  position: relative;
+  width: 48px;
+  height: 28px;
+  flex: 0 0 auto;
+  appearance: none;
+  margin: 0;
+  border: var(--ui-border-width-subtle) solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-control);
+  cursor: pointer;
+  transition:
+    background-color var(--ui-motion-duration-fast) var(--ui-motion-easing-standard),
+    border-color var(--ui-motion-duration-fast) var(--ui-motion-easing-standard);
+}
+
+.experience-setting-row input[type="checkbox"]::before {
+  position: absolute;
+  top: 3px;
+  inset-inline-start: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-text-secondary);
+  box-shadow: var(--ui-shadow-1);
+  content: '';
+  transition: transform var(--ui-motion-duration-fast) var(--ui-motion-easing-standard);
+}
+
+.experience-setting-row input[type="checkbox"]:checked {
+  border-color: var(--ui-brand-primary);
+  background: var(--ui-brand-primary);
+}
+
+.experience-setting-row input[type="checkbox"]:checked::before {
+  background: var(--ui-on-brand);
+  transform: translateX(20px);
+}
+
+[dir="rtl"] .experience-setting-row input[type="checkbox"]:checked::before {
+  transform: translateX(-20px);
+}
+
+.experience-setting-action,
+.experience-install-row {
+  align-items: flex-start;
+}
+
+.experience-menu {
+  position: relative;
+  align-self: center;
+}
+
+.experience-menu > summary {
+  display: inline-flex;
+  width: var(--ui-control-height-compact);
+  min-width: var(--ui-control-height-compact);
+  min-height: var(--ui-control-height-compact);
+  align-items: center;
+  justify-content: center;
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-card);
+  color: var(--ui-status-danger);
+  cursor: pointer;
+  list-style: none;
+}
+
+.experience-menu > summary[data-app-installed="true"] {
+  color: var(--ui-status-success);
+}
+
+.experience-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.experience-menu-popover {
+  position: absolute;
+  z-index: var(--ui-z-index-popover);
+  top: calc(100% + var(--ui-space-2));
+  inset-inline-end: 0;
+  width: min(380px, calc(100vw - var(--ui-space-8)));
+  box-shadow: var(--ui-shadow-3);
+  animation: experience-menu-in var(--ui-motion-duration-fast) var(--ui-motion-easing-standard) both;
+}
+
+.simple-menu,
+.agent-actions-menu {
+  transform-origin: top right;
+  animation: experience-popover-in var(--ui-motion-duration-fast) var(--ui-motion-easing-standard) both;
+}
+
+.chat-attachment-menu {
+  transform-origin: bottom left;
+  animation: experience-popover-in var(--ui-motion-duration-fast) var(--ui-motion-easing-standard) both;
+}
+
+.msg-context-menu {
+  transform-origin: top left;
+  animation: experience-popover-in var(--ui-motion-duration-fast) var(--ui-motion-easing-standard) both;
+}
+
+[dir="rtl"] :is(.simple-menu, .agent-actions-menu) {
+  transform-origin: top left;
+}
+
+[dir="rtl"] .chat-attachment-menu {
+  transform-origin: bottom right;
+}
+
+.msg-image-viewer {
+  animation: experience-overlay-in var(--ui-motion-duration-fast) var(--ui-motion-easing-standard) both;
+}
+
+.chat-search-panel:not([hidden]),
+.agent-create-dialog,
+.agent-delete-dialog-backdrop {
+  animation: experience-overlay-in var(--ui-motion-duration-fast) var(--ui-motion-easing-standard) both;
+}
+
+.agent-create-dialog > div,
+.agent-delete-dialog-surface {
+  animation: experience-dialog-in var(--ui-motion-duration-normal) var(--ui-motion-easing-standard) both;
+}
+
+.view-simple .simple-panel:not(.simple-empty) .chat-transcript {
+  animation: experience-simple-conversation-in var(--ui-motion-duration-normal) var(--ui-motion-easing-standard) both;
+}
+
+.app.is-mobile .feedback-banner-host {
+  top: calc(var(--mobile-viewport-top, 0px) + max(76px, env(safe-area-inset-top, 0px) + 68px));
+  inset-inline: var(--ui-space-3);
+  width: auto;
+}
+
+.app.is-regular .feedback-banner-host {
+  top: max(var(--ui-space-3), env(safe-area-inset-top, 0px));
+  inset-inline: calc(var(--regular-rail-width) + var(--ui-space-6)) var(--ui-space-4);
+  width: min(440px, calc(100vw - var(--regular-rail-width) - var(--ui-space-10)));
+  margin-inline: auto;
+}
+
+/* Shell entrance motion interpolates `transform`. Clearing the end frame to
+   `none` is not enough on its own: with a forwards fill the animated value is
+   an identity matrix, which still creates a containing block. The shell rules
+   above therefore fill `backwards` so the residue never survives. */
+@keyframes experience-content-in {
+  from { opacity: 0.15; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes experience-compact-forward {
+  from { opacity: 0.2; transform: translateX(100%); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes experience-compact-back {
+  from { opacity: 0.4; transform: translateX(-30%); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes experience-peer-switch {
+  from { opacity: 0.35; transform: scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes experience-detail-in {
+  from { opacity: 0; transform: translateX(18px); }
+  to { opacity: 1; transform: none; }
+}
+
+
+@keyframes experience-vt-old-forward {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0.5; transform: translateX(-28%); }
+}
+
+@keyframes experience-vt-new-forward {
+  from { opacity: 0.6; transform: translateX(100%); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes experience-vt-old-back {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0.5; transform: translateX(100%); }
+}
+
+@keyframes experience-vt-new-back {
+  from { opacity: 0.5; transform: translateX(-28%); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes experience-vt-peer-old {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes experience-vt-peer-new {
+  from { opacity: 0.2; transform: scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes experience-message-in {
+  from { opacity: 0.55; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes experience-banner-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes experience-menu-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes experience-popover-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.975); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes experience-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes experience-dialog-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes experience-simple-conversation-in {
+  from { opacity: 0.15; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(workbench-content),
+  ::view-transition-new(workbench-content),
+  ::view-transition-group(workbench-content) {
+    animation-duration: 0.01ms !important;
+    animation-name: none !important;
+  }
+  .app :where(button, [role="button"], summary),
+  .app :where(button, [role="button"], summary):active:not(:disabled),
+  .app > :is(.workbench-screen:not([hidden]), .canvas-layout, .minato-mode, header.mobile-settings),
+  .app.is-mobile :is(.mobile-page-list .telegram-sidebar, .mobile-page-chat .mobile-chat-header, .mobile-page-chat .telegram-main, .mobile-page-details .chat-insights, .mobile-page-controls .telegram-main),
+  .app.is-regular .telegram-main,
+  .msg:not(.typing-indicator),
+  .feedback-banner,
+  .experience-menu-popover,
+  .simple-menu,
+  .chat-attachment-menu,
+  .msg-context-menu,
+  .agent-actions-menu,
+  .msg-image-viewer,
+  .chat-search-panel:not([hidden]),
+  .agent-create-dialog,
+  .agent-delete-dialog-backdrop,
+  .agent-create-dialog > div,
+  .agent-delete-dialog-surface,
+  .view-simple .simple-panel:not(.simple-empty) .chat-transcript,
+  .experience-setting-row input[type="checkbox"],
+  .experience-setting-row input[type="checkbox"]::before {
+    animation: none;
+    transform: none;
+    transition-duration: 0.01ms;
+  }
+}
+
+/* Every notice keeps the same close control: one glyph, one box, never a second
+   visual language per surface. The rows below reserve space for it so a long
+   error message wraps instead of pushing the control off the panel. */
+.notice-dismiss {
+  display: inline-flex;
+  width: 1.5rem;
+  height: 1.5rem;
+  min-height: 1.5rem;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-label);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.notice-dismiss:hover {
+  background: var(--ui-surface-hover);
+}
+
+.notice-dismiss:focus-visible {
+  outline: 2px solid var(--ui-focus-ring);
+  outline-offset: 1px;
+}
+
+.runtime-apply-error,
+.chat-runtime-notice,
+.attachment-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+}

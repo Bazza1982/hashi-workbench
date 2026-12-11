@@ -1,0 +1,208 @@
+.hashi-diagnostics-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+/* The entry is a real control in the header: it takes the same focus ring as
+   the chips beside it instead of the browser's default outline. */
+.hashi-diagnostics-toggle:focus-visible {
+  border-color: var(--ui-focus-ring);
+  outline: var(--ui-border-width-focus) solid var(--ui-focus-ring);
+  outline-offset: var(--ui-focus-offset);
+}
+
+/* The panel hangs off the entry's trailing edge. That must be a logical side:
+   on the phone the entry is pinned to the field's trailing edge too, so a
+   physical `right` anchors the panel to the wrong edge in right-to-left
+   languages and pushes it off the left of the screen. */
+.hashi-diagnostics-panel {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  inset-inline-end: 0;
+  z-index: var(--ui-z-index-popover);
+  width: min(24rem, 90vw);
+  max-height: 70vh;
+  overflow: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--ui-border-normal);
+  border-radius: 0.5rem;
+  background: var(--ui-surface-panel);
+  color: var(--ui-text-primary);
+  box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.18);
+  text-align: start;
+}
+
+.hashi-diagnostics-panel.is-green { border-left: 0.3rem solid var(--ui-status-success); }
+.hashi-diagnostics-panel.is-amber { border-left: 0.3rem solid var(--ui-status-warning); }
+.hashi-diagnostics-panel.is-red { border-left: 0.3rem solid var(--ui-status-danger); }
+.hashi-diagnostics-panel.is-unknown { border-left: 0.3rem solid var(--ui-text-muted); }
+
+.hashi-diagnostics-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.hashi-diagnostics-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hashi-diagnostics-row {
+  display: grid;
+  grid-template-columns: minmax(7rem, auto) auto 1fr;
+  gap: 0.5rem;
+  align-items: baseline;
+  padding: 0.3rem 0;
+  border-bottom: 1px dashed var(--ui-border-subtle);
+}
+
+.hashi-diagnostics-row-label {
+  font-weight: 600;
+}
+
+.hashi-diagnostics-row-state[data-state='ok'] { color: var(--ui-status-success); }
+.hashi-diagnostics-row-state[data-state='degraded'] { color: var(--ui-status-warning); }
+.hashi-diagnostics-row-state[data-state='unknown'] { color: var(--ui-text-muted); }
+.hashi-diagnostics-row-state[data-state='offline'] { color: var(--ui-status-danger); }
+
+.hashi-diagnostics-row-detail {
+  color: var(--ui-text-muted);
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+.hashi-diagnostics-note {
+  margin: 0.5rem 0 0;
+  font-size: 0.85em;
+  color: var(--ui-text-muted);
+}
+
+.hashi-diagnostics-note.is-stale { color: var(--ui-status-warning); }
+.hashi-diagnostics-note.is-error { color: var(--ui-status-danger); }
+
+.hashi-diagnostics-guidance {
+  margin-top: 0.5rem;
+  padding: 0.5rem;
+  border-radius: 0.35rem;
+  background: var(--ui-surface-hover);
+  font-size: 0.85em;
+}
+
+.hashi-diagnostics-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+  justify-content: flex-end;
+}
+
+.hashi-diagnostics-toggle {
+  cursor: pointer;
+}
+
+.hashi-diagnostics-targets {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-bottom: 0.5rem;
+}
+
+/* One row per target: the card itself, plus its ignore/restore action. The
+   card keeps growing while the action stays a fixed-width trailing control, so
+   a long instance name never pushes the button off the panel. */
+.hashi-diagnostics-target-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.35rem;
+}
+
+.hashi-diagnostics-target {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--ui-border-normal);
+  border-radius: 0.35rem;
+  background: transparent;
+  color: var(--ui-text-primary);
+  cursor: pointer;
+  text-align: start;
+}
+
+.hashi-diagnostics-target-action {
+  flex: 0 0 auto;
+  align-self: center;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid var(--ui-border-normal);
+  border-radius: 0.35rem;
+  background: transparent;
+  color: var(--ui-text-muted);
+  font-size: 0.78em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.hashi-diagnostics-target-action:hover:not(:disabled) {
+  background: var(--ui-surface-hover);
+  color: var(--ui-text-primary);
+}
+
+.hashi-diagnostics-target-action:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.hashi-diagnostics-target-action:focus-visible {
+  border-color: var(--ui-focus-ring);
+  outline: var(--ui-border-width-focus) solid var(--ui-focus-ring);
+  outline-offset: var(--ui-focus-offset);
+}
+
+.hashi-diagnostics-target[aria-pressed='true'] {
+  border-color: var(--ui-brand-primary);
+  background: var(--ui-surface-selected);
+}
+
+.hashi-diagnostics-target-name {
+  font-weight: 600;
+}
+
+.hashi-diagnostics-target-status {
+  font-size: 0.82em;
+  color: var(--ui-text-muted);
+}
+
+.hashi-diagnostics-command {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.hashi-diagnostics-command pre {
+  margin: 0;
+  flex: 1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.8em;
+}
+
+.hashi-diagnostics-guidance summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+@media (max-width: 480px) {
+  .hashi-diagnostics-panel {
+    width: min(24rem, calc(100vw - 2rem));
+    max-height: 60vh;
+  }
+}

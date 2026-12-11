@@ -1,0 +1,32 @@
+name: Virtual desktop focused checks
+'on':
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      with:
+        persist-credentials: 'false'
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: '22'
+        cache: npm
+    - run: npm ci --no-audit --no-fund
+    - run: npx playwright install --with-deps chromium webkit
+    - run: npm run test:desktop
+    - name: WebKit screen picker and preview lifecycle
+      run: node --test src/features/remote-desktop/remoteDesktopMonitor.browser.test.js
+      env:
+        HASHI_WORKBENCH_DESKTOP_TEST_BROWSER: webkit
+    - run: node --test server/operation_failure_details.test.js
+    - run: node --test src/layoutPolicy.test.js src/features/mobile-workbench/mobileLayoutPolicy.test.js src/features/ui-experience/pwaPolicy.test.js tests/workbench_mobile_recovery.test.mjs
+    - run: npm run build
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true

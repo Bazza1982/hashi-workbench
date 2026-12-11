@@ -1,0 +1,386 @@
+/* HASHI Workbench header pattern — HWB-UI-DS-001 P5/P6. */
+
+.app > header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ui-space-4);
+  margin-bottom: var(--ui-space-3);
+  padding-bottom: var(--ui-space-4);
+  border-bottom: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+}
+
+.header-brand,
+.header-right {
+  display: flex;
+  flex-direction: column;
+}
+
+.header-brand {
+  gap: var(--ui-space-1);
+}
+
+.header-logo,
+.metrics,
+.metric-chip,
+.status-inline {
+  display: flex;
+  align-items: center;
+}
+
+.header-logo {
+  gap: var(--ui-space-3);
+}
+
+.logo-text {
+  color: var(--ui-brand-foreground);
+  font-size: var(--ui-font-size-page-title);
+  font-weight: var(--ui-font-weight-page-title);
+  line-height: var(--ui-line-height-page-title);
+}
+
+.logo-kanji {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-section-title);
+  font-weight: var(--ui-font-weight-compact-body);
+  line-height: var(--ui-line-height-section-title);
+}
+
+.tagline-jp,
+.tagline-en,
+.subtitle {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-label);
+  line-height: var(--ui-line-height-label);
+}
+
+.tagline-jp .highlight {
+  color: var(--ui-status-warning);
+  font-weight: var(--ui-font-weight-label);
+}
+
+.tagline-en {
+  font-style: italic;
+}
+
+.subtitle {
+  color: var(--ui-link);
+}
+
+.header-right {
+  align-items: flex-end;
+  gap: var(--ui-space-2);
+}
+
+.metrics {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+
+.metric-chip {
+  min-height: var(--ui-control-height-compact);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-card);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.edition-mark {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ui-brand-foreground);
+  font-size: var(--ui-font-size-label);
+  font-weight: var(--ui-font-weight-section-title);
+  line-height: var(--ui-line-height-label);
+  letter-spacing: var(--ui-letter-spacing-label);
+  text-transform: uppercase;
+}
+
+.metric-chip {
+  gap: var(--ui-space-2);
+  padding-inline: var(--ui-space-2);
+}
+
+/* The Backend selector and the diagnostics entry are one control group: they
+   share the metrics row's alignment axis and wrap as a unit, so a narrow header
+   can never strand the diagnostics entry on a row of its own. */
+.hashi-backend-group {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.language-chip label,
+.theme-chip label {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-label);
+  font-weight: var(--ui-font-weight-label);
+  line-height: var(--ui-line-height-label);
+}
+
+.lang-select,
+.theme-select {
+  min-height: var(--ui-control-height-compact);
+  margin-inline-start: var(--ui-space-1);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-control);
+  color: var(--ui-text-primary);
+  padding-inline: var(--ui-space-2);
+  font-size: var(--ui-font-size-control);
+  line-height: var(--ui-line-height-control);
+}
+
+.app:not(.is-mobile) .theme-style-select {
+  field-sizing: content;
+  inline-size: auto;
+  max-inline-size: 100%;
+  text-overflow: ellipsis;
+}
+
+.metric-dot-only {
+  justify-content: center;
+  min-width: var(--ui-control-height-compact);
+  padding: 0;
+}
+
+.status-inline {
+  gap: var(--ui-space-2);
+}
+
+.status-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: calc(var(--ui-icon-size-small) / 2);
+  height: calc(var(--ui-icon-size-small) / 2);
+  border-radius: var(--ui-radius-pill);
+  box-shadow: none;
+}
+
+.status-dot.green {
+  background: var(--ui-status-success);
+}
+
+.status-dot.yellow {
+  background: var(--ui-status-warning);
+}
+
+.status-dot.red {
+  background: var(--ui-status-danger);
+}
+
+.app.theme-cli .logo-text {
+  color: var(--ui-text-primary);
+  background: none;
+  -webkit-text-fill-color: var(--ui-text-primary);
+  text-shadow: none;
+}
+
+.app.theme-cli .metric-chip {
+  box-shadow: none;
+}
+
+.app.theme-cli .edition-mark {
+  color: var(--ui-text-primary);
+}
+
+.lang-ar .app > header,
+.lang-ar .header-logo,
+.lang-ar .metrics,
+.lang-ar .metric-chip {
+  flex-direction: row-reverse;
+}
+
+.lang-ar .header-brand {
+  align-items: flex-end;
+  text-align: end;
+}
+
+.lang-ar .header-right {
+  align-items: flex-start;
+}
+
+.reboot-progress-banner {
+  --reboot-signal: var(--ui-brand-primary);
+  position: sticky;
+  top: 0;
+  z-index: var(--ui-z-index-toast);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3) var(--ui-space-4);
+  background: color-mix(in srgb, var(--reboot-signal) 9%, var(--ui-surface-panel));
+  color: var(--ui-text-primary);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-strong);
+  border-inline-start: 4px solid var(--reboot-signal);
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-1);
+  font-weight: var(--ui-font-weight-label);
+}
+
+.reboot-progress-banner[data-reboot-state="success"] { --reboot-signal: var(--ui-status-success); }
+.reboot-progress-banner[data-reboot-state="failure"] { --reboot-signal: var(--ui-status-danger); }
+.reboot-progress-copy { display:grid;gap:var(--ui-space-1); }
+.reboot-progress-copy small { font-weight:var(--ui-font-weight-normal);color:var(--ui-text-primary); }
+.chat-reboot-notice {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin: var(--ui-space-2) 0;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-inline-start: 3px solid var(--ui-brand-primary);
+  border-radius: var(--ui-radius-control);
+  background: color-mix(in srgb, var(--ui-brand-primary) 9%, var(--ui-surface-panel));
+  color: var(--ui-text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reboot-progress-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 1.6em;
+  inline-size: 1.6em;
+  block-size: 1.6em;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  color: var(--reboot-signal);
+  font-size: var(--ui-font-size-section-title);
+}
+
+.instance-restart-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-4);
+  min-width: 0;
+  padding: var(--ui-space-4);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-card);
+  color: var(--ui-text-primary);
+}
+
+.instance-restart-copy {
+  min-width: 0;
+}
+
+.instance-restart-copy h2,
+.instance-restart-dialog h2 {
+  margin: 0;
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-section-title);
+  line-height: var(--ui-line-height-section-title);
+}
+
+.instance-restart-copy p,
+.instance-restart-dialog p {
+  margin: var(--ui-space-2) 0 0;
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-label);
+  line-height: var(--ui-line-height-label);
+}
+
+.instance-restart-buttons,
+.instance-restart-dialog-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
+}
+
+.instance-restart-hot:not(:disabled) {
+  border-color: var(--ui-status-warning);
+  color: var(--ui-status-warning);
+}
+
+.instance-restart-actions.is-compact {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.instance-restart-actions.is-compact .instance-restart-copy {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.instance-restart-dialog-backdrop {
+  position: fixed;
+  z-index: var(--ui-z-index-modal);
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--ui-space-4);
+  background: var(--ui-overlay);
+}
+
+.instance-restart-dialog {
+  display: grid;
+  gap: var(--ui-space-6);
+  width: min(100%, var(--ui-layout-width-workflow-approval-maximum));
+  max-height: calc(100dvh - var(--ui-space-8));
+  overflow: auto;
+  padding: var(--ui-space-6);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-surface-panel);
+  color: var(--ui-text-primary);
+  box-shadow: var(--ui-shadow-1);
+}
+
+.instance-restart-target {
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-control);
+}
+
+.instance-restart-dialog .instance-restart-error {
+  color: var(--ui-status-danger);
+}
+
+.app.theme-cli .instance-restart-actions,
+.app.theme-cli .instance-restart-dialog {
+  box-shadow: none;
+}
+
+@media (max-width: 879px) {
+  .app > header,
+  .header-right {
+    align-items: stretch;
+  }
+
+  .header-right,
+  .metrics {
+    width: 100%;
+  }
+
+  .metrics {
+    justify-content: flex-start;
+  }
+
+  .instance-restart-actions:not(.is-compact) {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .instance-restart-actions:not(.is-compact) .instance-restart-buttons button {
+    flex: 1 1 auto;
+  }
+}

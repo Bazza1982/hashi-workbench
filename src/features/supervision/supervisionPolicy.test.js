@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  normalizeSupervision,
+  supervisionTabs,
+  supervisionCounts,
+  supervisionSwitches,
+  mergeSwitchReceipt,
+  isSupervisionPath,
+  SUPERVISION_SWITCHES,
+} from './supervisionPolicy.js';
+
+const text = { instanceManaged: 'Managed', instancePeer: 'Peer', instanceStatusUnknown: 'State not reported', controlEventAt: 'When' };
+
+test('an instance that has not configured supervision reads as standalone', () => {
+  const model = normalizeSupervision({}, text);
+  assert.equal(model.role, 'standalone');
+  assert.equal(model.readOnly, false);
+  assert.deepEqual(model.switches.map((entry) => entry.name), [...SUPERVISION_SWITCHES]);
+  assert.ok(model.switches.every((entry) => entry.on === false));
+  assert.deepEqual(model.managed, []);
+  assert.deepEqual(model.peers, []);
+  assert.equal(model.overlay, null);
+  assert.equal(model.lastApply, null);
+});
+
+test('the switches the instance reports are the switches the console shows', () => {
+  const model = normalizeSupervision({ switches: { administration: true, supervision: true, control: 'yes' } }, text);
+  assert.deepEqual(
+    model.switches.map((entry) => [entry.name, entry.on]),
+    [['administration', true], ['control', false], ['supervision', true]],
+  );
+  assert.equal(supervisionCounts(model).switchesOn, 2);
+});
+
+test('off is the default for a switch the instance never reported', () => {
+  assert.deepEqual(supervisionSwitches({}), [
+    { name: 'administration', on: false },
+    { name: 'control', on: false },
+    { name: 'supervision', on: false },
+  ]);
+  assert.deepEqual(supervisionSwitches({ switches: null }), supervisionSwitches({}));
+});
+
+test('a managed instance gets the read-only surface and no dispatch tabs', () => {
+  const model = normalizeSupervision({ role: 'managed', administrator: { instance: 'inst-a' } }, text);
+  assert.equal(model.readOnly, true);
+  assert.deepEqual(supervisionTabs(model), ['overview']);
+  assert.equal(model.administrator.instance, 'inst-a');
+});
+
+test('managed control keeps reported enforcement and leaves missing control unknown', () => {
+  const policy = { enforce: false, locked: ['model.local'], usage_window: { start: '09:00', end: '17:00' } };
+  assert.equal(normalizeSupervision({ role: 'managed' }).managedControl, null);
+  assert.equal(normalizeSupervision({ role: 'administrator', overlay: { control: policy } }).managedControl, null);
+  assert.deepEqual(normalizeSupervision({ role: 'managed', overlay: { control: policy } }).managedControl, {
+    enforced: false, locked: ['model.local'], window: '09:00–17:00',
+  });
+});
+
+test('an administrator gets all four tabs', () => {
+  const model = normalizeSupervision({ role: 'administrator' }, text);
+  assert.deepEqual(supervisionTabs(model), ['overview', 'instances', 'configuration', 'control']);
+});
+
+test('an instance row without a reported state says so instead of guessing', () => {
+  const model = normalizeSupervision({ managed: [{ instance: 'inst-b' }], peers: [{ display_name: 'Remote' }] }, text);
+  assert.equal(model.managed[0].id, 'inst-b');
+  assert.equal(model.managed[0].statusLabel, 'State not reported');
+  assert.equal(model.managed[0].lastSeen, '');
+  assert.equal(model.peers[0].id, '');
+  assert.equal(model.peers[0].label, 'Remote');
+});
+
+test('a numeric timestamp becomes an ISO stamp and an unparsable string is kept verbatim', () => {
+  const model = normalizeSupervision({ updated_at: 1770000000, events: [{ at: 'nonsense' }] }, text);
+  assert.match(model.updatedAt, /^\d{4}-\d{2}-\d{2}T/);
+  // The console never turns a stamp it cannot parse into a fake time: it shows
+  // exactly what the instance reported.
+  assert.equal(model.events[0].at, 'nonsense');
+});
+
+test('the deep link is only ours', () => {
+  assert.equal(isSupervisionPath('/supervision'), true);
+  assert.equal(isSupervisionPath('/supervision?tab=instances'), true);
+  assert.equal(isSupervisionPath('/supervision-extra'), false);
+  assert.equal(isSupervisionPath('/canvas'), false);
+  assert.equal(isSupervisionPath(''), false);
+});
+test('a managed row reports the health and the report time HASHI sent', () => {
+  const model = normalizeSupervision({
+    role: 'administrator',
+    managed: [{ instance: 'lab-2', health: 'online', last_report_at: '2026-12-08T04:00:00Z', last_receipt: { result: 'applied', at: '2026-12-08T04:00:00Z' } }],
+  }, {});
+  const row = model.managed[0];
+  assert.equal(row.statusLabel, 'online');
+  assert.equal(row.lastSeen, '2026-12-08T04:00:00Z');
+  assert.equal(row.lastReceipt.result, 'applied');
+  assert.equal(row.lastReceipt.at, '2026-12-08T04:00:00Z');
+});
+
+test('a dispatch receipt is read the way HASHI writes it', () => {
+  // HASHI answers {ok: true, applied: [...]} on success and {ok: false, error}
+  // on failure; reading result/status/outcome left both rows blank.
+  const model = normalizeSupervision({
+    role: 'administrator',
+    managed: [
+      { instance: 'lab-2', last_receipt: { ok: true, applied: ['model', 'agent'] } },
+      { instance: 'lab-3', last_receipt: { ok: false, error: 'instance_unreachable' } },
+    ],
+  }, {});
+  assert.equal(model.managed[0].lastReceipt.ok, true);
+  assert.equal(model.managed[0].lastReceipt.result, 'model, agent');
+  assert.equal(model.managed[1].lastReceipt.ok, false);
+  assert.equal(model.managed[1].lastReceipt.reason, 'instance_unreachable');
+  assert.equal(model.managed[1].lastReceipt.result, 'instance_unreachable');
+});
+
+test('a numeric policy version is not dropped for being a number', () => {
+  const model = normalizeSupervision({ role: 'managed', policy_version: 7 }, {});
+  assert.equal(model.policyVersion, '7');
+});
+
+test('a switch receipt keeps the role and the managed rows it did not mention', () => {
+  const raw = { role: 'administrator', revision: 12, managed: [{ instance: 'lab-2' }], switches: { administration: true, control: true, supervision: false } };
+  const merged = mergeSwitchReceipt(raw, { ok: true, switches: { administration: false, control: true, supervision: false } });
+  assert.equal(merged.role, 'administrator');
+  assert.equal(merged.revision, 12);
+  assert.equal(merged.managed.length, 1);
+  assert.equal(merged.switches.administration, false);
+  assert.equal(merged.switches.control, true);
+});
+
+test('a switch write sends the switch name at the top level, as HASHI expects', async () => {
+  const { setSupervisionSwitch } = await import('./supervisionClient.js');
+  const seen = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    seen.push({ url: String(url), body: JSON.parse(options.body) });
+    return { ok: true, status: 200, json: async () => ({ ok: true, switches: { administration: false, control: true, supervision: false } }) };
+  };
+  try {
+    await setSupervisionSwitch('inst-a', 'administration', false);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(seen.length, 1);
+  assert.deepEqual(seen[0].body, { administration: false });
+});

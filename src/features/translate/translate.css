@@ -1,0 +1,22 @@
+.translation-setup {
+  inline-size: min(32rem, calc(100vw - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  box-sizing: border-box;
+  padding: var(--ui-space-5, 1.25rem);
+  overflow: auto;
+  color: var(--ui-text-primary);
+  background: var(--ui-surface-panel, var(--ui-surface-app));
+  border: var(--ui-border-width-strong, 1px) solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-panel);
+  box-shadow: var(--ui-shadow-overlay);
+}
+.translation-setup::backdrop { background: rgb(0 0 0 / .45); }
+.translation-setup header, .translation-setup footer { display: flex; align-items: center; gap: var(--ui-space-3, .75rem); }
+.translation-setup header svg { inline-size: 2rem; block-size: 2rem; flex-shrink: 0; }
+.translation-setup h2 { margin: 0; font-size: var(--ui-font-size-title, 1.25rem); }
+.translation-setup h3 { font-size: inherit; }
+.translation-setup p { line-height: 1.6; }
+.translation-setup footer { justify-content: flex-end; flex-wrap: wrap; margin-block-start: var(--ui-space-4, 1rem); }
+.translation-setup button { min-block-size: 44px; }
+.translation-direction { margin: 0; color: var(--ui-text-secondary); }
+.live-call-translation-icon svg { inline-size: 3rem; block-size: 3rem; }

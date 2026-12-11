@@ -1,0 +1,304 @@
+{
+  "version": 2,
+  "pixel_size": 96,
+  "format": "webp",
+  "assignment": "balanced-nonrepeating-cycle",
+  "default_pack_ids": [
+    "robots"
+  ],
+  "packs": [
+    {
+      "id": "robots",
+      "labels": {
+        "en": "Robots",
+        "ja": "ロボット",
+        "zh": "机器人",
+        "zh-TW": "機器人"
+      },
+      "avatars": [
+        {
+          "id": "robot-01",
+          "file": "robots/robot-01.webp"
+        },
+        {
+          "id": "robot-02",
+          "file": "robots/robot-02.webp"
+        },
+        {
+          "id": "robot-03",
+          "file": "robots/robot-03.webp"
+        },
+        {
+          "id": "robot-04",
+          "file": "robots/robot-04.webp"
+        },
+        {
+          "id": "robot-05",
+          "file": "robots/robot-05.webp"
+        },
+        {
+          "id": "robot-06",
+          "file": "robots/robot-06.webp"
+        },
+        {
+          "id": "robot-07",
+          "file": "robots/robot-07.webp"
+        },
+        {
+          "id": "robot-08",
+          "file": "robots/robot-08.webp"
+        },
+        {
+          "id": "robot-09",
+          "file": "robots/robot-09.webp"
+        },
+        {
+          "id": "robot-10",
+          "file": "robots/robot-10.webp"
+        },
+        {
+          "id": "robot-11",
+          "file": "robots/robot-11.webp"
+        },
+        {
+          "id": "robot-12",
+          "file": "robots/robot-12.webp"
+        },
+        {
+          "id": "robot-13",
+          "file": "robots/robot-13.webp"
+        },
+        {
+          "id": "robot-14",
+          "file": "robots/robot-14.webp"
+        },
+        {
+          "id": "robot-15",
+          "file": "robots/robot-15.webp"
+        },
+        {
+          "id": "robot-16",
+          "file": "robots/robot-16.webp"
+        },
+        {
+          "id": "robot-17",
+          "file": "robots/robot-17.webp"
+        },
+        {
+          "id": "robot-18",
+          "file": "robots/robot-18.webp"
+        },
+        {
+          "id": "robot-19",
+          "file": "robots/robot-19.webp"
+        },
+        {
+          "id": "robot-20",
+          "file": "robots/robot-20.webp"
+        }
+      ]
+    },
+    {
+      "id": "future-women",
+      "labels": {
+        "en": "Future women",
+        "ja": "未来の女性",
+        "zh": "未来女性",
+        "zh-TW": "未來女性"
+      },
+      "avatars": [
+        {
+          "id": "future-women-01",
+          "file": "future-women/future-women-01.webp"
+        },
+        {
+          "id": "future-women-02",
+          "file": "future-women/future-women-02.webp"
+        },
+        {
+          "id": "future-women-03",
+          "file": "future-women/future-women-03.webp"
+        },
+        {
+          "id": "future-women-04",
+          "file": "future-women/future-women-04.webp"
+        },
+        {
+          "id": "future-women-05",
+          "file": "future-women/future-women-05.webp"
+        },
+        {
+          "id": "future-women-06",
+          "file": "future-women/future-women-06.webp"
+        },
+        {
+          "id": "future-women-07",
+          "file": "future-women/future-women-07.webp"
+        },
+        {
+          "id": "future-women-08",
+          "file": "future-women/future-women-08.webp"
+        },
+        {
+          "id": "future-women-09",
+          "file": "future-women/future-women-09.webp"
+        },
+        {
+          "id": "future-women-10",
+          "file": "future-women/future-women-10.webp"
+        },
+        {
+          "id": "future-women-11",
+          "file": "future-women/future-women-11.webp"
+        },
+        {
+          "id": "future-women-12",
+          "file": "future-women/future-women-12.webp"
+        },
+        {
+          "id": "future-women-13",
+          "file": "future-women/future-women-13.webp"
+        },
+        {
+          "id": "future-women-14",
+          "file": "future-women/future-women-14.webp"
+        },
+        {
+          "id": "future-women-15",
+          "file": "future-women/future-women-15.webp"
+        },
+        {
+          "id": "future-women-16",
+          "file": "future-women/future-women-16.webp"
+        },
+        {
+          "id": "future-women-17",
+          "file": "future-women/future-women-17.webp"
+        },
+        {
+          "id": "future-women-18",
+          "file": "future-women/future-women-18.webp"
+        },
+        {
+          "id": "future-women-19",
+          "file": "future-women/future-women-19.webp"
+        },
+        {
+          "id": "future-women-20",
+          "file": "future-women/future-women-20.webp"
+        },
+        {
+          "id": "future-women-21",
+          "file": "future-women/future-women-21.webp"
+        },
+        {
+          "id": "future-women-22",
+          "file": "future-women/future-women-22.webp"
+        },
+        {
+          "id": "future-women-23",
+          "file": "future-women/future-women-23.webp"
+        },
+        {
+          "id": "future-women-24",
+          "file": "future-women/future-women-24.webp"
+        },
+        {
+          "id": "future-women-25",
+          "file": "future-women/future-women-25.webp"
+        }
+      ]
+    },
+    {
+      "id": "future-men",
+      "labels": {
+        "en": "Future men",
+        "ja": "未来の男性",
+        "zh": "未来男性",
+        "zh-TW": "未來男性"
+      },
+      "avatars": [
+        {
+          "id": "future-men-01",
+          "file": "future-men/future-men-01.webp"
+        },
+        {
+          "id": "future-men-02",
+          "file": "future-men/future-men-02.webp"
+        },
+        {
+          "id": "future-men-03",
+          "file": "future-men/future-men-03.webp"
+        },
+        {
+          "id": "future-men-04",
+          "file": "future-men/future-men-04.webp"
+        },
+        {
+          "id": "future-men-05",
+          "file": "future-men/future-men-05.webp"
+        },
+        {
+          "id": "future-men-06",
+          "file": "future-men/future-men-06.webp"
+        },
+        {
+          "id": "future-men-07",
+          "file": "future-men/future-men-07.webp"
+        },
+        {
+          "id": "future-men-08",
+          "file": "future-men/future-men-08.webp"
+        },
+        {
+          "id": "future-men-09",
+          "file": "future-men/future-men-09.webp"
+        },
+        {
+          "id": "future-men-10",
+          "file": "future-men/future-men-10.webp"
+        },
+        {
+          "id": "future-men-11",
+          "file": "future-men/future-men-11.webp"
+        },
+        {
+          "id": "future-men-12",
+          "file": "future-men/future-men-12.webp"
+        },
+        {
+          "id": "future-men-13",
+          "file": "future-men/future-men-13.webp"
+        },
+        {
+          "id": "future-men-14",
+          "file": "future-men/future-men-14.webp"
+        },
+        {
+          "id": "future-men-15",
+          "file": "future-men/future-men-15.webp"
+        },
+        {
+          "id": "future-men-16",
+          "file": "future-men/future-men-16.webp"
+        },
+        {
+          "id": "future-men-17",
+          "file": "future-men/future-men-17.webp"
+        },
+        {
+          "id": "future-men-18",
+          "file": "future-men/future-men-18.webp"
+        },
+        {
+          "id": "future-men-19",
+          "file": "future-men/future-men-19.webp"
+        },
+        {
+          "id": "future-men-20",
+          "file": "future-men/future-men-20.webp"
+        }
+      ]
+    }
+  ]
+}

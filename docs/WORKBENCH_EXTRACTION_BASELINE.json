@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "source": "Workbench subtree extraction",
+  "source_commit": "29419d6be0f9078cd3791bb132b0483fe07674a2",
+  "source_workbench_tree": "bc2a6c1d0f0366b5c7f944b44dc5890f63119a6a",
+  "extraction": {
+    "method": "git-filter-repo",
+    "history_commit_count": 186,
+    "tracked_workbench_files": 558,
+    "initial_tree_verified_equal": true
+  },
+  "source_baseline": {
+    "server_tests": "346 passed",
+    "ui_policy_tests": "143 passed",
+    "kasumi_tests": "292 passed, 1 source-environment timeout at 5 seconds",
+    "kasumi_integration_lint": "0 errors, 3 pre-existing warnings",
+    "production_build": "passed"
+  }
+}

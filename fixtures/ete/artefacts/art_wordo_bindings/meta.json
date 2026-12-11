@@ -1,0 +1,13 @@
+{
+  "artefact_id": "art_wordo_bindings",
+  "title": "Wordo Binding Fixture",
+  "mime_type": "application/vnd.hashi.kasumi.wordo+json",
+  "artefact_type": "wordo",
+  "content_hash": null,
+  "size_bytes": 0,
+  "envelope_version": 1,
+  "source": {"system": "hashi-test", "session_id": "binding_test", "run_id": "run_wordo"},
+  "created_at": "2026-08-11T02:40:00Z",
+  "updated_at": "2026-08-11T02:40:00Z",
+  "extra": {}
+}

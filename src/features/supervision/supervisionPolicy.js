@@ -1,0 +1,180 @@
+// Supervision snapshot shaping. HASHI owns the meaning of every field; this
+// module only decides what the console may claim. Nothing is invented: a field
+// the instance did not report stays empty and the surface says so.
+
+export const SUPERVISION_SWITCHES = Object.freeze(['administration', 'control', 'supervision']);
+
+export const SUPERVISION_ROLES = Object.freeze(['standalone', 'administrator', 'managed']);
+
+function text(value, limit = 200) {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  return trimmed.length > limit ? trimmed.slice(0, limit) : trimmed;
+}
+
+function stamp(value) {
+  if (typeof value === 'string' && value.trim()) return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return new Date(value > 1e12 ? value : value * 1000).toISOString();
+  }
+  return '';
+}
+
+function label(value, limit = 40) {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed.length > limit ? trimmed.slice(0, limit) : trimmed;
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
+}
+
+function receiptRow(value) {
+  const source = value && typeof value === 'object' ? value : null;
+  if (!source) return null;
+  const failed = source.ok === false;
+  const applied = Array.isArray(source.applied) ? source.applied.filter(Boolean).join(', ') : '';
+  const reason = label(source.error || (failed ? source.message : ''), 80);
+  return {
+    ok: source.ok === true ? true : (failed ? false : null),
+    result: label(
+      source.result || source.status || source.outcome
+        || (source.ok === true ? (applied || 'applied') : '')
+        || reason,
+      80,
+    ),
+    reason,
+    at: stamp(source.at || source.reported_at || source.updated_at),
+  };
+}
+
+// A switch write returns only {ok, switches}: the rest of the snapshot (role,
+// managed instances, receipts) still stands, so the receipt is merged into it
+// instead of replacing it.
+export function mergeSwitchReceipt(raw, receipt = {}) {
+  const base = raw && typeof raw === 'object' ? raw : {};
+  const switches = receipt && typeof receipt.switches === 'object' && receipt.switches ? receipt.switches : null;
+  if (!switches) return base;
+  return { ...base, switches: { ...(base.switches && typeof base.switches === 'object' ? base.switches : {}), ...switches } };
+}
+
+function list(value, limit = 50) {
+  return Array.isArray(value) ? value.filter((entry) => entry && typeof entry === 'object').slice(0, limit) : [];
+}
+
+function roleOf(value) {
+  const role = text(value, 32).toLowerCase();
+  return SUPERVISION_ROLES.includes(role) ? role : 'standalone';
+}
+
+// One row per switch. HASHI reports three fixed switches; a value it did not
+// report is off, which is also what the backend defaults to.
+export function supervisionSwitches(raw = {}) {
+  const source = raw && typeof raw.switches === 'object' && raw.switches ? raw.switches : {};
+  return SUPERVISION_SWITCHES.map((name) => ({ name, on: source[name] === true }));
+}
+
+function instanceRow(entry, kind, t) {
+  const id = text(entry.instance || entry.instance_id || entry.id || entry.name || entry.label, 80);
+  const reported = text(entry.health || entry.status || entry.state || entry.role, 40);
+  return {
+    id,
+    kind,
+    label: text(entry.display_name || entry.name || entry.label, 80) || id,
+    kindLabel: kind === 'managed' ? t.instanceManaged : t.instancePeer,
+    status: reported,
+    statusLabel: reported || t.instanceStatusUnknown,
+    lastSeen: stamp(entry.last_report_at || entry.last_seen || entry.seen_at || entry.updated_at || entry.reported_at),
+    lastReceipt: receiptRow(entry.last_receipt),
+  };
+}
+
+function controlRow(entry, fallbackIndex, t) {
+  return {
+    at: stamp(entry.at || entry.updated_at || entry.recorded_at || entry.ts),
+    kind: text(entry.kind || entry.command || entry.type || entry.action, 60),
+    result: text(entry.result || entry.status || entry.outcome, 60),
+    fallbackIndex,
+    atLabel: t.controlEventAt,
+  };
+}
+
+function managedControl(source, role) {
+  const control = source.overlay?.control;
+  if (role !== 'managed' || typeof control?.enforce !== 'boolean') return null;
+  const locked = Array.isArray(control.locked)
+    ? control.locked.map((capability) => text(capability, 80)).filter(Boolean)
+    : [];
+  const start = text(control.usage_window?.start, 5);
+  const end = text(control.usage_window?.end, 5);
+  return {
+    enforced: control.enforce,
+    locked,
+    window: /^\d{2}:\d{2}$/.test(start) && /^\d{2}:\d{2}$/.test(end) ? `${start}–${end}` : '',
+  };
+}
+
+// The single place the console reads. Every consumer (tabs, managed view,
+// header summary) works from this shape so they cannot disagree.
+export function normalizeSupervision(raw, t = {}) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const role = roleOf(source.role);
+  const managed = list(source.managed).map((entry) => instanceRow(entry, 'managed', t));
+  const peers = list(source.peers).map((entry) => instanceRow(entry, 'peer', t));
+  const administrator = source.administrator && typeof source.administrator === 'object'
+    ? { instance: text(source.administrator.instance || source.administrator.id, 80) }
+    : null;
+  const lastApply = source.last_apply && typeof source.last_apply === 'object'
+    ? { at: stamp(source.last_apply.at || source.last_apply.applied_at), result: text(source.last_apply.result || source.last_apply.status, 60) }
+    : null;
+  const events = list(source.events, 20).map((entry, index) => controlRow(entry, index, t));
+  const audit = list(source.audit, 20).map((entry, index) => controlRow(entry, index, t));
+  return {
+    role,
+    instance: text(source.instance, 80),
+    policyVersion: label(source.policy_version, 40),
+    updatedAt: stamp(source.updated_at),
+    switches: supervisionSwitches(source),
+    administrator,
+    managed,
+    peers,
+    // HASHI's status payload has no peer list, so the header must be able to tell
+    // "no peers" (a reported empty list) from "peers were never reported".
+    peersKnown: Array.isArray(source.peers),
+    overlay: source.overlay && typeof source.overlay === 'object' ? source.overlay : null,
+    managedControl: managedControl(source, role),
+    lastApply,
+    events,
+    audit,
+    // Managed instances are configured by someone else: this console must not
+    // offer switches or dispatch there, only show what was received.
+    readOnly: role === 'managed',
+  };
+}
+
+// The tabs that actually have something to show. A managed instance never gets
+// configuration or control tabs — those are the administrator's surface.
+export function supervisionTabs(model) {
+  if (!model || model.readOnly) return ['overview'];
+  return ['overview', 'instances', 'configuration', 'control'];
+}
+
+export function supervisionCounts(model) {
+  if (!model) return { switchesOn: 0, managed: 0, peers: null, events: 0 };
+  return {
+    switchesOn: model.switches.filter((entry) => entry.on).length,
+    managed: model.managed.length,
+    // `null` = the backend never reported peer rows; a reported empty list stays 0.
+    peers: model.peersKnown ? model.peers.length : null,
+    events: model.events.length,
+  };
+}
+
+// Header/deep-link entry: true only for our own path so the layout switch can
+// keep Canvas and Chat untouched.
+export function isSupervisionPath(path) {
+  const value = text(path, 200);
+  return value === '/supervision' || value.startsWith('/supervision?');
+}
+
+export default normalizeSupervision;

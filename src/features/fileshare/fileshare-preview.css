@@ -1,0 +1,19 @@
+@import './fileshare-pdf.css';
+.fileshare-preview-content { width:100%; min-width:0; align-self:start; }
+.fileshare-preview-content { display:flex; flex-direction:column; gap:var(--ui-space-3); }
+.fileshare-preview-note { margin:0; color:var(--ui-text-secondary); }
+.fileshare-preview-content iframe { border:0; width:100%; min-height:65dvh; flex:1; background:white; }
+.fileshare-preview-sheet { display:flex; align-items:center; gap:var(--ui-space-2); }
+.fileshare-preview-sheet select { min-height:44px; max-width:80%; }
+.fileshare-preview-table { max-width:100%; overflow:auto; }
+.fileshare-preview-table table { border-collapse:collapse; text-align:start; min-width:50%; background:var(--ui-surface-card); }
+.fileshare-preview-table td,.fileshare-preview-table th { border:1px solid var(--ui-border-normal); padding:var(--ui-space-2); white-space:pre-wrap; overflow-wrap:anywhere; max-width:50ch; vertical-align:top; }
+.fileshare-preview-text,.fileshare-preview-slide pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; margin:0; }
+.fileshare-preview-slide { background:white; color:#222; padding:var(--ui-space-5); min-height:40dvh; }
+.fileshare-preview-slide img { max-width:100%; max-height:40dvh; object-fit:contain; margin-top:var(--ui-space-3); }
+.fileshare-converted-image { object-fit:contain; max-width:100%; max-height:75dvh; align-self:center; }
+@media(max-width:759px) {
+  .fileshare-preview-content iframe { min-height:65dvh; }
+  .fileshare-preview-table table { min-width:100%; }
+  .fileshare-preview-slide { padding:var(--ui-space-3); }
+}

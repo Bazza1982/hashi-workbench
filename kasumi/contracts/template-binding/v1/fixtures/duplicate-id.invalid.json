@@ -1,0 +1,25 @@
+{
+  "contract_version": "1.0.0",
+  "registry_id": "tbr_62e89bea-4a8f-493e-ae7b-698ed2bdb302",
+  "bindings": [
+    {
+      "binding_id": "bnd_c15efea4-36c4-4a5f-aeee-67951f4d9814",
+      "key": "client.name",
+      "label": "Client name",
+      "value_type": "text",
+      "cardinality": "scalar",
+      "required": false,
+      "value_state": { "status": "empty" }
+    },
+    {
+      "binding_id": "bnd_c15efea4-36c4-4a5f-aeee-67951f4d9814",
+      "key": "client.code",
+      "label": "Client code",
+      "value_type": "text",
+      "cardinality": "scalar",
+      "required": false,
+      "value_state": { "status": "empty" }
+    }
+  ],
+  "targets": []
+}

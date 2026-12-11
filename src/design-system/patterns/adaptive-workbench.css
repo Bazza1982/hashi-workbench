@@ -1,0 +1,273 @@
+/* Adaptive shell for iPad-class widths. Compact keeps mobile-workbench.css;
+   wide keeps the established desktop shell. Structural layout follows only
+   the available viewport, never an operating-system user agent. */
+
+.app.is-regular {
+  --regular-rail-width: 68px;
+  position: fixed;
+  inset-inline: 0;
+  top: var(--mobile-viewport-top, 0px);
+  width: 100%;
+  height: var(--mobile-viewport-height, 100dvh);
+  min-height: 0;
+  padding-block:
+    max(var(--ui-space-2), env(safe-area-inset-top, 0px))
+    max(var(--ui-space-2), env(safe-area-inset-bottom, 0px));
+  padding-inline-end: max(var(--ui-space-3), env(safe-area-inset-right, 0px));
+  padding-inline-start: calc(var(--regular-rail-width) + max(var(--ui-space-2), env(safe-area-inset-left, 0px)));
+  overflow: hidden;
+}
+
+.app.is-regular > .ticker-footer {
+  display: none;
+}
+
+.app.is-regular > .workbench-screen,
+.app.is-regular > .canvas-layout,
+.app.is-regular > .minato-mode,
+.app.is-regular > .mobile-workspace {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.regular-navigation {
+  position: absolute;
+  z-index: var(--ui-z-index-sticky);
+  inset-block:
+    max(var(--ui-space-2), env(safe-area-inset-top, 0px))
+    max(var(--ui-space-2), env(safe-area-inset-bottom, 0px));
+  inset-inline-start: max(var(--ui-space-2), env(safe-area-inset-left, 0px));
+  display: flex;
+  width: 60px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-1);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-surface-header);
+  box-shadow: var(--ui-shadow-1);
+}
+
+.regular-navigation button {
+  display: flex;
+  min-width: 0;
+  min-height: 58px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-space-1);
+  margin: 0;
+  padding: var(--ui-space-1);
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--ui-text-muted);
+  font: inherit;
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.regular-navigation button[aria-current="page"] {
+  background: var(--ui-surface-selected);
+  color: var(--ui-brand-foreground);
+}
+
+.regular-navigation svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* Chats retain one mounted AgentPanel. Only the selected conversation pane is
+   replaced, which preserves drafts and scroll anchors across iPad rotation. */
+.app.is-regular .regular-chat-layout {
+  display: grid;
+  grid-template-columns: clamp(280px, 34vw, 320px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--ui-space-2);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.app.is-regular .regular-chat-layout > .telegram-sidebar {
+  min-height: 0;
+  max-height: none;
+}
+
+.app.is-regular .regular-chat-layout > .telegram-main,
+.app.is-regular .regular-chat-layout > .telegram-main > .panel {
+  min-width: 0;
+  min-height: 0;
+}
+
+.app.is-regular .telegram-chat-list {
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: auto;
+}
+
+.app.is-regular .telegram-chat-select {
+  min-height: 64px;
+}
+
+.app.is-regular .telegram-chat-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Settings shares the native controls but uses a tablet reading measure. */
+.app.is-regular > header.mobile-settings {
+  display: flex;
+  width: min(720px, 100%);
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  align-self: center;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: var(--ui-space-4);
+  margin: 0;
+  padding: var(--ui-space-6);
+  overflow: auto;
+  border: 0;
+}
+
+.app.is-regular .mobile-settings .header-brand {
+  padding: var(--ui-space-4);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-card);
+}
+
+.app.is-regular .mobile-settings .header-right,
+.app.is-regular .mobile-settings .metrics {
+  width: 100%;
+  align-items: stretch;
+}
+
+.app.is-regular .mobile-settings .metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-space-2);
+}
+
+.app.is-regular .mobile-settings .metric-chip {
+  display: flex;
+  min-width: 0;
+  min-height: 52px;
+  flex-wrap: wrap;
+  border-radius: var(--ui-radius-card);
+  padding: var(--ui-space-3);
+}
+
+.app.is-regular .mobile-settings .metric-chip label {
+  flex: 1 1 88px;
+}
+
+.app.is-regular .mobile-settings .metric-chip select {
+  flex: 1 1 150px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+
+.app.is-regular .mobile-settings .metric-dot-only {
+  justify-content: flex-start;
+}
+
+.app.is-regular .mobile-workspace {
+  overflow: auto;
+}
+
+.app.is-regular .mobile-page-heading {
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-panel);
+}
+
+.app.is-regular .mobile-workspace .grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow: visible;
+  flex: 0 0 auto;
+}
+
+.app.is-regular .canvas-layout {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.app.is-regular .canvas-toolbar {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  touch-action: pan-x;
+}
+
+.app.is-regular .canvas-toolbar > * { flex-shrink: 0; }
+
+.app.is-regular .canvas-workspace {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) !important;
+  overflow: hidden;
+}
+
+.app.is-regular .canvas-workspace > :is(.canvas-shelf, .canvas-side-panel) {
+  width: min(52%, var(--ui-layout-width-media-preview));
+  max-width: calc(100% - var(--ui-space-8));
+  inset-block: var(--ui-space-2);
+  overflow: hidden;
+}
+
+.app.is-regular .canvas-side-panel-resizer { display: none; }
+
+.app.is-regular :is(.canvas-file-menu-panel, .canvas-view-menu-panel, .canvas-switcher-panel) {
+  max-width: calc(100vw - var(--regular-rail-width) - var(--ui-space-8));
+}
+
+.app.is-regular .canvas-dialog {
+  max-width: calc(100vw - var(--regular-rail-width) - var(--ui-space-8));
+  max-height: calc(var(--mobile-viewport-height, 100dvh) - var(--ui-space-8));
+  overflow: auto;
+}
+
+.app.is-regular .minato-mode {
+  overflow-x: hidden;
+}
+
+.app.is-regular .minato-dashboard {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.app.is-regular :is(.minato-item-actions, .minato-confirmation, .minato-view-heading, .minato-item-heading) {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 879px) {
+  .app.is-regular .mobile-settings .metrics,
+  .app.is-regular .mobile-workspace .grid,
+  .app.is-regular .minato-dashboard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (pointer: coarse) {
+  .app.is-regular :where(button, select, input:not([type="checkbox"]):not([type="radio"])) {
+    min-height: var(--ui-target-size-preferred);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .regular-navigation,
+  .app.is-regular .regular-chat-layout {
+    scroll-behavior: auto;
+  }
+}

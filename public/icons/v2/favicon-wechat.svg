@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>HASHI wechat</title>
+
+  <rect width="512" height="512" fill="#EDEDED"/>
+
+  <g data-monogram="H" transform="translate(96 64) scale(4)">
+    <path fill="#059A4C" d="M0 0H24V36H56V0H80V96H56V60H24V96H0Z"/>
+  </g>
+</svg>

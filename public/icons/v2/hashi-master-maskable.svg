@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>HASHI Master</title>
+  <defs>
+    <radialGradient id="red" cx="0%" cy="0%" r="85%">
+      <stop stop-color="#FF5968" stop-opacity=".38"/>
+      <stop offset=".75" stop-color="#FF5968" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cyan" cx="100%" cy="100%" r="90%">
+      <stop stop-color="#58F4D4" stop-opacity=".32"/>
+      <stop offset=".75" stop-color="#58F4D4" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="#0E141D"/>
+  <rect width="512" height="512" fill="url(#red)"/><rect width="512" height="512" fill="url(#cyan)"/>
+  <g data-monogram="H" transform="translate(136 112) scale(3)">
+    <path fill="#FF5968" d="M0 0H24V36H56V0H80V96H56V60H24V96H0Z"/>
+  </g>
+</svg>

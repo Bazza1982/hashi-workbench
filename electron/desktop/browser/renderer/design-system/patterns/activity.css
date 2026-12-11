@@ -1,0 +1,159 @@
+/* Workbench persistent Activity pattern — APT-UI-DS-001 P4. */
+
+.activity-sidebar {
+  z-index: var(--ui-z-index-drawer);
+  border-color: var(--ui-border-normal);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-surface-panel);
+  color: var(--ui-text-primary);
+  box-shadow: var(--ui-shadow-2);
+  transition: transform var(--ui-motion-duration-normal) var(--ui-motion-easing-standard), opacity var(--ui-motion-duration-normal) var(--ui-motion-easing-standard), visibility 0s linear var(--ui-motion-duration-normal);
+}
+
+.activity-sidebar[data-open="true"] {
+  border-left-width: var(--ui-border-width-subtle);
+  transition-delay: 0s;
+}
+
+.activity-sidebar-topbar {
+  min-height: var(--ui-control-height-comfortable);
+  padding: var(--ui-space-2) var(--ui-space-3) var(--ui-space-2) var(--ui-space-4);
+  border-bottom: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  background: var(--ui-surface-header);
+}
+
+.activity-sidebar-heading h2,
+.activity-section-heading h3,
+.activity-subsection h3 {
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-card-title);
+  font-weight: var(--ui-font-weight-card-title);
+  line-height: var(--ui-line-height-card-title);
+}
+
+.activity-sidebar-content,
+.activity-scroll-region {
+  scrollbar-gutter: stable;
+  scroll-padding-block: var(--ui-space-4);
+}
+
+.activity-icon-button,
+.activity-launcher {
+  width: var(--ui-target-size-minimum);
+  height: var(--ui-target-size-minimum);
+  min-height: var(--ui-target-size-minimum);
+  padding: 0;
+  border: var(--ui-border-width-subtle) solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-control);
+  color: var(--ui-text-primary);
+  box-shadow: var(--ui-shadow-1);
+}
+
+.activity-icon-button:hover,
+.activity-icon-button:focus-visible,
+.activity-launcher:hover,
+.activity-launcher:focus-visible {
+  border-color: var(--ui-focus-ring);
+  background: var(--ui-surface-hover);
+  color: var(--ui-text-primary);
+}
+
+.activity-launcher[data-state="running"] {
+  border-color: var(--ui-status-information);
+  color: var(--ui-status-information);
+}
+
+.activity-launcher[data-state="failed"] {
+  border-color: var(--ui-status-danger);
+  color: var(--ui-status-danger);
+}
+
+.activity-link-button,
+.activity-clear-button,
+.activity-copy-button {
+  min-height: var(--ui-target-size-minimum);
+  padding: 0 var(--ui-space-2);
+  border-color: transparent;
+  background: transparent;
+  color: var(--ui-link);
+  box-shadow: none;
+  font-size: var(--ui-font-size-control);
+}
+
+.activity-recent-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+}
+
+.activity-clear-all {
+  flex: 0 0 auto;
+}
+
+[data-history-manageable="true"] > summary {
+  min-height: var(--ui-target-size-minimum);
+}
+
+.activity-heartbeat,
+.activity-event-card,
+.activity-subsection {
+  border: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-card);
+  color: var(--ui-text-primary);
+  box-shadow: none;
+}
+
+.activity-event-card[data-status="completed"] .activity-event-icon {
+  color: var(--ui-on-success);
+}
+
+.activity-event-card[data-status="warning"] .activity-event-icon,
+.activity-event-card[data-status="pending"] .activity-event-icon {
+  color: var(--ui-status-warning);
+}
+
+.activity-event-card[data-status="failed"] .activity-event-icon {
+  color: var(--ui-on-danger);
+}
+
+.activity-empty,
+.activity-event-copy small,
+.activity-recent-list time {
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+@media (max-width: 879px) {
+  .chat-view,
+  .chat-view[data-activity-open="true"] {
+    grid-template-columns: minmax(0, 1fr) 0;
+  }
+
+  .activity-sidebar {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: min(var(--ui-layout-width-activity), calc(100% - var(--ui-space-3)));
+    transform: translate3d(100%, 0, 0);
+  }
+
+  .activity-sidebar[data-open="true"] {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activity-sidebar,
+  .activity-launcher {
+    transition: none;
+  }
+
+  .activity-sidebar[data-state="running"] .activity-live-dot,
+  .activity-launcher[data-state="running"] .activity-launcher-indicator,
+  .activity-indeterminate span {
+    animation: none;
+  }
+}

@@ -1,0 +1,256 @@
+/* Supervision console. Colours come from the workbench tokens so the mode
+   follows light/dark/retro without its own palette; spacing stays literal like
+   the other mode stylesheets. */
+
+.supervision-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  min-height: 0;
+  overflow: auto;
+  color: var(--ui-text-primary);
+  background: var(--ui-surface-page);
+}
+
+.supervision-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.supervision-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.supervision-subtitle {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.supervision-exit {
+  margin-left: auto;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: 999px;
+  background: var(--ui-surface-raised);
+  color: var(--ui-text-primary);
+  padding: 0 12px;
+  min-height: 32px;
+  font-size: var(--ui-font-size-metadata);
+  cursor: pointer;
+}
+
+.supervision-exit:hover {
+  background: var(--ui-surface-hover);
+}
+
+.supervision-meta {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.supervision-tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--ui-border-subtle);
+}
+
+.supervision-tab {
+  border: 0;
+  background: transparent;
+  color: var(--ui-text-secondary);
+  padding: 8px 12px;
+  min-height: 40px;
+  font-size: 0.875rem;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.supervision-tab[aria-selected='true'] {
+  color: var(--ui-text-primary);
+  border-bottom-color: var(--ui-accent);
+}
+
+.supervision-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.supervision-section-title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.supervision-empty {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.supervision-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.supervision-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-border-subtle);
+  background: var(--ui-surface-raised);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.supervision-row-name {
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.supervision-badge {
+  font-size: var(--ui-font-size-metadata);
+  color: var(--ui-text-secondary);
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: 999px;
+  padding: 0 8px;
+}
+
+.supervision-state {
+  margin-left: auto;
+  font-size: var(--ui-font-size-metadata);
+  color: var(--ui-text-secondary);
+}
+
+.supervision-switch {
+  min-width: 88px;
+  min-height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-border-subtle);
+  background: var(--ui-surface-raised);
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-metadata);
+  cursor: pointer;
+}
+
+.supervision-switch[aria-pressed='true'] {
+  background: var(--ui-surface-selected);
+  border-color: var(--ui-accent);
+}
+
+.supervision-switch:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.supervision-notice {
+  border-radius: 10px;
+  border: 1px solid var(--ui-border-subtle);
+  background: var(--ui-surface-raised);
+  padding: 12px;
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.supervision-error {
+  border-radius: 10px;
+  border: 1px solid var(--ui-border-subtle);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .supervision-mode {
+    padding: 12px;
+  }
+
+  .supervision-exit {
+    margin-left: 0;
+  }
+
+  .supervision-row {
+    align-items: flex-start;
+  }
+
+  .supervision-state {
+    margin-left: 0;
+  }
+}
+
+/* Management surface: pairing, dispatch and per-instance actions. Inputs stay
+   one column so the phone layout never scrolls sideways. */
+.supervision-form {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+
+.supervision-form input,
+.supervision-fieldset input,
+.supervision-fieldset textarea {
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--line, #c9d3cb);
+  border-radius: 8px;
+  background: var(--paper, #fff);
+  color: inherit;
+  font: inherit;
+}
+
+.supervision-fieldset textarea {
+  min-height: 64px;
+  resize: vertical;
+}
+
+.supervision-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 10px 0;
+  display: grid;
+  gap: 8px;
+}
+
+.supervision-fieldset legend {
+  padding: 0;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.supervision-target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.supervision-target input {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+@media (max-width: 520px) {
+  .supervision-form input,
+  .supervision-fieldset input,
+  .supervision-fieldset textarea {
+    inline-size: 100%;
+  }
+}

@@ -1,0 +1,84 @@
+.help-form {
+  display: grid;
+  gap: var(--ui-space-4);
+  margin-top: var(--ui-space-4);
+}
+
+.help-form textarea {
+  min-height: var(--ui-layout-size-control-panel-scroll-standard);
+  resize: vertical;
+}
+
+.help-common {
+  display: grid;
+  gap: var(--ui-space-2);
+}
+
+.help-topic-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+
+.help-topic {
+  border-radius: var(--ui-radius-pill);
+}
+
+.help-ai-note {
+  margin: 0;
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-compact-body);
+}
+
+.help-actions {
+  justify-content: space-between;
+}
+
+.help-document-dialog {
+  width: min(
+    var(--ui-layout-width-dialog-maximum),
+    calc(100vw - var(--ui-space-8))
+  );
+  max-width: none;
+  overflow: hidden;
+}
+
+.help-document-dialog form {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 78vh;
+  max-height: 78vh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.help-document-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-4);
+  margin-bottom: var(--ui-space-3);
+}
+
+.help-document-heading h2 {
+  margin: 0;
+}
+
+.help-document-content {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: var(--ui-space-2) var(--ui-space-1) var(--ui-space-4);
+}
+
+@media (max-width: 639px) {
+  .help-actions {
+    align-items: stretch;
+    flex-direction: column-reverse;
+  }
+
+  .help-actions button {
+    width: 100%;
+  }
+}

@@ -1,0 +1,55 @@
+.reading-card{margin:.65rem 0;padding:var(--ui-space-3,.75rem);border:1px solid var(--ui-border-subtle);border-radius:var(--ui-radius-card,12px);background:var(--ui-surface-panel);color:var(--ui-text-primary);font-size:.92rem;overflow-wrap:anywhere}
+.reading-heading,.reading-facts,.reading-actions{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap}.reading-heading time,.reading-facts,.reading-direction small{font-size:.8rem;color:var(--ui-text-secondary)}.reading-heading time{margin-inline-start:auto}.reading-preview{white-space:pre-wrap;margin:.55rem 0;max-height:5rem;overflow:auto}.reading-direction{margin:.6rem 0}.reading-direction p{white-space:pre-wrap;margin:.45rem 0}.reading-actions{margin-top:.6rem}.reading-actions button{min-height:34px}.reading-notice{font-size:.83rem}.reading-dock{flex:none;position:relative;margin:.35rem auto;width:100%;max-width:1100px;max-height:210px;overflow:auto;padding:.7rem .9rem;border-radius:var(--ui-radius-card,12px);border:1px solid var(--ui-border-subtle);background:var(--ui-surface-panel);color:var(--ui-text-primary)}.reading-dock-heading{display:flex;gap:1rem;justify-content:space-between;flex-wrap:wrap;margin-bottom:.3rem}.reading-dock-heading small{color:var(--ui-text-secondary)}.reading-dock .msg-progressive-audio{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}.reading-dock audio{max-width:100%;flex:1}.reading-dock details{font-size:.82rem;margin:.3rem 0}@media(max-width:700px){.reading-dock-heading small{display:none}.reading-card{padding:.6rem}}
+
+/* Playback stays within the chat card; only the cross-page transport bar is global. */
+.reading-card,.reading-player-slot,.reading-player-host{min-width:0;max-width:100%;box-sizing:border-box}
+.reading-fallback{flex:none;min-width:0;max-width:100%;margin:.25rem 0}
+.reading-fallback:empty{display:none}
+.reading-dock{box-sizing:border-box;max-width:100%;width:100%;margin:0;max-height:none;overflow:visible}
+.reading-dock.is-inline{padding:.5rem 0;border:0;background:transparent;border-radius:0}
+.reading-dock .msg-progressive-audio{min-width:0;max-width:100%;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.reading-dock audio.msg-voice-player{min-width:0;width:100%;max-width:100%;flex:1 1 220px}
+.reading-dock.is-compact{display:flex;gap:.5rem;align-items:center;padding:.25rem .65rem}
+.reading-dock.is-compact .reading-dock-heading{margin:0;flex:none;gap:.25rem}
+.reading-dock.is-compact .msg-progressive-audio{flex:1}
+.reading-dock.is-compact audio.msg-voice-player{height:32px;flex:1 1 140px}
+@media(max-width:700px){.reading-dock.is-compact{flex-wrap:wrap}.reading-dock.is-compact .msg-progressive-audio{flex-basis:100%}}
+
+/* Let the conversation scroll; do not clip a line inside a nested preview. */
+.reading-preview {
+  max-height: none;
+  overflow: visible;
+  line-height: 1.65;
+  color: var(--ui-text-primary);
+}
+.reading-card { line-height: 1.55; }
+.reading-heading time, .reading-facts, .reading-direction small {
+  color: var(--ui-text-primary);
+  font-size: .875rem;
+}
+.reading-direction summary { line-height: 1.55; overflow-wrap: anywhere; }
+.reading-actions { gap: .5rem; }
+.reading-actions button { min-height: 44px; padding: .5rem .75rem; }
+.reading-actions button:disabled { opacity: 1; color: var(--ui-text-secondary); cursor: not-allowed; }
+@media(max-width:700px) {
+  .reading-card { padding: .8rem; font-size: 1rem; }
+  .reading-heading { align-items: baseline; gap: .25rem .6rem; }
+  .reading-heading time { margin-inline-start: 0; }
+  .reading-heading > span { flex-basis: 100%; }
+  .reading-facts { margin-block: .6rem; }
+}
+
+/* A voiced reply is a single line: the player keeps the only controls, so the
+   mobile rule that gave the heading status its own row never applies to it. */
+.reading-card.is-voice-line{padding:.4rem .55rem}
+.reading-card.is-voice-line .reading-player-slot{display:flex;align-items:center;gap:.45rem;min-height:2rem}
+.reading-card.is-voice-line .msg-progressive-audio{flex-wrap:nowrap;align-items:center;gap:.45rem;
+  padding:0;border:0;background:transparent}
+.reading-card.is-voice-line .msg-progressive-audio .msg-voice-player{flex:1 1 auto;min-width:0;height:2rem}
+/* A saved voice reply stays playable while the shared player shows another
+   reading: the entry lives inside the same line, capped at the player height. */
+.reading-card.is-voice-line .reading-line-play{min-height:0;height:2rem;display:inline-flex;align-items:center;
+  gap:.35rem;padding:0 .65rem;border:1px solid var(--ui-border-subtle);border-radius:999px;
+  background:transparent;color:var(--ui-text-primary);font:inherit;font-size:.85rem;cursor:pointer}
+.reading-card.is-voice-line .reading-line-play:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
+.reading-card.is-voice-line .reading-player-slot>span.is-failed{color:var(--ui-text-secondary);font-size:.8rem}

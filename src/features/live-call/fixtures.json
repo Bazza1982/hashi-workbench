@@ -1,0 +1,110 @@
+{
+  "scope": {
+    "instance_id": "hashi4",
+    "instance_generation": "generation-7",
+    "agent_id": "zelda",
+    "session_id": "session-example",
+    "context_generation": 8,
+    "call_id": "call-example",
+    "call_epoch": 1
+  },
+  "events": [
+    {
+      "schema": "hashi.live_voice.event.v1",
+      "scope": {
+        "instance_id": "hashi4",
+        "instance_generation": "generation-7",
+        "agent_id": "zelda",
+        "session_id": "session-example",
+        "context_generation": 8,
+        "call_id": "call-example",
+        "call_epoch": 1
+      },
+      "sequence": 340,
+      "kind": "call.state",
+      "detail": {
+        "phase": "active"
+      }
+    },
+    {
+      "schema": "hashi.live_voice.event.v1",
+      "scope": {
+        "instance_id": "hashi4",
+        "instance_generation": "generation-7",
+        "agent_id": "zelda",
+        "session_id": "session-example",
+        "context_generation": 8,
+        "call_id": "call-example",
+        "call_epoch": 1
+      },
+      "sequence": 342,
+      "kind": "transcript.fragment",
+      "detail": {
+        "provider_event_id": "event-1",
+        "speaker": "user",
+        "text": "先不要合并，",
+        "start_ms": 1000,
+        "end_ms": 1700
+      }
+    },
+    {
+      "schema": "hashi.live_voice.event.v1",
+      "scope": {
+        "instance_id": "hashi4",
+        "instance_generation": "generation-7",
+        "agent_id": "zelda",
+        "session_id": "session-example",
+        "context_generation": 8,
+        "call_id": "call-example",
+        "call_epoch": 1
+      },
+      "sequence": 345,
+      "kind": "transcript.fragment",
+      "detail": {
+        "provider_event_id": "event-2",
+        "speaker": "user",
+        "text": "请先看日志。",
+        "start_ms": 1700,
+        "end_ms": 2400
+      }
+    },
+    {
+      "schema": "hashi.live_voice.event.v1",
+      "scope": {
+        "instance_id": "hashi4",
+        "instance_generation": "generation-7",
+        "agent_id": "zelda",
+        "session_id": "session-example",
+        "context_generation": 8,
+        "call_id": "call-example",
+        "call_epoch": 1
+      },
+      "sequence": 348,
+      "kind": "transcript.fragment",
+      "detail": {
+        "provider_event_id": "event-3",
+        "speaker": "assistant",
+        "text": "好的，请确认下面的任务内容。",
+        "start_ms": 2300,
+        "end_ms": 3400
+      }
+    },
+    {
+      "schema": "hashi.live_voice.event.v1",
+      "scope": {
+        "instance_id": "hashi4",
+        "instance_generation": "generation-7",
+        "agent_id": "zelda",
+        "session_id": "session-example",
+        "context_generation": 8,
+        "call_id": "call-example",
+        "call_epoch": 1
+      },
+      "sequence": 359,
+      "kind": "call.state",
+      "detail": {
+        "phase": "ended"
+      }
+    }
+  ]
+}

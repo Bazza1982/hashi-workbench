@@ -1,0 +1,100 @@
+/* Settings API gate — consumer-facing panel under the settings grid */
+.settings-api-panel {
+  margin-top: var(--ui-space-4);
+  padding: var(--ui-space-4);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-card);
+  box-shadow: var(--ui-shadow-1);
+}
+
+.settings-api-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  margin-bottom: var(--ui-space-3);
+}
+
+.settings-api-panel h3 {
+  margin: 0 0 var(--ui-space-1);
+  font-size: var(--ui-font-size-body);
+  font-weight: var(--ui-font-weight-card-title);
+  color: var(--ui-text-primary);
+}
+
+.settings-api-panel .settings-api-head p {
+  margin: 0;
+  line-height: var(--ui-line-height-body);
+  max-width: var(--ui-layout-width-chat-reading-maximum);
+}
+
+.settings-api-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-font-size-metadata);
+  font-weight: var(--ui-font-weight-label);
+  letter-spacing: var(--ui-letter-spacing-tight);
+  border: var(--ui-border-width-subtle) solid transparent;
+  white-space: nowrap;
+}
+
+.settings-api-badge.is-on {
+  color: var(--ui-status-success);
+  background: var(--ui-surface-success);
+  border-color: var(--ui-status-success);
+}
+
+.settings-api-badge.is-off {
+  color: var(--ui-text-muted);
+  background: var(--ui-surface-panel);
+  border-color: var(--ui-border-normal);
+}
+
+.settings-api-toggle {
+  align-items: flex-start;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-panel);
+}
+
+.settings-api-toggle span {
+  display: grid;
+  gap: var(--ui-space-1);
+}
+
+.settings-api-toggle strong {
+  font-size: var(--ui-font-size-body);
+  font-weight: var(--ui-font-weight-card-title);
+  color: var(--ui-text-primary);
+}
+
+.settings-api-toggle small {
+  display: block;
+  line-height: var(--ui-line-height-compact-body);
+}
+
+#settings-api-status {
+  margin: var(--ui-space-3) 0 0;
+}
+
+@media (max-width: 639px) {
+  .settings-api-head {
+    flex-direction: column;
+  }
+}
+
+html[data-theme="dark"] .settings-api-panel,
+html[data-theme="cli"] .settings-api-panel {
+  background: var(--ui-surface-card);
+}
+
+html[data-theme="dark"] .settings-api-toggle,
+html[data-theme="cli"] .settings-api-toggle {
+  background: var(--ui-surface-panel);
+}

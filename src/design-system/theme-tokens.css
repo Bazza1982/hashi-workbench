@@ -1,0 +1,531 @@
+/*
+ * Authored Workbench theme-token extension.
+ * The canonical HWB-UI token source and generator are not vendored in this
+ * repository, so additions live here instead of editing tokens.generated.css.
+ */
+
+:root,
+.app.theme-dark,
+.app.theme-bright,
+.app.theme-cli,
+.app.theme-apple2,
+.app.theme-nintendo,
+.app.theme-win32,
+.app.theme-atm {
+  --ui-brand-foreground: var(--ui-brand-primary);
+  --ui-motion-duration-mobile-pop: 280ms;
+  --ui-motion-duration-mobile-push: 320ms;
+  --ui-chat-agent-bubble: var(--ui-surface-card);
+  --ui-chat-avatar-background: var(--ui-surface-selected);
+  --ui-chat-avatar-ring: var(--ui-border-normal);
+  --ui-chat-avatar-foreground: var(--ui-brand-foreground);
+  --ui-chat-avatar-radius: 50%;
+  --ui-chat-avatar-size: 34px;
+  --ui-chat-background: var(--ui-surface-card);
+  --ui-chat-background-image: none;
+  --ui-chat-bubble-border: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  --ui-chat-bubble-radius: var(--ui-radius-card);
+  --ui-chat-bubble-shadow: none;
+  --ui-chat-bubble-max-inline-size: min(84%, 52rem);
+  --ui-chat-bubble-padding: var(--ui-space-3);
+  --ui-chat-composer-radius: var(--ui-radius-control);
+  --ui-chat-group-gap: 3px;
+  --ui-chat-list-avatar-background: var(--ui-surface-selected);
+  --ui-chat-list-avatar-foreground: var(--ui-brand-foreground);
+  --ui-chat-list-avatar-radius: 50%;
+  --ui-chat-list-avatar-size: 42px;
+  --ui-chat-list-gap: var(--ui-space-1);
+  --ui-chat-list-padding: var(--ui-space-2);
+  --ui-chat-list-selected: var(--ui-surface-selected);
+  --ui-chat-list-selected-border: var(--ui-focus-ring);
+  --ui-chat-list-selected-focus: var(--ui-focus-ring);
+  --ui-chat-list-selected-foreground: var(--ui-text-primary);
+  --ui-chat-list-selected-indicator: transparent;
+  --ui-chat-list-selected-indicator-width: 0px;
+  --ui-chat-list-selected-muted: var(--ui-text-muted);
+  --ui-chat-list-selected-shadow: inset 0 0 0 var(--ui-border-width-subtle) var(--ui-focus-ring);
+  --ui-chat-mobile-background: var(--ui-surface-app);
+  --ui-chat-panel-border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  --ui-chat-panel-radius: var(--ui-radius-panel);
+  --ui-chat-panel-shadow: var(--ui-shadow-1);
+  --ui-chat-row-background: var(--ui-surface-card);
+  --ui-chat-row-border: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  --ui-chat-row-min-height: 60px;
+  --ui-chat-row-radius: var(--ui-radius-card);
+  --ui-chat-row-shadow: none;
+  --ui-chat-message-gap: 22px;
+  --ui-chat-time-foreground: var(--ui-text-muted);
+  --ui-chat-unread-accent: var(--ui-brand-primary);
+  --ui-chat-unread-foreground: var(--ui-on-brand);
+  --ui-chat-user-bubble: var(--ui-surface-selected);
+}
+
+.app.theme-whatsapp {
+  color-scheme: light;
+  --ui-action-stop: #D92B3A;
+  --ui-border-normal: #D8DEE1;
+  --ui-border-strong: #667781;
+  --ui-border-subtle: #E6E9EA;
+  --ui-brand-primary: #008069;
+  --ui-brand-foreground: #075E54;
+  --ui-chat-agent-bubble: #FFFFFF;
+  --ui-chat-avatar-background: #D9ECE8;
+  --ui-chat-avatar-foreground: #075E54;
+  --ui-chat-avatar-radius: 50%;
+  --ui-chat-avatar-size: 32px;
+  --ui-chat-background: #EFEAE2;
+  --ui-chat-background-image: radial-gradient(circle at 18px 18px, rgba(11, 20, 26, .035) 0 1px, transparent 1.5px), radial-gradient(circle at 54px 46px, rgba(11, 20, 26, .025) 0 1px, transparent 1.5px);
+  --ui-chat-bubble-border: 0 solid transparent;
+  --ui-chat-bubble-radius: 8px;
+  --ui-chat-bubble-shadow: 0 1px 1px rgba(11, 20, 26, .08);
+  --ui-chat-bubble-max-inline-size: min(76%, 42rem);
+  --ui-chat-bubble-padding: 7px 9px;
+  --ui-chat-composer-radius: 8px;
+  --ui-chat-group-gap: 2px;
+  --ui-chat-list-avatar-background: #D9ECE8;
+  --ui-chat-list-avatar-foreground: #075E54;
+  --ui-chat-list-avatar-radius: 50%;
+  --ui-chat-list-avatar-size: 44px;
+  --ui-chat-list-gap: 0px;
+  --ui-chat-list-padding: 0px;
+  --ui-chat-list-selected: #F0F2F5;
+  --ui-chat-list-selected-border: transparent;
+  --ui-chat-list-selected-focus: #075E54;
+  --ui-chat-list-selected-foreground: #111B21;
+  --ui-chat-list-selected-indicator: transparent;
+  --ui-chat-list-selected-indicator-width: 0px;
+  --ui-chat-list-selected-muted: #54656F;
+  --ui-chat-list-selected-shadow: none;
+  --ui-chat-mobile-background: #EFEAE2;
+  --ui-chat-panel-border: 1px solid #E6E9EA;
+  --ui-chat-panel-radius: 0px;
+  --ui-chat-panel-shadow: none;
+  --ui-chat-row-background: #FFFFFF;
+  --ui-chat-row-border: 0 solid transparent;
+  --ui-chat-row-min-height: 70px;
+  --ui-chat-row-radius: 0px;
+  --ui-chat-row-shadow: none;
+  --ui-chat-message-gap: 22px;
+  --ui-chat-time-foreground: #54656F;
+  --ui-chat-unread-accent: #25D366;
+  --ui-chat-unread-foreground: #111B21;
+  --ui-chat-user-bubble: #D9FDD3;
+  --ui-focus-ring: #075E54;
+  --ui-link: #026A98;
+  --ui-on-brand: #FFFFFF;
+  --ui-on-danger: #FFFFFF;
+  --ui-on-information: #FFFFFF;
+  --ui-on-success: #FFFFFF;
+  --ui-on-warning: #FFFFFF;
+  --ui-overlay: rgba(17, 27, 33, .42);
+  --ui-recording: #E53945;
+  --ui-status-danger: #C12533;
+  --ui-status-information: #026A98;
+  --ui-status-success: #075E54;
+  --ui-status-warning: #8A5700;
+  --ui-surface-app: #F0F2F5;
+  --ui-surface-card: #FFFFFF;
+  --ui-surface-control: #FFFFFF;
+  --ui-surface-danger: #FFF0F1;
+  --ui-surface-header: #F0F2F5;
+  --ui-surface-hover: #F5F6F6;
+  --ui-surface-information: #EEF3FF;
+  --ui-surface-panel: #FFFFFF;
+  --ui-surface-pressed: #E9EDEF;
+  --ui-surface-selected: #D9ECE8;
+  --ui-surface-sidebar: #FFFFFF;
+  --ui-surface-success: #E9F7EF;
+  --ui-surface-warning: #FFF4D6;
+  --ui-text-disabled: #73858C;
+  --ui-text-muted: #54656F;
+  --ui-text-placeholder: #667781;
+  --ui-text-primary: #111B21;
+  --ui-text-secondary: #54656F;
+}
+
+.app.theme-wechat {
+  color-scheme: light;
+  --ui-action-stop: #E64340;
+  --ui-border-normal: #D8D8D8;
+  --ui-border-strong: #576B60;
+  --ui-border-subtle: #E5E5E5;
+  --ui-brand-primary: #07C160;
+  --ui-brand-foreground: #036A34;
+  --ui-chat-agent-bubble: #FFFFFF;
+  --ui-chat-avatar-background: #FFFFFF;
+  --ui-chat-avatar-foreground: #576B60;
+  --ui-chat-avatar-radius: 4px;
+  --ui-chat-avatar-size: 34px;
+  --ui-chat-background: #EDEDED;
+  --ui-chat-background-image: none;
+  --ui-chat-bubble-border: 1px solid rgba(25, 25, 25, .06);
+  --ui-chat-bubble-radius: 4px;
+  --ui-chat-bubble-shadow: none;
+  --ui-chat-bubble-max-inline-size: min(72%, 40rem);
+  --ui-chat-bubble-padding: 9px 11px;
+  --ui-chat-composer-radius: 4px;
+  --ui-chat-group-gap: 3px;
+  --ui-chat-list-avatar-background: #FFFFFF;
+  --ui-chat-list-avatar-foreground: #576B60;
+  --ui-chat-list-avatar-radius: 4px;
+  --ui-chat-list-avatar-size: 42px;
+  --ui-chat-list-gap: 0px;
+  --ui-chat-list-padding: 0px;
+  --ui-chat-list-selected: #DADADA;
+  --ui-chat-list-selected-border: transparent;
+  --ui-chat-list-selected-focus: #04783B;
+  --ui-chat-list-selected-foreground: #191919;
+  --ui-chat-list-selected-indicator: transparent;
+  --ui-chat-list-selected-indicator-width: 0px;
+  --ui-chat-list-selected-muted: #435149;
+  --ui-chat-list-selected-shadow: none;
+  --ui-chat-mobile-background: #EDEDED;
+  --ui-chat-panel-border: 1px solid #D8D8D8;
+  --ui-chat-panel-radius: 0px;
+  --ui-chat-panel-shadow: none;
+  --ui-chat-row-background: #F5F5F5;
+  --ui-chat-row-border: 0 solid transparent;
+  --ui-chat-row-min-height: 66px;
+  --ui-chat-row-radius: 0px;
+  --ui-chat-row-shadow: none;
+  --ui-chat-message-gap: 23px;
+  --ui-chat-time-foreground: #435149;
+  --ui-chat-unread-accent: #FA5151;
+  --ui-chat-unread-foreground: #191919;
+  --ui-chat-user-bubble: #95EC69;
+  --ui-focus-ring: #04783B;
+  --ui-link: #4A5A80;
+  --ui-on-brand: #191919;
+  --ui-on-danger: #FFFFFF;
+  --ui-on-information: #FFFFFF;
+  --ui-on-success: #FFFFFF;
+  --ui-on-warning: #FFFFFF;
+  --ui-overlay: rgba(25, 25, 25, .38);
+  --ui-recording: #FA5151;
+  --ui-status-danger: #C23838;
+  --ui-status-information: #576B95;
+  --ui-status-success: #04783B;
+  --ui-status-warning: #945600;
+  --ui-surface-app: #EDEDED;
+  --ui-surface-card: #FFFFFF;
+  --ui-surface-control: #FFFFFF;
+  --ui-surface-danger: #FFF0F1;
+  --ui-surface-header: #F7F7F7;
+  --ui-surface-hover: #E7E7E7;
+  --ui-surface-information: #EEF3FF;
+  --ui-surface-panel: #FFFFFF;
+  --ui-surface-pressed: #DCDCDC;
+  --ui-surface-selected: #DADADA;
+  --ui-surface-sidebar: #F5F5F5;
+  --ui-surface-success: #E9F7EF;
+  --ui-surface-warning: #FFF4D6;
+  --ui-text-disabled: #999999;
+  --ui-text-muted: #435149;
+  --ui-text-placeholder: #576B60;
+  --ui-text-primary: #191919;
+  --ui-text-secondary: #435149;
+}
+
+.app.theme-telegram {
+  color-scheme: light;
+  --ui-action-stop: #DF3F40;
+  --ui-border-normal: #DDE5EB;
+  --ui-border-strong: #536779;
+  --ui-border-subtle: #EEF2F5;
+  --ui-brand-primary: #3390EC;
+  --ui-brand-foreground: #0B6FA4;
+  --ui-chat-agent-bubble: #FFFFFF;
+  --ui-chat-avatar-background: #DCEEFE;
+  --ui-chat-avatar-foreground: #0B6FA4;
+  --ui-chat-avatar-radius: 50%;
+  --ui-chat-avatar-size: 34px;
+  --ui-chat-background: #E7F0F5;
+  --ui-chat-background-image: radial-gradient(circle at 20px 16px, rgba(51, 144, 236, .055) 0 1.5px, transparent 2px), radial-gradient(circle at 62px 52px, rgba(24, 37, 51, .035) 0 1px, transparent 1.5px);
+  --ui-chat-bubble-border: 0 solid transparent;
+  --ui-chat-bubble-radius: 12px;
+  --ui-chat-bubble-shadow: 0 1px 2px rgba(24, 37, 51, .1);
+  --ui-chat-bubble-max-inline-size: min(74%, 44rem);
+  --ui-chat-bubble-padding: 8px 11px;
+  --ui-chat-composer-radius: 10px;
+  --ui-chat-group-gap: 3px;
+  --ui-chat-list-avatar-background: #DCEEFE;
+  --ui-chat-list-avatar-foreground: #0B6FA4;
+  --ui-chat-list-avatar-radius: 50%;
+  --ui-chat-list-avatar-size: 46px;
+  --ui-chat-list-gap: 2px;
+  --ui-chat-list-padding: 8px;
+  --ui-chat-list-selected: #1677B7;
+  --ui-chat-list-selected-border: transparent;
+  --ui-chat-list-selected-focus: #FFFFFF;
+  --ui-chat-list-selected-foreground: #FFFFFF;
+  --ui-chat-list-selected-indicator: transparent;
+  --ui-chat-list-selected-indicator-width: 0px;
+  --ui-chat-list-selected-muted: #F5FAFD;
+  --ui-chat-list-selected-shadow: none;
+  --ui-chat-mobile-background: #E7F0F5;
+  --ui-chat-panel-border: 1px solid #DDE5EB;
+  --ui-chat-panel-radius: 8px;
+  --ui-chat-panel-shadow: 0 1px 3px rgba(24, 37, 51, .12);
+  --ui-chat-row-background: #FFFFFF;
+  --ui-chat-row-border: 0 solid transparent;
+  --ui-chat-row-min-height: 68px;
+  --ui-chat-row-radius: 8px;
+  --ui-chat-row-shadow: none;
+  --ui-chat-message-gap: 22px;
+  --ui-chat-time-foreground: #536779;
+  --ui-chat-unread-accent: #3390EC;
+  --ui-chat-unread-foreground: #182533;
+  --ui-chat-user-bubble: #DDF1FF;
+  --ui-focus-ring: #0B6FA4;
+  --ui-link: #0B6FA4;
+  --ui-on-brand: #182533;
+  --ui-on-danger: #FFFFFF;
+  --ui-on-information: #FFFFFF;
+  --ui-on-success: #FFFFFF;
+  --ui-on-warning: #FFFFFF;
+  --ui-overlay: rgba(24, 37, 51, .36);
+  --ui-recording: #E35353;
+  --ui-status-danger: #C83233;
+  --ui-status-information: #0B6FA4;
+  --ui-status-success: #286B2B;
+  --ui-status-warning: #8A5A00;
+  --ui-surface-app: #F4F7FA;
+  --ui-surface-card: #FFFFFF;
+  --ui-surface-control: #FFFFFF;
+  --ui-surface-danger: #FFF0F1;
+  --ui-surface-header: #FFFFFF;
+  --ui-surface-hover: #F1F6FA;
+  --ui-surface-information: #EEF3FF;
+  --ui-surface-panel: #FFFFFF;
+  --ui-surface-pressed: #E2EDF5;
+  --ui-surface-selected: #E5F1FB;
+  --ui-surface-sidebar: #FFFFFF;
+  --ui-surface-success: #E9F7EF;
+  --ui-surface-warning: #FFF4D6;
+  --ui-text-disabled: #8393A3;
+  --ui-text-muted: #536779;
+  --ui-text-placeholder: #536779;
+  --ui-text-primary: #182533;
+  --ui-text-secondary: #536779;
+}
+
+.app.theme-teams {
+  color-scheme: light;
+  --ui-action-stop: #C4314B;
+  --ui-border-normal: #E1DFDD;
+  --ui-border-strong: #797775;
+  --ui-border-subtle: #EEEDED;
+  --ui-brand-primary: #5B5FC7;
+  --ui-brand-foreground: #464775;
+  --ui-chat-agent-bubble: #FFFFFF;
+  --ui-chat-avatar-background: #E8E7F7;
+  --ui-chat-avatar-foreground: #464775;
+  --ui-chat-avatar-radius: 50%;
+  --ui-chat-avatar-size: 36px;
+  --ui-chat-background: #F7F7FA;
+  --ui-chat-background-image: none;
+  --ui-chat-bubble-border: 1px solid #E1DFDD;
+  --ui-chat-bubble-radius: 8px;
+  --ui-chat-bubble-shadow: 0 1px 2px rgba(36, 36, 36, .06);
+  --ui-chat-bubble-max-inline-size: 100%;
+  --ui-chat-bubble-padding: 10px 12px;
+  --ui-chat-composer-radius: 8px;
+  --ui-chat-group-gap: 0px;
+  --ui-chat-list-avatar-background: #E8E7F7;
+  --ui-chat-list-avatar-foreground: #464775;
+  --ui-chat-list-avatar-radius: 50%;
+  --ui-chat-list-avatar-size: 40px;
+  --ui-chat-list-gap: 2px;
+  --ui-chat-list-padding: 8px;
+  --ui-chat-list-selected: #E8E7F7;
+  --ui-chat-list-selected-border: transparent;
+  --ui-chat-list-selected-focus: #5B5FC7;
+  --ui-chat-list-selected-foreground: #242424;
+  --ui-chat-list-selected-indicator: #5B5FC7;
+  --ui-chat-list-selected-indicator-width: 3px;
+  --ui-chat-list-selected-muted: #616161;
+  --ui-chat-list-selected-shadow: none;
+  --ui-chat-mobile-background: #F7F7FA;
+  --ui-chat-panel-border: 1px solid #E1DFDD;
+  --ui-chat-panel-radius: 8px;
+  --ui-chat-panel-shadow: 0 2px 4px rgba(36, 36, 36, .08);
+  --ui-chat-row-background: #FFFFFF;
+  --ui-chat-row-border: 0 solid transparent;
+  --ui-chat-row-min-height: 64px;
+  --ui-chat-row-radius: 6px;
+  --ui-chat-row-shadow: none;
+  --ui-chat-message-gap: 0px;
+  --ui-chat-time-foreground: #616161;
+  --ui-chat-unread-accent: #5B5FC7;
+  --ui-chat-unread-foreground: #FFFFFF;
+  --ui-chat-user-bubble: #E8E7F7;
+  --ui-focus-ring: #6264A7;
+  --ui-link: #464775;
+  --ui-on-brand: #FFFFFF;
+  --ui-on-danger: #FFFFFF;
+  --ui-on-information: #FFFFFF;
+  --ui-on-success: #FFFFFF;
+  --ui-on-warning: #FFFFFF;
+  --ui-overlay: rgba(36, 36, 36, .38);
+  --ui-recording: #D13438;
+  --ui-status-danger: #C4314B;
+  --ui-status-information: #5B5FC7;
+  --ui-status-success: #237B4B;
+  --ui-status-warning: #776000;
+  --ui-surface-app: #F5F5F7;
+  --ui-surface-card: #FFFFFF;
+  --ui-surface-control: #FFFFFF;
+  --ui-surface-danger: #FFF0F1;
+  --ui-surface-header: #F0F0FA;
+  --ui-surface-hover: #ECEBF5;
+  --ui-surface-information: #EEF3FF;
+  --ui-surface-panel: #FFFFFF;
+  --ui-surface-pressed: #DEDCF0;
+  --ui-surface-selected: #E2E2F1;
+  --ui-surface-sidebar: #F0F0F5;
+  --ui-surface-success: #E9F7EF;
+  --ui-surface-warning: #FFF4D6;
+  --ui-text-disabled: #8A8886;
+  --ui-text-muted: #616161;
+  --ui-text-placeholder: #616161;
+  --ui-text-primary: #242424;
+  --ui-text-secondary: #616161;
+}
+
+.app.theme-jp-green {
+  color-scheme: light;
+  --ui-action-stop: #C2323A;
+  --ui-border-normal: #D8DFDB;
+  --ui-border-strong: #687A70;
+  --ui-border-subtle: #E8ECEA;
+  --ui-brand-primary: #06C755;
+  --ui-brand-foreground: #00512A;
+  --ui-chat-agent-bubble: #FFFFFF;
+  --ui-chat-avatar-background: #F4F7F5;
+  --ui-chat-avatar-foreground: #2E493A;
+  --ui-chat-avatar-radius: 50%;
+  --ui-chat-avatar-size: 34px;
+  --ui-chat-background: #8FA8B6;
+  --ui-chat-background-image: none;
+  --ui-chat-bubble-border: 0 solid transparent;
+  --ui-chat-bubble-radius: 14px;
+  --ui-chat-bubble-shadow: 0 1px 2px rgba(17, 17, 17, .08);
+  --ui-chat-bubble-max-inline-size: min(70%, 40rem);
+  --ui-chat-bubble-padding: 9px 12px;
+  --ui-chat-composer-radius: 12px;
+  --ui-chat-group-gap: 3px;
+  --ui-chat-list-avatar-background: #EAF4EE;
+  --ui-chat-list-avatar-foreground: #047A3D;
+  --ui-chat-list-avatar-radius: 50%;
+  --ui-chat-list-avatar-size: 48px;
+  --ui-chat-list-gap: 2px;
+  --ui-chat-list-padding: 8px;
+  --ui-chat-list-selected: #E7F8ED;
+  --ui-chat-list-selected-border: transparent;
+  --ui-chat-list-selected-focus: #047A3D;
+  --ui-chat-list-selected-foreground: #111111;
+  --ui-chat-list-selected-indicator: #06C755;
+  --ui-chat-list-selected-indicator-width: 3px;
+  --ui-chat-list-selected-muted: #3F5047;
+  --ui-chat-list-selected-shadow: none;
+  --ui-chat-mobile-background: #8FA8B6;
+  --ui-chat-panel-border: 1px solid #D8DFDB;
+  --ui-chat-panel-radius: 10px;
+  --ui-chat-panel-shadow: 0 1px 3px rgba(17, 17, 17, .08);
+  --ui-chat-row-background: #FFFFFF;
+  --ui-chat-row-border: 0 solid transparent;
+  --ui-chat-row-min-height: 72px;
+  --ui-chat-row-radius: 10px;
+  --ui-chat-row-shadow: none;
+  --ui-chat-message-gap: 23px;
+  --ui-chat-time-foreground: #25343B;
+  --ui-chat-unread-accent: #06C755;
+  --ui-chat-unread-foreground: #111111;
+  --ui-chat-user-bubble: #8DE055;
+  --ui-focus-ring: #00512A;
+  --ui-link: #003D20;
+  --ui-on-brand: #111111;
+  --ui-on-danger: #FFFFFF;
+  --ui-on-information: #FFFFFF;
+  --ui-on-success: #FFFFFF;
+  --ui-on-warning: #FFFFFF;
+  --ui-overlay: rgba(17, 17, 17, .38);
+  --ui-recording: #D43B43;
+  --ui-status-danger: #C2323A;
+  --ui-status-information: #315FA8;
+  --ui-status-success: #047A3D;
+  --ui-status-warning: #805B00;
+  --ui-surface-app: #F5F7F6;
+  --ui-surface-card: #FFFFFF;
+  --ui-surface-control: #FFFFFF;
+  --ui-surface-danger: #FFF0F1;
+  --ui-surface-header: #FFFFFF;
+  --ui-surface-hover: #F0F8F3;
+  --ui-surface-information: #EDF4FF;
+  --ui-surface-panel: #FFFFFF;
+  --ui-surface-pressed: #DFF2E6;
+  --ui-surface-selected: #E7F8ED;
+  --ui-surface-sidebar: #FFFFFF;
+  --ui-surface-success: #E8F8EE;
+  --ui-surface-warning: #FFF4D6;
+  --ui-text-disabled: #687A70;
+  --ui-text-muted: #3F5047;
+  --ui-text-placeholder: #51625A;
+  --ui-text-primary: #111111;
+  --ui-text-secondary: #3F5047;
+}
+
+/*
+ * Compatibility aliases.
+ *
+ * Feature styles still reference a set of legacy custom-property names that no
+ * layer ever defined, so those declarations were dropped at runtime (an invalid
+ * `var()` makes the whole declaration invalid). Each alias maps a legacy name
+ * onto the canonical token of the same intent. They are declared once on
+ * `:root` (for content outside the app shell) and once on `.app`, where the
+ * switch is inherited by every theme — including the chat-derived ones
+ * (Telegram, WhatsApp, WeChat, Teams, Japanese green) that a theme-by-theme
+ * list kept missing, silently falling back to the root palette.
+ */
+:root,
+.app {
+  --ui-border: var(--ui-border-normal);
+  --ui-border-width-thin: var(--ui-border-width-subtle);
+  --ui-accent: var(--ui-brand-primary);
+  --ui-accent-primary: var(--ui-brand-primary);
+  --ui-error: var(--ui-status-danger);
+  --ui-status-error: var(--ui-status-danger);
+  --ui-status-ok: var(--ui-status-success);
+  --ui-status-warning-text: var(--ui-status-warning);
+  --ui-status-warning-border: var(--ui-status-warning);
+  --ui-text: var(--ui-text-primary);
+  --ui-text-tertiary: var(--ui-text-muted);
+  --ui-text-warning: var(--ui-status-warning);
+  --ui-link-hover: var(--ui-brand-primary);
+  --ui-surface: var(--ui-surface-card);
+  --ui-surface-elevated: var(--ui-surface-card);
+  --ui-surface-raised: var(--ui-surface-card);
+  --ui-surface-subtle: var(--ui-surface-hover);
+  --ui-surface-inset: var(--ui-surface-app);
+  --ui-surface-input: var(--ui-surface-control);
+  --ui-surface-control-hover: var(--ui-surface-hover);
+  --ui-surface-primary: var(--ui-surface-card);
+  --ui-space-5: var(--ui-space-4);
+  --ui-font-size-title: var(--ui-font-size-section-title);
+  --ui-line-height-title: var(--ui-line-height-section-title);
+  --ui-font-weight-regular: var(--ui-font-weight-body);
+  --ui-font-weight-normal: var(--ui-font-weight-body);
+  --ui-font-weight-medium: var(--ui-font-weight-control);
+  --ui-font-weight-semibold: var(--ui-font-weight-section-title);
+  --ui-shadow-overlay: var(--ui-shadow-3);
+}
+
+/*
+ * Muted text is painted on the accent surfaces too (a selected chat row, a
+ * pressed control), not only on the page background. In the retro palettes
+ * those surfaces are as dark as the muted tone itself, so the pair measured
+ * 3.7-4.2:1 there. These keep the retro hue and lift each pair over 4.5:1.
+ */
+.app.theme-nintendo { --ui-text-muted: #5E4A38; }
+.app.theme-win32 { --ui-text-muted: #424242; }
+.app.theme-atm { --ui-text-muted: #B7C8D7; }

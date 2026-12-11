@@ -1,0 +1,24 @@
+/* Workbench outline icon family — APT-UI-DS-001. */
+
+.ui-icon {
+  width: var(--ui-icon-size-default);
+  height: var(--ui-icon-size-default);
+  flex: 0 0 auto;
+  color: inherit;
+  pointer-events: none;
+}
+
+.ui-icon--small {
+  width: var(--ui-icon-size-small);
+  height: var(--ui-icon-size-small);
+}
+
+.ui-icon--large {
+  width: var(--ui-icon-size-large);
+  height: var(--ui-icon-size-large);
+}
+
+[dir="rtl"] .ui-icon[data-rtl-mirror="true"] {
+  transform: scaleX(-1);
+  transform-origin: center;
+}

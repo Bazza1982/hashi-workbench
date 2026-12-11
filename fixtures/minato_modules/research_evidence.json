@@ -1,0 +1,75 @@
+{
+  "definition": {
+    "schema": "hashi_minato_module_definition/v1",
+    "type": "example.research_evidence",
+    "version": "1.0.0",
+    "contract_range": "^1.0.0",
+    "renderer_kind": "hashi.collection",
+    "fallback_type": "hashi.collection",
+    "render_mode": "declarative",
+    "required_capabilities": [],
+    "optional_capabilities": ["minato.operation.invoke", "minato.resource.read"],
+    "payload_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    "supported_states": ["loading", "ready", "empty", "degraded", "error", "permission_required", "approval_pending"],
+    "presentations": ["auto", "card", "list", "grid", "table", "compact"],
+    "data_classifications": ["workspace.private"],
+    "publisher": {
+      "id": "example.research",
+      "name": "Example Research Tools",
+      "version": "1.0.0"
+    }
+  },
+  "instance": {
+    "schema": "hashi_minato_module_instance/v1",
+    "id": "module:research-evidence",
+    "type": "example.research_evidence",
+    "module_version": "1.0.0",
+    "semantic_role": "research_evidence",
+    "title": "Research evidence",
+    "summary": "Evidence selected for review.",
+    "state": "ready",
+    "scope": "project",
+    "priority": 45,
+    "resource_refs": [
+      { "system": "research", "kind": "evidence_set", "id": "evidence-set-1", "revision": "1" }
+    ],
+    "actions": [],
+    "layout": {
+      "span": "wide",
+      "region": "main",
+      "presentation": "list",
+      "density": "inherit",
+      "collapsible": true,
+      "initially_collapsed": false
+    },
+    "payload": {
+      "items": [
+        {
+          "id": "evidence-1",
+          "title": "Replication result",
+          "summary": "A bounded declarative fixture with no executable UI authority.",
+          "status": "available",
+          "metadata": { "source_kind": "study" },
+          "actions": []
+        }
+      ]
+    },
+    "extensions": {
+      "example.research": { "fixture": true }
+    }
+  }
+}

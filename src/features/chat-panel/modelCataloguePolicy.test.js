@@ -1,0 +1,412 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  HER_SINGLE_MODEL_SENTINEL,
+  backendCatalogueForAgent,
+  backendCommandFor,
+  creationModeForBackend,
+  creationBackendOptions,
+  creationProviderOptions,
+  creationEffortsForBackend,
+  defaultCreationEffortForBackend,
+  backendOptionsForAgent,
+  decodeModelChoice,
+  encodeModelChoice,
+  effortOptionsForModel,
+  isFixedRoleConfiguredBackend,
+  isHerBackend,
+  isHerSingleModelSentinel,
+  modelChoicesForAgent,
+  modelOptionsForBackend,
+  normalizeBackendCatalogue,
+  normalizeCreationBackendCatalogue,
+  preferredModelForBackend,
+  providerModelChoicesForBackend,
+} from './modelCataloguePolicy.js';
+
+test('HASHI backend catalogue exposes account models and per-model effort', () => {
+  const catalogue = normalizeBackendCatalogue({
+    backends: {
+      'grok-cli': {
+        models: ['grok-4.5', 'grok-4.3'],
+        available_models: ['grok-4.5', 'grok-4.5'],
+        efforts: [],
+      },
+      'codex-cli': {
+        models: ['gpt-5.4', 'gpt-5.3-codex'],
+        default_model: 'gpt-5.4',
+        efforts: ['low', 'high'],
+        model_efforts: { 'gpt-5.4': ['medium', 'high'] },
+      },
+    },
+  });
+
+  assert.deepEqual(modelOptionsForBackend(catalogue, 'grok-cli'), ['grok-4.5']);
+  assert.equal(preferredModelForBackend(catalogue, 'codex-cli', ''), 'gpt-5.4');
+  assert.deepEqual(
+    effortOptionsForModel(catalogue, 'codex-cli', 'gpt-5.4'),
+    ['medium', 'high'],
+  );
+});
+
+test('HER v3 effort options follow the selected provider and model', () => {
+  const catalogue = normalizeBackendCatalogue({
+    backends: {
+      'her-v3': {
+        models: [],
+        efforts: [],
+        providers: {
+          'deepseek-api': {
+            models: ['deepseek-flash'],
+            model_efforts: { 'deepseek-flash': ['off', 'high', 'max'] },
+          },
+          'other-api': {
+            models: ['deepseek-flash'],
+            model_efforts: { 'deepseek-flash': ['off'] },
+          },
+        },
+      },
+    },
+  });
+
+  assert.deepEqual(
+    effortOptionsForModel(catalogue, 'her-v3', 'deepseek-flash', {}, 'deepseek-api'),
+    ['off', 'high', 'max'],
+  );
+  assert.deepEqual(
+    effortOptionsForModel(catalogue, 'her-v3', 'deepseek-flash', {}, 'other-api'),
+    ['off'],
+  );
+  assert.deepEqual(effortOptionsForModel(catalogue, 'her-v3', 'deepseek-flash'), []);
+});
+
+test('Agent Provider choices remain isolated when grants are absent, revoked, or unavailable', () => {
+  const global = { 'her-v3': { providers: {
+    shared: { available: true, models: ['global-only'], model_efforts: { 'global-only': ['high'] } },
+  } } };
+  const allowed = [{ engine: 'her-v3', providers: {
+    shared: { available: true, models: ['agent-only'], model_efforts: { 'agent-only': [] } },
+    unavailable: { available: false, models: ['denied'], model_efforts: { denied: ['high'] } },
+    disabled: { available: true, status: 'disabled', models: ['disabled'] },
+  } }];
+  const effective = backendCatalogueForAgent(global, allowed);
+  assert.deepEqual(providerModelChoicesForBackend(effective, 'her-v3').map(item => item.model), ['agent-only']);
+  assert.deepEqual(effortOptionsForModel(effective, 'her-v3', 'agent-only', {}, 'shared'), []);
+  assert.deepEqual(effortOptionsForModel(effective, 'her-v3', 'global-only', {}, 'shared'), []);
+  assert.deepEqual(effortOptionsForModel(effective, 'her-v3', 'denied', {}, 'unavailable'), []);
+  for (const revoked of [[], [{ engine: 'her-v3' }], [{ engine: 'her-v3', providers: {} }]]) {
+    assert.deepEqual(providerModelChoicesForBackend(backendCatalogueForAgent(global, revoked), 'her-v3'), []);
+  }
+  assert.deepEqual(global['her-v3'].providers.shared.models, ['global-only']);
+});
+
+test('agent model choices include HASHI opt-ins before selection and stay Agent-scoped', () => {
+  const catalogue = normalizeBackendCatalogue({
+    backends: {
+      'codex-cli': {
+        models: ['gpt-5.6-sol', 'gpt-5.6-luna'],
+        default_model: 'gpt-5.6-sol',
+      },
+      'her': {
+        models: ['hashi_gateway:grok-4.3'],
+        allow_custom_models: true,
+      },
+    },
+  });
+  const allowed = [
+    {
+      engine: 'codex-cli', model: 'gpt-5.6-luna',
+      models: ['gpt-5.6-luna', 'agent-codex-model', ' agent-codex-model '],
+      default_model: 'agent-codex-default',
+    },
+    { engine: 'her', model: 'deepseek:deepseek-v4-flash' },
+  ];
+
+  assert.deepEqual(backendOptionsForAgent(allowed, 'codex-cli'), ['codex-cli', 'her']);
+  assert.deepEqual(modelChoicesForAgent(
+    catalogue,
+    allowed,
+    'codex-cli',
+    'gpt-5.6-luna',
+  ), [
+    { engine: 'codex-cli', model: 'gpt-5.6-sol' },
+    { engine: 'codex-cli', model: 'gpt-5.6-luna' },
+    { engine: 'codex-cli', model: 'agent-codex-model' },
+    { engine: 'codex-cli', model: 'agent-codex-default' },
+    { engine: 'her', model: 'hashi_gateway:grok-4.3' },
+    { engine: 'her', model: 'deepseek:deepseek-v4-flash' },
+  ]);
+  assert.equal(
+    preferredModelForBackend(catalogue, 'her', 'deepseek:deepseek-v4-flash'),
+    'deepseek:deepseek-v4-flash',
+  );
+  assert.deepEqual(modelChoicesForAgent(
+    catalogue,
+    [{ engine: 'codex-cli', model: 'gpt-5.6-luna' }],
+    'codex-cli',
+    'gpt-5.6-luna',
+  ), [
+    { engine: 'codex-cli', model: 'gpt-5.6-sol' },
+    { engine: 'codex-cli', model: 'gpt-5.6-luna' },
+  ]);
+});
+
+test('model choice identity preserves the backend for two-way selection', () => {
+  const encoded = encodeModelChoice('her', 'deepseek:deepseek-v4-flash');
+  assert.deepEqual(decodeModelChoice(encoded), {
+    engine: 'her',
+    model: 'deepseek:deepseek-v4-flash',
+  });
+  assert.equal(decodeModelChoice('not-json'), null);
+});
+
+test('model policy keeps the configured model when HASHI catalogue is temporarily unavailable', () => {
+  assert.deepEqual(modelOptionsForBackend({}, 'future-cli', {}, 'future-model'), ['future-model']);
+  assert.equal(
+    preferredModelForBackend({}, 'future-cli', 'future-model', {}),
+    'future-model',
+  );
+  assert.deepEqual(normalizeBackendCatalogue(null), {});
+});
+
+test('an explicitly empty account model list fails closed', () => {
+  const catalogue = normalizeBackendCatalogue({
+    backends: {
+      'grok-cli': {
+        models: ['grok-4.5'],
+        available_models: [],
+        default_model: 'grok-4.5',
+      },
+    },
+  });
+  assert.deepEqual(modelOptionsForBackend(catalogue, 'grok-cli', {}, 'grok-4.5'), []);
+  assert.equal(preferredModelForBackend(catalogue, 'grok-cli', 'grok-4.5'), '');
+  const effective = backendCatalogueForAgent(catalogue, [{
+    engine: 'grok-cli', model: 'grok-4.5', models: ['agent-model'],
+  }]);
+  assert.deepEqual(modelOptionsForBackend(effective, 'grok-cli'), []);
+  assert.deepEqual(modelChoicesForAgent(effective, [{ engine: 'grok-cli', model: 'agent-model' }]), []);
+});
+
+test('her-v2 internal sentinel is recognized and excluded from model choices', () => {
+  assert.equal(isHerSingleModelSentinel('role-configured'), true);
+  assert.equal(isHerSingleModelSentinel('gpt-5.4'), false);
+  assert.equal(isHerBackend('her-v2'), true);
+  assert.equal(isHerBackend('her-v2  '), true);
+  assert.equal(isHerBackend('codex-cli'), false);
+  assert.equal(isFixedRoleConfiguredBackend('her-v2'), true);
+  assert.equal(isFixedRoleConfiguredBackend('codex-cli'), false);
+  assert.equal(isFixedRoleConfiguredBackend('codex-cli', 'role-configured'), true);
+
+  const catalogue = normalizeBackendCatalogue({
+    backends: {
+      'her-v2': {
+        models: ['role-configured'],
+        default_model: 'role-configured',
+      },
+      'codex-cli': {
+        models: ['gpt-5.4'],
+        default_model: 'gpt-5.4',
+      },
+    },
+  });
+
+  assert.deepEqual(
+    modelChoicesForAgent(
+      catalogue,
+      [{ engine: 'her-v2', model: 'role-configured' }],
+      'her-v2',
+      'role-configured',
+    ),
+    [],
+  );
+  assert.deepEqual(
+    modelChoicesForAgent(
+      catalogue,
+      [
+        { engine: 'her-v2', model: 'role-configured' },
+        { engine: 'codex-cli', model: 'gpt-5.4' },
+      ],
+      'her-v2',
+      'role-configured',
+    ),
+    [{ engine: 'codex-cli', model: 'gpt-5.4' }],
+  );
+  assert.equal(
+    preferredModelForBackend(catalogue, 'her-v2', 'role-configured'),
+    'role-configured',
+  );
+  assert.equal(
+    preferredModelForBackend(catalogue, 'her-v2', ''),
+    'role-configured',
+  );
+  assert.equal(
+    preferredModelForBackend({}, 'her-v2', ''),
+    'role-configured',
+  );
+});
+
+test('backend command omits the her-v2 sentinel but keeps ordinary engine/model pairs', () => {
+  assert.equal(backendCommandFor('her-v2', 'role-configured'), '/backend her-v2');
+  assert.equal(backendCommandFor('codex-cli', 'gpt-5.4'), '/backend codex-cli gpt-5.4');
+  assert.equal(backendCommandFor('', 'gpt-5.4'), '');
+});
+
+test('creation metadata preserves FC effort identifiers from the catalogue', () => {
+  const catalogue = normalizeBackendCatalogue({
+    backends: {
+      'her-v2': {
+        models: ['role-configured'],
+        default_model: 'role-configured',
+        efforts: ['zero', 'low', 'medium'],
+        default_effort: 'medium',
+        creation: {
+          mode: 'effort',
+        },
+      },
+      'codex-cli': { models: ['gpt-5.6-sol'], default_model: 'gpt-5.6-sol', efforts: ['medium'] },
+    },
+  });
+  assert.equal(creationModeForBackend(catalogue, 'her-v2'), 'effort');
+  assert.equal(creationModeForBackend(catalogue, 'codex-cli'), 'model');
+  assert.equal(creationModeForBackend(catalogue, 'unknown'), 'model');
+  assert.deepEqual(creationEffortsForBackend(catalogue, 'her-v2'), ['zero', 'low', 'medium']);
+  assert.equal(defaultCreationEffortForBackend(catalogue, 'her-v2'), 'medium');
+  assert.deepEqual(creationEffortsForBackend(catalogue, 'codex-cli'), []);
+  assert.equal(defaultCreationEffortForBackend(catalogue, 'codex-cli'), '');
+});
+
+test('creation helpers stay safe on schema v1 catalogues without creation metadata', () => {
+  const catalogue = normalizeBackendCatalogue({
+    backends: {
+      'her-v2': { models: ['role-configured'], default_model: 'role-configured' },
+      'codex-cli': { models: ['gpt-5.6-sol'] },
+    },
+  });
+  assert.equal(creationModeForBackend(catalogue, 'her-v2'), 'none');
+  assert.equal(creationModeForBackend(catalogue, 'codex-cli'), 'model');
+  assert.deepEqual(creationEffortsForBackend(catalogue, 'her-v2'), []);
+  assert.equal(defaultCreationEffortForBackend(catalogue, 'her-v2'), '');
+  assert.deepEqual(creationBackendOptions(catalogue), []);
+});
+
+test('agent creation uses the selected instance creation catalogue without changing runtime choices', () => {
+  const payload = {
+    backends: {
+      'ollama-api': {
+        models: ['runtime-model'],
+        creation: { mode: 'model' },
+      },
+      'her-v3': {
+        creation: { mode: 'provider_model' },
+        providers: {},
+      },
+    },
+    creation: {
+      allowed_backends: ['codex-cli', 'her-v3', 'unavailable'],
+      backends: {
+        'codex-cli': {
+          available: true,
+          models: ['gpt-6-astra'],
+          creation: { mode: 'model' },
+        },
+        'her-v3': {
+          available: true,
+          creation: { mode: 'provider_model' },
+          providers: {
+            'ollama-api': {
+              available: true,
+              models: ['remote-model'],
+              model_efforts: { 'remote-model': ['off', 'high'] },
+            },
+          },
+        },
+        unavailable: {
+          available: false,
+          models: ['disabled-model'],
+          creation: { mode: 'model' },
+        },
+        ignored: {
+          available: true,
+          models: ['not-allowed'],
+          creation: { mode: 'model' },
+        },
+      },
+    },
+  };
+
+  const runtimeCatalogue = normalizeBackendCatalogue(payload);
+  const creationCatalogue = normalizeCreationBackendCatalogue(payload);
+
+  assert.deepEqual(Object.keys(runtimeCatalogue), ['ollama-api', 'her-v3']);
+  assert.deepEqual(creationBackendOptions(creationCatalogue), ['codex-cli', 'her-v3']);
+  assert.deepEqual(
+    creationProviderOptions(creationCatalogue, 'her-v3').map(row => ({ id: row.id, models: row.models })),
+    [{ id: 'ollama-api', models: ['remote-model'] }],
+  );
+});
+
+test('agent creation is exposed only by explicit backend capability metadata', () => {
+  const catalogue = normalizeBackendCatalogue({
+    backends: {
+      'her-v2': {
+        efforts: ['zero', 'low', 'medium'],
+        creation: {
+          mode: 'effort',
+        },
+      },
+      'codex-cli': { creation: { mode: 'model' } },
+      legacy: { models: ['old-model'] },
+      disabled: { creation: { mode: 'none' } },
+      malformed: { creation: { mode: 'effort' }, efforts: [] },
+    },
+  });
+  assert.deepEqual(creationBackendOptions(catalogue), ['her-v2', 'codex-cli']);
+});
+
+test('HERV3 creation projects only available provider/model choices and their exact effort', () => {
+  const catalogue = normalizeBackendCatalogue({ backends: {
+    'her-v3': { creation: { mode: 'provider_model' }, providers: {
+      'provider-a': { available: true, models: ['shared-model'], model_efforts: { 'shared-model': ['off', 'high'] } },
+      'provider-b': { available: true, models: ['shared-model'], model_efforts: { 'shared-model': ['low'] } },
+      disabled: { available: false, models: ['unusable'] },
+    } },
+  } });
+  assert.deepEqual(creationBackendOptions(catalogue), ['her-v3']);
+  assert.deepEqual(creationProviderOptions(catalogue, 'her-v3').map(row => row.id), ['provider-a', 'provider-b']);
+  assert.deepEqual(effortOptionsForModel(catalogue, 'her-v3', 'shared-model', {}, 'provider-a'), ['off', 'high']);
+  assert.deepEqual(effortOptionsForModel(catalogue, 'her-v3', 'shared-model', {}, 'provider-b'), ['low']);
+  assert.deepEqual(effortOptionsForModel(catalogue, 'her-v3', 'shared-model'), []);
+});
+
+test('creation helpers tolerate malformed creation metadata', () => {
+  const catalogue = normalizeBackendCatalogue({
+    backends: {
+      'her-v2': {
+        models: ['role-configured'],
+        efforts: [null, 'low', 'low', ''],
+        default_effort: 'missing',
+        creation: { mode: 'effort' },
+      },
+    },
+  });
+  assert.deepEqual(creationEffortsForBackend(catalogue, 'her-v2'), ['low']);
+  assert.equal(defaultCreationEffortForBackend(catalogue, 'her-v2'), 'low');
+});
+
+test('Agent model choices inherit the catalogue unless HASHI supplies an explicit restriction', () => {
+  const catalogue = { 'codex-cli': { models: ['existing', 'new-model'] } };
+  const backend = { engine: 'codex-cli', model: 'existing', models: ['instance-preview'] };
+  assert.deepEqual(modelChoicesForAgent(catalogue, [backend], 'codex-cli', 'existing'), [
+    { engine: 'codex-cli', model: 'existing' },
+    { engine: 'codex-cli', model: 'new-model' },
+    { engine: 'codex-cli', model: 'instance-preview' },
+  ]);
+  assert.deepEqual(modelChoicesForAgent(catalogue,
+    [{ ...backend, available_models: ['new-model'] }], 'codex-cli', 'existing'), [
+    { engine: 'codex-cli', model: 'new-model' },
+  ]);
+  assert.deepEqual(modelChoicesForAgent(catalogue,
+    [{ ...backend, available_models: [] }], 'codex-cli', 'existing'), []);
+});
+

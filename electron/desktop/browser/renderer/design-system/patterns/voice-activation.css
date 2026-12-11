@@ -1,0 +1,102 @@
+/* Voice capture and activation settings — APT-UI-DS-001 settings pattern. */
+
+#view-voice-agent .voice-settings-form > .voice-activation-settings {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns:
+    minmax(
+      var(--ui-layout-size-control-panel-form-label-minimum),
+      var(--ui-layout-size-control-panel-form-label-maximum)
+    )
+    minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ui-space-3) var(--ui-space-4);
+  margin-block: var(--ui-space-3);
+  padding-block: var(--ui-space-4);
+  border-block: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+}
+
+.voice-activation-settings > h3,
+.voice-activation-settings > .voice-activation-intro,
+.voice-activation-settings > .voice-activation-order,
+.voice-activation-settings > .voice-confirmation-sounds-setting,
+.voice-activation-settings > .voice-activation-guidance,
+.voice-activation-settings > .actions,
+.voice-activation-settings > .status-line {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.voice-activation-settings > .voice-confirmation-sounds-setting > input {
+  width: auto;
+  margin-top: var(--ui-space-1);
+}
+
+.voice-confirmation-sounds-setting > span {
+  display: grid;
+  gap: var(--ui-space-1);
+}
+
+.voice-confirmation-sounds-setting small {
+  color: var(--ui-text-muted);
+}
+
+.voice-activation-settings > h3 {
+  font-size: var(--ui-font-size-section-title);
+  line-height: var(--ui-line-height-section-title);
+}
+
+.voice-activation-settings input,
+.voice-activation-settings select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.voice-activation-field {
+  min-width: 0;
+}
+
+.voice-activation-field > input {
+  margin: 0;
+}
+
+.voice-activation-field-error {
+  margin: var(--ui-space-1) 0 0;
+  color: var(--ui-status-danger);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.voice-activation-order {
+  color: var(--ui-text-primary);
+  font-weight: var(--ui-font-weight-label);
+}
+
+.voice-activation-settings > .actions {
+  margin-top: var(--ui-space-1);
+}
+
+.voice-activation-test-phrase {
+  display: block;
+  padding: var(--ui-space-4);
+  color: var(--ui-text-primary);
+  background: var(--ui-surface-panel);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  border-radius: var(--ui-radius-control);
+  font-size: var(--ui-font-size-section-title);
+  font-weight: var(--ui-font-weight-label);
+  line-height: var(--ui-line-height-section-title);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.voice-activation-record[data-recording="true"] {
+  color: var(--ui-status-danger);
+  border-color: var(--ui-status-danger);
+}
+
+@media (max-width: 879px) {
+  #view-voice-agent .voice-settings-form > .voice-activation-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

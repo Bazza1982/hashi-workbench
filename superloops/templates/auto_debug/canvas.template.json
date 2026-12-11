@@ -1,0 +1,116 @@
+{
+  "schema": "hashi_superloop_canvas_semantics/v1",
+  "title": "Auto Debug: Diagnose, Review, Repair, and Prove",
+  "summary": "A bounded debug workflow from user-visible symptom through independent review, implementation, runtime parity, real capability smoke, blocker repair, and final approval.",
+  "layout": {
+    "direction": "left_to_right"
+  },
+  "stages": [
+    { "id": "intake", "title": "Intake", "order": 10 },
+    { "id": "diagnosis", "title": "Diagnosis", "order": 20 },
+    { "id": "review_scope", "title": "Review and Scope", "order": 30 },
+    { "id": "implementation", "title": "Implementation", "order": 40 },
+    { "id": "verification", "title": "Verification", "order": 50 },
+    { "id": "runtime_acceptance", "title": "Runtime Acceptance", "order": 60 },
+    { "id": "closeout", "title": "Closeout", "order": 70 }
+  ],
+  "roles": [
+    {
+      "id": "orchestrator",
+      "title": "Orchestrator",
+      "kind": "agent",
+      "instructions": "Own design intent, scope, integration, live validation, and final closeout."
+    },
+    {
+      "id": "debug_worker",
+      "title": "Debug Worker",
+      "kind": "agent",
+      "instructions": "Own evidence-led diagnosis and the approved bounded implementation."
+    },
+    {
+      "id": "reviewer",
+      "title": "Independent Reviewer",
+      "kind": "agent",
+      "instructions": "Review the diagnosis, implementation plan, resulting diff, and acceptance evidence independently."
+    },
+    {
+      "id": "subject_agent",
+      "title": "Subject Agent or Runtime",
+      "kind": "system",
+      "instructions": "The real user-visible capability under test."
+    },
+    {
+      "id": "human_owner",
+      "title": "Human Owner",
+      "kind": "human",
+      "instructions": "Approve consequential implementation scope and final acceptance."
+    }
+  ],
+  "tasks": {
+    "step-001": { "stage": "intake", "kind": "task", "order": 10 },
+    "step-002": { "stage": "intake", "kind": "task", "order": 20 },
+    "step-003": { "stage": "diagnosis", "kind": "task", "order": 30 },
+    "step-004": {
+      "stage": "review_scope",
+      "kind": "approval",
+      "order": 40,
+      "approval": {
+        "preset": "independent_agent",
+        "requester_role": "debug_worker",
+        "approver_role": "reviewer",
+        "question": "Does the diagnosis and proposed plan match the locked design intent and safety boundary?"
+      }
+    },
+    "step-005": {
+      "stage": "review_scope",
+      "kind": "approval",
+      "order": 50,
+      "approval": {
+        "preset": "human",
+        "requester_role": "orchestrator",
+        "approver_role": "human_owner",
+        "question": "Approve this bounded implementation scope and rollback plan?"
+      }
+    },
+    "step-006": { "stage": "implementation", "kind": "task", "order": 60 },
+    "step-007": { "stage": "verification", "kind": "task", "order": 70 },
+    "step-008": {
+      "stage": "verification",
+      "kind": "approval",
+      "order": 80,
+      "approval": {
+        "preset": "independent_agent",
+        "requester_role": "debug_worker",
+        "approver_role": "reviewer",
+        "question": "Does the resulting implementation and test evidence have no review blocker?"
+      }
+    },
+    "step-009": {
+      "stage": "runtime_acceptance",
+      "kind": "task",
+      "order": 90,
+      "condition": "Required when the issue involves a service, launcher, scheduler, watchdog, restart, remote supervisor, or persisted runtime context."
+    },
+    "step-010": { "stage": "runtime_acceptance", "kind": "task", "order": 100 },
+    "step-011": { "stage": "closeout", "kind": "task", "order": 110 },
+    "step-012": {
+      "stage": "closeout",
+      "kind": "task",
+      "order": 120,
+      "condition": "Run only when testing, review, parity, live capability, or reply classification reveals a blocker.",
+      "retry_to": ["step-007"]
+    },
+    "step-013": {
+      "stage": "closeout",
+      "kind": "approval",
+      "order": 130,
+      "condition": "No blocker remains and all applicable runtime and capability checks have passed.",
+      "approval": {
+        "preset": "agent_then_human",
+        "requester_role": "orchestrator",
+        "approver_role": "human_owner",
+        "question": "Accept the verified fix and close this debug loop?"
+      }
+    }
+  }
+}

@@ -1,0 +1,131 @@
+.vd-mode{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;gap:8px;overflow:hidden;padding:12px;background:var(--ui-surface-panel,var(--ui-surface-app));color:var(--ui-text-primary);border:1px solid var(--ui-border);border-radius:var(--ui-radius-card,10px)}
+.vd-image-wrap canvas{display:block;max-width:none;user-select:none;pointer-events:none}
+.vd-heading,.vd-toolbar,.vd-touch-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.vd-heading h1{font-size:18px;margin:0}.vd-heading>button:first-of-type{margin-inline-start:auto}.vd-heading-icon{display:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.vd-mode.is-touch .vd-heading-icon{display:block}.vd-mode.is-touch .vd-heading-label{display:none}.vd-mode.is-touch .vd-heading>button{box-sizing:border-box;width:44px;min-width:44px;height:44px;min-height:44px;padding:0}.vd-hint{margin:0;color:var(--ui-text-secondary);font-size:12px}.vd-toolbar{flex-shrink:0}.vd-toolbar label{display:flex;gap:6px;align-items:center}.vd-mode button,.vd-mode select{min-height:36px}.vd-mode button[aria-pressed=true]{outline:2px solid var(--ui-accent);outline-offset:-2px}.vd-surface{flex:1;min-width:0;min-height:150px;overflow:auto;background:var(--ui-surface-inset,var(--ui-surface-app));position:relative;border:1px solid var(--ui-border);border-radius:6px}.vd-surface:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}.vd-image-wrap{position:relative;margin:auto;flex-shrink:0;touch-action:none;user-select:none}.vd-image-wrap img{display:block;max-width:none;user-select:none;pointer-events:none}.vd-remote-cursor{position:absolute;width:15px;height:19px;pointer-events:none;fill:var(--ui-text-primary);stroke:var(--ui-surface-app);stroke-width:1.5}.vd-aim{position:absolute;width:16px;height:16px;border:2px dashed var(--ui-accent);border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}.vd-loading{display:block;text-align:center;padding:30px}.vd-error{padding:8px;border:1px solid var(--ui-border);border-inline-start:3px solid var(--ui-status-danger,var(--ui-accent));font-size:13px}.vd-targets{overflow:auto;display:flex;flex-direction:column;align-items:stretch;gap:12px}.vd-target{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:16px;text-align:start}.vd-target span{overflow-wrap:anywhere}.vd-text-input{display:flex;flex-wrap:wrap;align-items:end;gap:8px}.vd-text-input .vd-text-compose{flex:1;min-width:180px;font-size:12px}.vd-text-input textarea{display:block;width:100%;min-height:64px;max-height:140px;resize:vertical}.vd-shortcut-picker{display:flex;align-items:center;gap:6px;font-size:12px}.vd-shortcut-picker select{max-width:min(260px,70vw)}.vd-touch-controls span{font-size:11px;color:var(--ui-text-secondary)}
+.vd-display-picker{position:relative;z-index:4}.vd-display-picker>summary{box-sizing:border-box;display:flex;align-items:center;gap:8px;min-height:36px;padding:6px 10px;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-surface-panel,var(--ui-surface-app));color:var(--ui-text-primary);cursor:pointer;list-style:none;white-space:nowrap}.vd-display-picker>summary::-webkit-details-marker{display:none}.vd-display-picker>summary::after{content:'▾';color:var(--ui-text-secondary)}.vd-display-picker[open]>summary::after{transform:rotate(180deg)}.vd-display-menu{position:absolute;top:calc(100% + 6px);inset-inline-start:0;display:grid;gap:8px;min-width:270px;padding:10px;border:1px solid var(--ui-border);border-radius:10px;background:var(--ui-surface-panel,var(--ui-surface-app));box-shadow:0 8px 24px #0004}.vd-display-menu>label{display:flex;align-items:center;gap:8px;min-height:34px;padding:2px 4px;white-space:nowrap}.vd-display-menu input{width:18px;height:18px}.vd-display-actions{display:flex;gap:6px}.vd-display-actions button{flex:1;min-height:32px}.vd-toolbar:has(.vd-display-picker[open]){overflow:visible}
+.is-mobile .vd-mode{padding:8px;gap:6px;padding-bottom:calc(8px + env(safe-area-inset-bottom))}.is-mobile .vd-mode button,.is-mobile .vd-mode select{min-height:44px}.is-mobile .vd-toolbar{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding:2px}.is-mobile .vd-toolbar>*{flex-shrink:0}.is-mobile .vd-hint{font-size:11px}.is-mobile .vd-heading h1{font-size:16px}.is-mobile .vd-surface{min-height:120px}
+.is-mobile .vd-display-picker>summary,.vd-mode.is-touch .vd-display-picker>summary{min-height:44px}.is-mobile .vd-display-menu,.vd-mode.is-touch .vd-display-menu{min-width:min(300px,calc(100vw - 24px))}
+.vd-session{display:flex;flex:1;flex-direction:column;gap:8px;min-width:0;min-height:0}
+.vd-connection{display:inline-flex;align-items:center;gap:8px;min-width:0;color:var(--ui-text-secondary);font-size:13px}
+.vd-connection strong{color:var(--ui-text-primary);font-size:14px;overflow-wrap:anywhere}
+.vd-connection-panel{display:grid;justify-items:start;align-content:start;gap:12px;flex:1;min-height:150px;padding:24px;border:1px solid var(--ui-border);border-radius:var(--ui-radius-card,10px);background:var(--ui-surface-inset,var(--ui-surface-app))}
+.vd-connection-panel p{margin:0;color:var(--ui-text-secondary)}
+
+.vd-mode.vd-page-fullscreen-shell{position:fixed;inset:0;z-index:var(--ui-z-index-critical);box-sizing:border-box;border:0;border-radius:0;width:100vw;height:100dvh;padding:0;gap:0}
+.vd-page-fullscreen-shell.is-mobile button,.vd-page-fullscreen-shell.is-mobile select{min-height:44px}
+/* Keep app notices visible without covering desktop controls. Other views retain their notification layout. */
+.app:is(.is-mobile,.is-regular,.is-wide):has(> .vd-mode) > .feedback-banner-host{position:relative;top:auto;inset-inline:auto;order:-1;width:auto;max-height:25dvh;flex-shrink:0;margin:8px}
+.vd-mode.is-touch button,.vd-mode.is-touch select{min-height:44px}
+.vd-mode.is-touch .vd-toolbar{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding:2px}
+.vd-mode.is-touch .vd-toolbar>*{flex-shrink:0}
+.is-mobile .vd-toolbar:has(.vd-display-picker[open]),.vd-mode.is-touch .vd-toolbar:has(.vd-display-picker[open]){overflow:visible}
+
+
+/* The frame owns the viewport; the small control handle is the only resting overlay. */
+.vd-session.is-immersive{position:relative;isolation:isolate;box-sizing:border-box;width:100%;height:100%;padding:0;gap:0;overflow:hidden;background:#080d12;color:var(--ui-text-primary)}
+.vd-session:fullscreen{box-sizing:border-box;width:100vw;height:100vh;padding:0;gap:0;background:#080d12;color:var(--ui-text-primary)}
+.vd-session.is-immersive>.vd-surface{display:flex;width:100%;height:100%;min-height:0;border:0;border-radius:0;background:#080d12}
+.vd-stage{position:relative;display:flex;flex:1;min-width:0;min-height:0;overflow:hidden}
+.vd-stage>.vd-surface{flex:1;min-width:0;min-height:0}
+.vd-session.is-immersive .vd-stage{position:absolute;inset:0;display:block}
+.vd-session.is-immersive .vd-stage>.vd-surface{display:flex;width:100%;height:100%;min-height:0;border:0;border-radius:0;background:#080d12}
+
+.vd-dock{position:absolute;z-index:7;width:0;height:0;pointer-events:none;touch-action:none;--vd-ctl-h:36px;--vd-ctl-gap:6px}
+/* Desktop quick row: five columns, two rows of the same control height and gap
+   as the rest of the dock so the aligned grid contract still holds. */
+.vd-quick-actions{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--vd-ctl-gap)}
+.vd-quick-actions>button{box-sizing:border-box;height:var(--vd-ctl-h);min-height:var(--vd-ctl-h);padding:0 2px;font-size:10px;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vd-dock-pill,.vd-dock-panel{pointer-events:auto}
+.vd-dock-pill{position:absolute;left:0;top:0;display:flex;align-items:stretch;height:32px;border:1px solid var(--ui-border);border-radius:999px;background:color-mix(in srgb,var(--ui-surface-panel,#182332) 95%,transparent);box-shadow:0 4px 18px #0006;backdrop-filter:blur(8px);overflow:hidden}
+.vd-dock-toggle{display:flex;align-items:center;gap:6px;height:100%;min-height:0;padding:0 9px;border:0;border-radius:999px 0 0 999px;background:transparent;color:var(--ui-text-primary);cursor:grab;touch-action:none}
+.vd-dock-toggle:active{cursor:grabbing}
+.vd-dock-view{display:inline-flex;align-items:center;justify-content:center;width:32px;min-height:0;padding:0;border:0;border-inline-start:1px solid var(--ui-border);border-radius:0 999px 999px 0;background:transparent;color:var(--ui-text-secondary);touch-action:manipulation}
+.vd-dock-view svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.vd-dock-grip{flex-shrink:0;width:10px;height:16px;background-image:radial-gradient(currentColor 1.1px,transparent 1.2px);background-size:4px 4px;background-position:center;opacity:.65}
+.vd-dock-sliders{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;opacity:.85}
+.vd-dock-chevron{width:10px;height:10px;fill:none;stroke:currentColor;stroke-width:1.5;transition:transform .18s}
+.vd-dock-chevron.is-open{transform:rotate(180deg)}
+.vd-dock-dot{width:7px;height:7px;border-radius:50%;background:var(--ui-text-secondary);box-shadow:0 0 0 2px color-mix(in srgb,currentColor 12%,transparent)}
+.vd-dock-dot.is-live{background:var(--ui-status-ok,#38b26b)}
+.vd-dock-dot.is-ok{background:var(--ui-accent,#5aa9ff)}
+.vd-dock-dot.is-error{background:var(--ui-status-danger,#e5484d)}
+
+.vd-dock-panel{position:absolute;box-sizing:border-box;container-type:inline-size;display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--ui-border);border-radius:12px;background:color-mix(in srgb,var(--ui-surface-panel,#182332) 97%,transparent);box-shadow:0 12px 36px #0007;backdrop-filter:blur(10px);overscroll-behavior:contain}
+.vd-dock-primary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:var(--vd-ctl-gap)}
+.vd-dock-primary>.vd-dock-move{grid-area:1/1}
+.vd-dock-nav{display:flex;align-items:center;gap:var(--vd-ctl-gap);min-width:0;grid-area:1/2}
+.vd-dock-nav>.vd-display-picker{flex:1 1 auto;min-width:0}
+.vd-dock-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--vd-ctl-gap);grid-area:2/1/3/4}
+.vd-dock-actions>:first-child:nth-last-child(2){grid-column:span 2}
+.vd-dock-actions>:only-child{grid-column:1/-1}
+/* A phone-width panel has no room for the nav and the icon group on one line:
+   stack them instead of squeezing the display picker into an unreadable stub. */
+@container (max-width:340px){.vd-dock-primary{grid-template-columns:auto minmax(0,1fr)}
+.vd-dock-primary>.vd-dock-tools{grid-area:2/1/3/3;justify-self:stretch;gap:var(--vd-ctl-gap)}
+.vd-dock-primary>.vd-dock-tools>.vd-dock-icon-btn{flex:1 1 0;width:auto;min-width:0}
+.vd-dock-actions{grid-area:3/1/4/3}}
+.vd-dock-panel .vd-touch-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--vd-ctl-gap)}
+.vd-dock-tools{display:flex;align-items:center;gap:2px;grid-area:1/3}
+.vd-dock-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:30px;min-height:0;padding:0;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--ui-text-secondary)}
+.vd-dock-icon-btn:hover,.vd-dock-view:hover{background:var(--ui-surface-hover,var(--ui-surface-panel));color:var(--ui-text-primary)}
+.vd-dock-icon-btn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.vd-dock-icon-btn[aria-pressed=true]{color:var(--ui-accent);background:color-mix(in srgb,var(--ui-accent) 14%,transparent)}
+.vd-dock-move{display:inline-flex;align-items:center;justify-content:center;width:18px;height:var(--vd-ctl-h);min-height:0;padding:0;border:0;border-radius:6px;background:transparent;color:var(--ui-text-secondary);cursor:grab;touch-action:none}
+.vd-dock-move:active{cursor:grabbing}
+.vd-dock-extra{display:flex;flex-direction:column;gap:6px;max-height:min(40vh,300px);overflow:auto;overscroll-behavior:contain;padding-top:6px;border-top:1px solid var(--ui-border)}
+.vd-dock-extra .vd-toolbar{flex-wrap:wrap;gap:6px;overflow:visible;max-width:100%;padding:0}
+.vd-dock-extra .vd-toolbar label{min-width:0}
+.vd-dock-extra .vd-toolbar select{max-width:min(240px,60vw)}
+.vd-dock-panel .vd-text-input{gap:6px}
+.vd-dock-panel .vd-text-input .vd-text-compose{flex-basis:100%;min-width:0}
+.vd-dock-panel .vd-text-input input,.vd-dock-panel .vd-text-input textarea{box-sizing:border-box;max-width:100%;width:100%}
+.vd-dock-panel .vd-text-input textarea{min-height:52px;max-height:96px}
+.vd-stage-notices{position:absolute;inset-block-start:8px;inset-inline:8px;z-index:3;display:flex;flex-direction:column;gap:4px;pointer-events:none}.vd-stage-notices>*{margin:0;padding:6px 8px;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-surface-panel,var(--ui-surface-app));font-size:12px;pointer-events:none}
+.vd-dock-note{margin:0;font-size:11px;color:var(--ui-status-ok,var(--ui-accent))}
+.vd-dock .vd-notices{display:flex;flex-direction:column;gap:4px;align-items:stretch;max-height:min(30vh,180px);overflow:auto;overscroll-behavior:contain}
+.vd-dock .vd-notices>*{margin:0;padding:6px 8px;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-surface-panel,var(--ui-surface-app));font-size:12px}
+
+.vd-mode .vd-dock .vd-dock-pill button{min-height:0;height:100%}
+/* One rhythm: every dock control is exactly one row tall, so rows share a baseline. */
+/* The single control height belongs to the dock grid only. The display picker's
+   menu and the phone sheet live inside the panel too, and their 16:9 previews
+   keep their own size. */
+.vd-mode .vd-dock .vd-dock-primary>.vd-dock-move,
+.vd-mode .vd-dock .vd-dock-nav>button,.vd-mode .vd-dock .vd-dock-nav>.vd-display-picker>summary,
+.vd-mode .vd-dock .vd-dock-tools>.vd-dock-icon-btn,.vd-mode .vd-dock .vd-dock-actions>button,
+.vd-mode .vd-dock .vd-touch-controls>button{box-sizing:border-box;height:var(--vd-ctl-h);min-height:var(--vd-ctl-h)}
+.vd-mode .vd-dock .vd-dock-nav>.vd-display-picker>summary{justify-content:center;padding-block:0;min-width:0}
+.vd-mode.is-touch .vd-dock .vd-dock-pill,.vd-page-fullscreen-shell.is-mobile .vd-dock .vd-dock-pill{height:44px}
+.vd-mode.is-touch .vd-dock .vd-dock-pill button,.vd-page-fullscreen-shell.is-mobile .vd-dock .vd-dock-pill button{min-height:0;height:100%}
+.vd-mode.is-touch .vd-dock,.vd-page-fullscreen-shell.is-mobile .vd-dock{--vd-ctl-h:48px}
+.vd-mode.is-touch .vd-dock .vd-dock-panel .vd-dock-icon-btn,.vd-page-fullscreen-shell.is-mobile .vd-dock .vd-dock-panel .vd-dock-icon-btn,
+.vd-mode.is-touch .vd-dock .vd-dock-panel .vd-dock-move,.vd-page-fullscreen-shell.is-mobile .vd-dock .vd-dock-panel .vd-dock-move{min-height:0;height:var(--vd-ctl-h);width:var(--vd-ctl-h)}
+.vd-mode.is-touch .vd-dock .vd-dock-extra .vd-toolbar,.vd-page-fullscreen-shell.is-mobile .vd-dock .vd-dock-extra .vd-toolbar{flex-wrap:wrap;overflow:visible}
+@media (prefers-reduced-motion:no-preference){.vd-dock-toggle:hover,.vd-dock-move:hover{color:var(--ui-text-primary)}}
+.vd-display-card[data-current]{border-color:var(--ui-accent);box-shadow:inset 0 0 0 1px var(--ui-accent)}.vd-display-name{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 6px;font-size:11px;min-width:0}.vd-display-name>span{overflow-wrap:anywhere;min-width:0}.vd-display-name button{min-height:36px;width:36px;flex-shrink:0}.vd-display-sheet .vd-display-name button{min-height:44px;width:44px}.vd-display-rename{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;padding:4px}.vd-display-rename input{width:100%;min-width:0;box-sizing:border-box}.vd-display-rename small{grid-column:1/-1}.vd-display-preview-age{position:absolute;inset-inline-end:4px;bottom:4px;padding:2px 4px;border-radius:3px;background:var(--ui-surface-panel);color:var(--ui-text-secondary);font-size:10px}.vd-display-open{position:relative}.vd-display-picker>summary{flex-direction:column;gap:1px;min-width:104px}.vd-display-picker>summary small{font-size:10px;color:var(--ui-text-secondary)}.vd-display-picker>summary::after{position:absolute;right:5px;top:6px}.vd-display-menu{box-sizing:border-box;width:min(570px,calc(100vw - 28px));min-width:280px;padding:0;display:flex;flex-direction:column;max-height:75dvh;overflow:hidden}.vd-display-menu-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;border-bottom:1px solid var(--ui-border);flex-shrink:0}.vd-display-menu-header button{font-size:22px;width:36px;min-height:36px}.vd-display-menu-body{display:grid;gap:8px;overflow:auto;overscroll-behavior:contain;padding:10px}.vd-display-map{display:block;width:100%;height:130px;background:var(--ui-surface-inset,var(--ui-surface-app));border-radius:6px}.vd-display-map g{cursor:pointer}.vd-display-map rect{fill:var(--ui-surface-panel);stroke:var(--ui-text-secondary);stroke-width:1.5px}.vd-display-map g[aria-pressed=true] rect,.vd-display-map g:focus rect{stroke:var(--ui-accent);stroke-width:3px}.vd-display-map text{fill:var(--ui-text-primary);pointer-events:none}.vd-display-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.vd-display-card{display:flex;flex-direction:column;min-width:0;border:1px solid var(--ui-border);border-radius:7px;overflow:hidden}.vd-display-card label{display:flex;align-items:center;gap:6px;padding:6px;font-size:11px;min-height:32px}.vd-display-card input{flex-shrink:0}.vd-display-card span{overflow-wrap:anywhere;white-space:normal}.vd-display-open{display:flex;align-items:center;justify-content:center;border:0;border-top:1px solid var(--ui-border);border-radius:0;aspect-ratio:16/9;min-width:0;width:100%;padding:0;overflow:hidden;background:var(--ui-surface-inset,var(--ui-surface-app));color:var(--ui-text-primary)}.vd-display-thumbnail{display:block;max-width:100%;max-height:110px;width:100%;height:auto;object-fit:contain;pointer-events:none}.vd-display-placeholder{font-size:13px}.vd-display-preview-hint{margin:0;font-size:11px;color:var(--ui-text-secondary)}dialog.vd-display-sheet{position:fixed;inset:auto 0 0;margin:0;width:100vw;max-width:100vw;min-width:0;max-height:80dvh;border:1px solid var(--ui-border);border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom);background:var(--ui-surface-panel,#182332);color:var(--ui-text-primary)}dialog.vd-display-sheet:not([open]){display:none}dialog.vd-display-sheet::backdrop{background:#0006}.vd-display-sheet button{min-height:44px}.vd-display-sheet .vd-display-map{height:100px}.vd-display-sheet .vd-display-menu-body{min-height:0}.vd-display-sheet .vd-display-actions button{flex:1}.vd-display-sheet .vd-display-card label{min-height:36px}
+
+.vd-zoom-value{font-size:12px;color:var(--ui-text-secondary);min-width:38px;text-align:center}
+.vd-display-menu.is-up{top:auto;bottom:calc(100% + 6px)}
+
+/* Editable carrier for the local input method. It has to be focusable so the
+   browser starts composition, and invisible because it never holds text: only
+   committed characters leave this machine. */
+.vd-ime-carrier{position:absolute;left:0;top:0;width:1px;height:1px;padding:0;border:0;margin:0;opacity:0;color:transparent;background:transparent;resize:none;overflow:hidden;pointer-events:none;z-index:-1}
+.vd-ime-picker{display:flex;align-items:center;gap:6px;font-size:12px}
+/* Bidirectional clipboard: hidden file picker, drop hint, pulled-item card. */
+.vd-file-input{display:none}
+.vd-drop-hint{position:absolute;inset:8px;z-index:4;display:flex;align-items:center;justify-content:center;padding:12px;text-align:center;border:2px dashed var(--ui-accent);border-radius:var(--ui-radius-card);background:var(--ui-surface-app);color:var(--ui-text-primary);font-size:13px;pointer-events:none}
+.vd-clipboard-card{position:absolute;inset-block-end:8px;inset-inline:8px;z-index:4;display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--ui-border);border-radius:var(--ui-radius-card);background:var(--ui-surface-panel);color:var(--ui-text-primary);font-size:12px}
+.vd-clipboard-card img{max-height:96px;max-width:40%;object-fit:contain;border-radius:6px}
+.vd-clipboard-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ui-text-secondary)}
+.vd-clipboard-card button,.vd-clipboard-save{flex:0 0 auto;padding:2px 8px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-surface-inset);color:inherit;font:inherit;text-decoration:none;cursor:pointer}
+.vd-clipboard-card button:hover,.vd-clipboard-save:hover{background:var(--ui-surface-hover)}
+
+/* Engine HUD: measured frame rate, capture latency and bandwidth. Tabular
+   digits keep the line from jittering while the numbers change. */
+.vd-hud {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+  opacity: 0.78;
+  white-space: nowrap;
+}
+.vd-inline-action{margin-inline-start:8px;padding:2px 8px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-surface-inset);color:inherit;font:inherit;cursor:pointer}.vd-inline-action:hover:enabled{background:var(--ui-surface-hover)}

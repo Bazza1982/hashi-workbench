@@ -1,0 +1,21 @@
+{
+  "contract_version": "1.0.0",
+  "registry_id": "tbr_62e89bea-4a8f-493e-ae7b-698ed2bdb302",
+  "bindings": [
+    {
+      "binding_id": "bnd_c15efea4-36c4-4a5f-aeee-67951f4d9814",
+      "key": "engagement.year",
+      "label": "Engagement year",
+      "value_type": "number",
+      "cardinality": "scalar",
+      "required": true,
+      "value_state": {
+        "status": "filled",
+        "value": "2026",
+        "updated_at": "2026-08-11T02:40:00Z",
+        "updated_by": "fixture"
+      }
+    }
+  ],
+  "targets": []
+}

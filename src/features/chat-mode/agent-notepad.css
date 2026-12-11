@@ -1,0 +1,277 @@
+.chat-insights-header-actions {
+  display: grid;
+  justify-items: end;
+  align-content: start;
+  gap: var(--ui-space-1);
+}
+
+.chat-insights-header-actions .agent-notepad-entry {
+  min-height: 2.5rem;
+  padding-inline: var(--ui-space-2);
+  background: var(--ui-surface-hover);
+  color: var(--ui-text-primary);
+}
+
+.ui-dialog.agent-notepad {
+  box-sizing: border-box;
+  width: min(44rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: var(--ui-space-4);
+  background: var(--ui-surface-card);
+  color: var(--ui-text-primary);
+}
+
+.agent-notepad form {
+  display: grid;
+  gap: var(--ui-space-3);
+}
+
+.ui-dialog.agent-notepad.is-expanded {
+  position: fixed;
+  inset: var(--mobile-viewport-top, 0px) 0 auto;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  height: var(--mobile-viewport-height, 100dvh);
+  max-height: none;
+  border-radius: 0;
+  padding-bottom: max(var(--ui-space-4), env(safe-area-inset-bottom));
+}
+
+.agent-notepad.is-expanded :is(form, .agent-notepad-image-view) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.agent-notepad.is-expanded :is(textarea, .agent-notepad-markdown, .agent-notepad-image-scroll) {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+
+.agent-notepad.is-expanded textarea {
+  resize: none;
+}
+
+.agent-notepad header,
+.agent-notepad footer,
+.agent-notepad-actions,
+.agent-notepad-strip,
+.agent-notepad-tabs,
+.agent-notepad-feedback {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+
+.agent-notepad header {
+  justify-content: space-between;
+}
+
+.agent-notepad h2,
+.agent-notepad p {
+  margin: 0;
+}
+
+.agent-notepad header h2 {
+  font-size: var(--ui-font-size-title);
+}
+
+.agent-notepad header h2:focus {
+  outline: none;
+}
+
+.agent-notepad header p,
+.agent-notepad footer > span {
+  color: var(--ui-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.agent-notepad footer > span {
+  margin-inline-end: auto;
+  font-size: var(--ui-font-size-metadata);
+}
+
+.agent-notepad-strip {
+  min-width: 0;
+  padding-block: var(--ui-space-1);
+  border-bottom: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+}
+
+.agent-notepad-tabs {
+  flex: 1;
+  min-width: 0;
+  padding: 3px;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+}
+
+.agent-notepad :is(.agent-notepad-new, .agent-notepad-tabs button) {
+  flex: none;
+  min-height: 2.5rem;
+}
+
+.agent-notepad .agent-notepad-tabs button {
+  display: block;
+  overflow: hidden;
+  max-width: min(12rem, 35vw);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-notepad-tabs button[aria-pressed="true"] {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-surface-selected);
+  color: var(--ui-text-primary);
+}
+
+.ui-dialog.agent-notepad textarea,
+.agent-notepad-markdown {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: min(38dvh, 20rem);
+  padding: var(--ui-space-3);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-control);
+  color: var(--ui-text-primary);
+  font: inherit;
+  font-size: max(1rem, 16px);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.agent-notepad-image {
+  display: inline-flex;
+  max-width: 100%;
+  padding: var(--ui-space-1);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-card);
+  cursor: zoom-in;
+}
+
+.agent-notepad-image img {
+  display: block;
+  max-width: min(100%, 19rem);
+  max-height: 14rem;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.agent-notepad-image-view {
+  display: grid;
+  gap: var(--ui-space-2);
+}
+
+.agent-notepad-image-scroll {
+  max-height: 65dvh;
+  overflow: auto;
+  background: var(--ui-surface-control);
+}
+
+.agent-notepad-image-scroll img {
+  display: block;
+  max-width: none;
+  height: auto;
+}
+
+.agent-notepad textarea {
+  resize: vertical;
+}
+
+.agent-notepad-markdown {
+  max-height: 52dvh;
+  overflow: auto;
+}
+
+.agent-notepad-markdown > :first-child {
+  margin-block-start: 0;
+}
+
+.agent-notepad-markdown > :last-child {
+  margin-block-end: 0;
+}
+
+.agent-notepad-markdown p {
+  margin-block: var(--ui-space-2);
+  white-space: pre-wrap;
+}
+
+.agent-notepad-markdown pre,
+.agent-notepad-table {
+  overflow-x: auto;
+}
+
+.agent-notepad-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.agent-notepad-table :is(th, td) {
+  min-width: 6rem;
+  padding: var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  text-align: start;
+  overflow-wrap: normal;
+}
+
+.agent-notepad-table th {
+  background: var(--ui-surface-hover);
+}
+
+.agent-notepad-transfer {
+  display: grid;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-hover);
+}
+
+.agent-notepad-transfer-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+
+.agent-notepad-transfer-list button {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-notepad-conflict {
+  display: grid;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2);
+  background: var(--ui-surface-warning);
+  color: var(--ui-status-warning);
+  border-radius: var(--ui-radius-control);
+}
+
+.agent-notepad-conflict pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .ui-dialog.agent-notepad {
+    inset: auto 0 0;
+    margin: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - 0.5rem);
+    padding-bottom: max(var(--ui-space-4), env(safe-area-inset-bottom));
+    border-radius: var(--ui-radius-panel) var(--ui-radius-panel) 0 0;
+  }
+
+  .agent-notepad :is(.agent-notepad-tabs, .agent-notepad-actions) button,
+  .agent-notepad .agent-notepad-new {
+    min-height: 2.75rem;
+  }
+}

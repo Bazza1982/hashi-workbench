@@ -1,0 +1,58 @@
+/* Demo-specific presentation over the canonical Workbench design-system tokens. */
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; height: 100%; width: 100%; overflow: hidden; }
+body { font-family: var(--ui-font-family-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif); }
+button, select, textarea { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .5; }
+button:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: var(--ui-border-width-focus, 2px) solid var(--ui-focus-ring, var(--simple-accent)); outline-offset: var(--ui-focus-offset, 3px); }
+.demo-root.app.simple-mode {
+  --ui-surface-app: var(--simple-bg);
+  --ui-surface-control: var(--simple-surface);
+  --ui-text-primary: var(--simple-text);
+  --ui-text-secondary: var(--simple-muted);
+  --ui-border-normal: var(--simple-border);
+  --ui-brand-primary: var(--simple-accent);
+  --ui-on-brand: var(--simple-send-text);
+  --ui-shadow-2: var(--simple-shadow);
+}
+.demo-root.app.view-simple { background: var(--ui-surface-app); }
+.demo-root { height: 100%; width: 100%; font-family: var(--ui-font-ui, var(--ui-font-family-sans, sans-serif)); font-size: var(--ui-font-size-body, 15px); line-height: var(--ui-line-height-body, 1.5); background: var(--ui-surface-app, var(--simple-bg)); color: var(--ui-text-primary, var(--simple-text)); }
+.demo-brand { position: absolute; inset-block-start: max(28px, env(safe-area-inset-top)); inset-inline-start: 26px; font-size: var(--ui-font-size-page-title, 24px); letter-spacing: .08em; font-weight: var(--ui-font-weight-page-title, 650); color: var(--ui-brand-primary, var(--simple-accent)); }
+.demo-brand small { display: block; margin-top: 6px; font-size: var(--ui-font-size-metadata, 10px); letter-spacing: 0; font-weight: var(--ui-font-weight-metadata, 400); color: var(--ui-text-secondary, var(--simple-muted)); }
+.demo-brand span { font-size: var(--ui-font-size-label, 13px); margin-inline-start: 8px; color: var(--ui-text-secondary, var(--simple-muted)); font-weight: var(--ui-font-weight-label, 600); letter-spacing: .08em; text-transform: uppercase; }
+.demo-stage { height: 100%; }
+.demo-panel { display: flex; flex-direction: column; min-width: 0; position: relative; width: 100%; }
+.demo-panel .simple-empty-state { padding-bottom: min(14vh, 96px); overflow-y: auto; }
+.demo-panel .simple-empty-state h1 { font-size: clamp(34px, 6vw, 58px); line-height: 1.08; letter-spacing: -.035em; }
+.demo-panel .simple-empty-state button { margin: 24px auto 0; }
+.demo-transcript { flex: 1; min-height: 0; width: min(100%, 820px); margin: 0 auto; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 10px 4px 30px; overflow-anchor: none; }
+.demo-transcript .msg { margin-block: 18px; overflow-wrap: anywhere; line-height: 1.7; font-size: 16px; }
+.demo-user-text { white-space: pre-wrap; }
+.demo-transcript a { color: var(--simple-accent); }
+.demo-transcript pre { white-space: pre; overflow: auto; max-width: 100%; }
+.demo-transcript table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.demo-transcript th, .demo-transcript td { border: 1px solid var(--simple-border); padding: 7px 12px; }
+.demo-transcript .chat-code-block { border: 1px solid var(--simple-border); border-radius: var(--ui-radius-card, 12px); overflow: hidden; }
+.demo-transcript .chat-code-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--simple-border); }
+.demo-transcript .chat-code-scroll { padding: 12px; margin: 0; }
+.demo-transcript .chat-code-status { color: var(--simple-muted); font-size: 12px; }
+.demo-status { flex-shrink: 0; min-height: 28px; text-align: center; color: var(--ui-text-secondary, var(--simple-muted)); font-size: 13px; line-height: 1.5; }
+.demo-status span { display: block; }
+.demo-status button { margin: 5px; }
+.demo-composer { position: relative; width: 100%; flex-shrink: 0; }
+.demo-composer:has(.stop-chat-request) .simple-send { display: none; }
+.demo-composer .stop-chat-request { inset-inline-end: 5px; }
+.demo-composer .attachments,
+.demo-composer .preview-grid,
+.demo-composer .attachment-error { margin-bottom: var(--ui-space-2); }
+.demo-notice { font-size: 11px; color: var(--ui-text-secondary, var(--simple-muted)); text-align: center; padding: 10px 12px max(12px, env(safe-area-inset-bottom)); flex-shrink: 0; }
+.demo-notice summary { cursor: pointer; }
+.demo-notice p { margin: 8px auto 0; max-width: 700px; max-height: 18vh; overflow-y: auto; line-height: 1.6; }
+.demo-latest { align-self: center; }
+.simple-menu button { min-height: 40px; border: var(--ui-border-width-subtle, 1px) solid var(--ui-border-normal, var(--simple-border)); border-radius: var(--ui-radius-control, 10px); background: transparent; color: var(--ui-text-primary, var(--simple-text)); }
+.demo-root.app.theme-cli .demo-brand { color: var(--ui-text-primary); }
+.demo-root.app.theme-cli .simple-empty-state h1,
+.demo-root.app.theme-cli .simple-empty-state p { text-shadow: none; }
+@media (max-width: 759px) { .demo-root { height: var(--demo-height, 100dvh); } .demo-panel { padding-inline: 14px; } .demo-brand { inset-inline-start: 18px; } }
+@media (max-height: 500px) { .demo-panel { padding-top: 58px; } .demo-panel .simple-empty-state { padding-bottom: 10px; } .demo-panel .simple-empty-state h1 { font-size: 24px; } .demo-panel .simple-empty-state p { margin-top: 10px; font-size: 14px; } }

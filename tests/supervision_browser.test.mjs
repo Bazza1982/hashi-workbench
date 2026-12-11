@@ -1,0 +1,326 @@
+// Real-Chromium checks for Supervision mode M1.
+//
+// Two properties that unit tests cannot see: a write receipt that arrives for
+// instance A after the operator moved to B must not consume the read sequence
+// B's own surface is checked against (the page would otherwise sit on
+// "loading" forever), and the console must fit a phone viewport.
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from '@playwright/test';
+import { createSupervisionBrowserFixture } from './helpers/supervisionBrowserFixture.mjs';
+
+let browser;
+let fixture;
+
+before(async () => {
+  fixture = await createSupervisionBrowserFixture();
+  const channel = process.env.WB_BROWSER_CHANNEL;
+  browser = await chromium.launch(channel ? { channel } : {});
+});
+
+after(async () => {
+  await browser?.close();
+  await fixture?.close();
+});
+
+async function open(viewport) {
+  const context = await browser.newContext({ viewport });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(String(error)));
+  await page.goto(fixture.origin + '/');
+  return { context, page, errors };
+}
+
+const ready = (page) => page.waitForSelector('[data-supervision-state="ready"]', { timeout: 10000 });
+
+async function switchTo(page, instance) {
+  await page.evaluate((name) => window.__mount(name), instance);
+}
+
+test('a receipt for A that lands after the move to B does not strand B', async () => {
+  const { context, page, errors } = await open({ width: 1280, height: 900 });
+  try {
+    await ready(page);
+    // The overview names the instance the console is bound to, which is the
+    // cheapest proof of *which* snapshot the page is showing.
+    assert.match(await page.textContent('main[data-supervision-state="ready"]'), /本机实例: A/);
+
+    // The write on A is held, then the operator moves to B while B's own read is
+    // still in flight: exactly the window the review reproduced.
+    await fixture.holdWrite();
+    await page.locator('li.supervision-row[data-supervision-switch="administration"]').locator('button.supervision-switch').click();
+    await page.waitForFunction(() => true);
+
+    await fixture.holdState('B');
+    await switchTo(page, 'B');
+    await page.waitForTimeout(150);
+
+    // Release the receipt first: it belongs to A, so its follow-up read must not
+    // invalidate the read B started.
+    await fixture.release('write');
+    // Deterministic invariant instead of a sleep race: a receipt that belongs to
+    // A must not start another read at all once the operator is on B.
+    await page.waitForTimeout(800);
+    assert.deepEqual(fixture.reads, ['A', 'B'], 'the stale receipt starts no further read');
+    await fixture.release('state:B');
+
+    await page.waitForTimeout(500);
+    await ready(page);
+    const text = await page.textContent('main[data-supervision-state="ready"]');
+    assert.match(text, /本机实例: B/, 'B renders its own snapshot');
+    assert.doesNotMatch(text, /本机实例: A/, 'A snapshot never renders under B');
+    assert.deepEqual(errors, []);
+
+    const writes = fixture.writes.filter((entry) => entry.instance === 'A');
+    assert.equal(writes.length, 1, 'the held write did go to A');
+  } finally {
+    await context.close();
+  }
+});
+
+test('returning to A ignores the receipt from its previous save', async () => {
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  const first = fixture.writes.length + 1;
+  const second = first + 1;
+  const switches = page.locator('.supervision-switch');
+  const viewIs = (instance) => page.waitForFunction(
+    (name) => document.querySelector('main[data-supervision-state="ready"]')?.textContent.includes(`本机实例: ${name}`),
+    instance,
+  );
+  try {
+    await fixture.holdWrite(first);
+    await fixture.holdWrite(second);
+    await viewIs('A');
+    const originalWrite = page.waitForRequest((req) => req.url().includes('/switches?instance=A'));
+    await switches.nth(0).click();
+    await originalWrite;
+
+    await switchTo(page, 'B');
+    await viewIs('B');
+    await switchTo(page, 'A');
+    await viewIs('A');
+    const currentWrite = page.waitForRequest((req) => req.url().includes('/switches?instance=A'));
+    await switches.nth(1).click();
+    await currentWrite;
+    assert.equal(await page.locator('.supervision-switch[disabled]').count(), 3);
+
+    const firstResponse = page.waitForResponse((res) => res.request().postDataJSON()?.administration === false);
+    await fixture.release(`write:${first}`);
+    await (await firstResponse).finished();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+    assert.equal(await page.locator('.supervision-switch[disabled]').count(), 3,
+      'the first save cannot unlock the second');
+    assert.equal(await switches.nth(0).getAttribute('aria-pressed'), 'true',
+      'the obsolete response cannot repaint the current snapshot');
+    await fixture.release(`write:${second}`);
+    await page.waitForSelector('.supervision-switch[disabled]', { state: 'detached' });
+    assert.equal(await switches.nth(1).getAttribute('aria-pressed'), 'false');
+    assert.deepEqual(errors, []);
+  } finally {
+    await fixture.release(`write:${first}`);
+    await fixture.release(`write:${second}`);
+    await context.close();
+  }
+});
+
+test('the console fits a phone viewport without sideways scroll', async () => {
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  try {
+    await ready(page);
+    const metrics = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+      titleVisible: Boolean(document.querySelector('.supervision-title')),
+    }));
+    assert.ok(metrics.titleVisible, 'the mode renders its heading');
+    assert.ok(metrics.scrollWidth <= metrics.clientWidth + 1,
+      `no horizontal overflow: ${metrics.scrollWidth} <= ${metrics.clientWidth}`);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a phone can pair, dispatch and leave using the shipped styles', async () => {
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  const role = (value) => page.waitForSelector(`main[data-supervision-role="${value}"]`);
+  const tab = (name) => page.getByRole('tab', { name });
+  const fits = async () => {
+    const dimensions = await page.locator('main.supervision-mode').evaluate((main) => ({
+      page: document.documentElement.scrollWidth,
+      viewport: document.documentElement.clientWidth,
+      panel: main.scrollWidth,
+      width: main.clientWidth,
+    }));
+    assert.ok(dimensions.page <= dimensions.viewport + 1);
+    assert.ok(dimensions.panel <= dimensions.width + 1);
+  };
+  try {
+    await role('administrator');
+    await tab('实例').click();
+    await page.getByRole('button', { name: '生成邀请码' }).click();
+    const invitation = page.locator('[data-supervision-invitation] code');
+    await invitation.waitFor();
+    const code = await invitation.textContent();
+
+    await switchTo(page, 'M');
+    await role('standalone');
+    await tab('实例').click();
+    const form = page.locator('.supervision-form');
+    assert.equal(await form.evaluate((node) => getComputedStyle(node).display), 'grid');
+    await page.getByRole('textbox', { name: '管理员地址' }).fill('https://fixture.invalid:8766');
+    await page.getByRole('textbox', { name: '邀请码' }).fill(code);
+    await fits();
+    await page.getByRole('button', { name: '配对', exact: true }).click();
+    await role('managed');
+
+    await switchTo(page, 'A');
+    await role('administrator');
+    await tab('配置').click();
+    await page.getByRole('checkbox', { name: 'M', exact: true }).check();
+    await page.getByRole('textbox', { name: '模型 默认模型' }).fill('fixture-model');
+    await fits();
+    const dispatched = page.waitForResponse((res) => res.url().includes('/dispatch?instance=A') && res.ok());
+    await page.getByRole('button', { name: '下发', exact: true }).click();
+    await dispatched;
+    await tab('实例').click();
+    await page.locator('[data-supervision-receipt="set"]').filter({ hasText: 'model' }).waitFor();
+
+    await switchTo(page, 'M');
+    await role('managed');
+    assert.match(await page.locator('[data-supervision-managed-sections]').textContent(), /model/);
+    assert.equal(await page.locator('[data-supervision-locked]').textContent(), 'model.local');
+    await page.getByText('09:00–17:00', { exact: true }).waitFor();
+    assert.equal(await page.getByText('未上报', { exact: true }).count(), 2);
+    assert.equal(await tab('配置').count(), 0);
+    await fits();
+    await page.getByRole('button', { name: '退出管理', exact: true }).click();
+    await role('standalone');
+    await switchTo(page, 'A');
+    await role('administrator');
+    await tab('实例').click();
+    assert.equal(await page.getByRole('checkbox', { name: 'M', exact: true }).count(), 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('the management tabs stay mounted and a save lock does not follow the operator', async () => {
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  try {
+    await ready(page);
+    // [P1] Opening either management tab used to throw (canInvite was never wired).
+    await page.getByRole('tab', { name: '实例' }).click();
+    await page.waitForSelector('[data-supervision-ops="administrator"]', { timeout: 5000 });
+    await page.getByRole('tab', { name: '配置' }).click();
+    await page.waitForSelector('[data-supervision-ops="administrator"]', { timeout: 5000 });
+    assert.deepEqual(errors, [], 'opening the management tabs throws nothing');
+
+    // [P2] A save lock belongs to the instance that started it.
+    await page.getByRole('tab', { name: '概览' }).click();
+    await fixture.holdWrite();
+    await page.locator('.supervision-switch').first().click();
+    await page.waitForFunction(
+      () => document.querySelectorAll('.supervision-switch[disabled]').length > 0,
+      null,
+      { timeout: 5000 }
+    );
+    // While A's save is still in flight, the operator moves to B: B must not inherit
+    // A's save lock (its own GET renders three usable switches).
+    await switchTo(page, 'B');
+    await ready(page);
+    await page.waitForTimeout(200);
+    const locked = await page.locator('.supervision-switch[disabled]').count();
+    assert.equal(locked, 0, 'B does not inherit the save lock held by A');
+    await fixture.release('write');
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+test('the Chinese page names every fleet switch and labels the header counts', async () => {
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  try {
+    await ready(page);
+    const names = await page.$$eval('.supervision-row-name', (els) => els.map((el) => el.textContent.trim()));
+    assert.deepEqual(names, ['管理权限', '远程控制', '集中监管']);
+    assert.ok(!names.some((name) => ['administration', 'control', 'supervision'].includes(name)));
+
+    const counts = (await page.textContent('[data-supervision-counts]')).trim();
+    // The fixture mounts one managed instance with every switch on, so the numbers come
+    // from the fixture; what matters is that each group is labelled in Chinese. The
+    // status payload carries no peer rows, so no dispatch group is claimed.
+    assert.equal(counts, '开关 3/3 · 受管 1');
+    assert.match(counts, /^开关 \d+\/\d+ · 受管 \d+$/);
+    assert.ok(!/Switches|Managed|Dispatch|Peer|\u5bf9\u7aef/.test(counts));
+
+    const dimensions = await page.evaluate(() => ({
+      page: document.documentElement.scrollWidth,
+      viewport: window.innerWidth,
+    }));
+    assert.ok(dimensions.page <= dimensions.viewport + 1, `page ${dimensions.page} overflows ${dimensions.viewport}`);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('the header only counts peer rows the backend actually reported', async () => {
+  const peers = [{ id: 'p-1', name: 'Remote one' }, { id: 'p-2', name: 'Remote two' }];
+  const seeded = await fetch(`${fixture.origin}/__test/peers?instance=A`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ peers }),
+  });
+  assert.equal(seeded.ok, true);
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  try {
+    await ready(page);
+    const counts = (await page.textContent('[data-supervision-counts]')).trim();
+    assert.equal(counts, '\u5f00\u5173 3/3 \u00b7 \u53d7\u7ba1 1 \u00b7 \u5bf9\u7aef 2');
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a successful dispatch never invents a peer count', async () => {
+  const cleared = await fetch(`${fixture.origin}/__test/peers?instance=A`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ peers: null }),
+  });
+  assert.equal(cleared.ok, true);
+  const paired = await fetch(`${fixture.origin}/__test/managed?instance=A`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ instance: 'M', role: 'managed' }),
+  });
+  assert.equal(paired.ok, true);
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  try {
+    await ready(page);
+    const role = (value) => page.waitForSelector(`main[data-supervision-role="${value}"]`);
+    const tab = (name) => page.getByRole('tab', { name });
+    await role('administrator');
+    await tab('配置').click();
+    await page.getByRole('checkbox', { name: 'M', exact: true }).check();
+    await page.getByRole('textbox', { name: '模型 默认模型' }).fill('fixture-model');
+    const dispatched = page.waitForResponse((res) => res.url().includes('/dispatch?instance=A'));
+    await page.getByRole('button', { name: '下发', exact: true }).click();
+    const response = await dispatched;
+    assert.equal(response.status(), 200);
+    assert.deepEqual((await response.json()).receipts, { M: { ok: true, applied: ['model'] } });
+    await tab('实例').click();
+    await page.locator('[data-supervision-receipt="set"]').filter({ hasText: 'model' }).waitFor();
+    const counts = (await page.locator('[data-supervision-counts]').textContent()).trim();
+    assert.equal(counts, '开关 3/3 · 受管 2');
+    assert.ok(!/对端|分发|Dispatch|Peer|Managed/.test(counts), counts);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});

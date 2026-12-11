@@ -1,0 +1,454 @@
+/* HASHI Blackboard mode — an Agent-authored document in an opaque sandbox,
+   framed by Workbench chrome. Tokens only; no hard-coded palette. */
+
+.blackboard-mode {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: var(--ui-space-2);
+  background: var(--ui-surface-app);
+  color: var(--ui-text-primary);
+}
+
+.blackboard-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border-block-end: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  background: var(--ui-surface-header);
+  flex: none;
+}
+
+.blackboard-back {
+  flex: none;
+  white-space: nowrap;
+}
+
+.blackboard-heading {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.blackboard-heading h1 {
+  margin: 0;
+  font-size: var(--ui-font-size-section-title);
+  font-weight: var(--ui-font-weight-card-title);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.blackboard-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-3);
+  margin: 2px 0 0;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.blackboard-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  flex: none;
+}
+
+.blackboard-sandbox-note {
+  padding: 2px var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-pill);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-metadata);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.blackboard-open {
+  color: var(--ui-status-information);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.blackboard-note {
+  margin: 0 var(--ui-space-4);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-surface-panel);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.blackboard-note-error {
+  border-inline-start: 3px solid var(--ui-status-danger);
+}
+
+.blackboard-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  background: #0b1210;
+}
+
+.blackboard-frame {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: #0b1210;
+}
+
+.blackboard-interim,
+.blackboard-failure {
+  margin: auto;
+  padding: var(--ui-space-6);
+  text-align: center;
+  color: var(--ui-text-secondary);
+}
+
+.blackboard-failure h2 {
+  margin: 0 0 var(--ui-space-2);
+  font-size: var(--ui-font-size-section-title);
+  color: var(--ui-text-primary);
+}
+
+.blackboard-fallback-actions {
+  display: flex;
+  gap: var(--ui-space-2);
+  justify-content: center;
+  margin-block-start: var(--ui-space-3);
+}
+
+.blackboard-narration {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2) var(--ui-space-4) var(--ui-space-3);
+  border-block-start: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  background: var(--ui-surface-header);
+}
+
+.blackboard-narration-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+
+.blackboard-degraded {
+  color: var(--ui-status-warning);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.blackboard-caption {
+  margin: 0;
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-body);
+  line-height: 1.5;
+}
+
+.blackboard-last-event {
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.blackboard-fallback {
+  padding: var(--ui-space-6);
+  gap: var(--ui-space-3);
+}
+
+@media (max-width: 720px) {
+  .blackboard-bar {
+    flex-wrap: wrap;
+  }
+
+  .blackboard-meta {
+    gap: var(--ui-space-2);
+  }
+
+  .blackboard-sandbox-note {
+    display: none;
+  }
+}
+
+.blackboard-history {
+  margin: auto;
+  width: min(720px, 100%);
+  padding: var(--ui-space-4);
+  color: var(--ui-text-primary);
+}
+
+.blackboard-history h2 {
+  margin: 0 0 var(--ui-space-3);
+  font-size: var(--ui-font-size-section-title);
+}
+
+.blackboard-history ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  margin: 0 0 var(--ui-space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.blackboard-history li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-surface-header);
+}
+
+.blackboard-history a {
+  color: var(--ui-status-information);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- phones, both ways round (card 0e7d9182) ------------------------------
+   The board is the whole point of the mode, so on a phone it gets the height
+   that is actually visible and nothing may ever scroll sideways. Landscape is
+   the harder case: the bar and the narration footer together can eat more than
+   the viewport, and a `100vh` basis keeps the frame taller than the screen, so
+   the mode uses `100dvh` and lets the stage shrink instead. */
+
+.blackboard-mode {
+  max-width: 100%;
+  overflow-x: hidden;
+  min-height: 100dvh;
+}
+
+.blackboard-stage,
+.blackboard-frame {
+  max-width: 100%;
+}
+
+@media (max-width: 900px), (max-height: 520px) {
+  .blackboard-mode {
+    /* Room for the notches and the home indicator without a white sliver. */
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .blackboard-bar {
+    flex-wrap: wrap;
+    row-gap: var(--ui-space-1, 4px);
+  }
+
+  .blackboard-heading h1 {
+    /* A long Agent-supplied title wraps instead of pushing the bar wide. */
+    overflow-wrap: anywhere;
+  }
+
+  .blackboard-stage {
+    /* The stage gives up its height before the chrome does: the frame is the
+       one element that can usefully letterbox. */
+    min-height: 0;
+  }
+
+  .blackboard-narration-controls button,
+  .blackboard-fallback-actions button {
+    /* Touch targets stay finger-sized in landscape as well as portrait. */
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .blackboard-bar {
+    /* Landscape phones have height to spare and none to waste. */
+    padding-top: var(--ui-space-1, 4px);
+    padding-bottom: var(--ui-space-1, 4px);
+  }
+
+  .blackboard-caption {
+    /* One line over the board, never a block that pushes the frame down. */
+    max-height: 2.6em;
+    overflow: hidden;
+  }
+
+  .blackboard-narration {
+    /* Captions and controls share one row in landscape: stacking them costs
+       the board roughly a quarter of a 390px-tall window. */
+    flex-direction: row;
+    align-items: center;
+    gap: var(--ui-space-2, 8px);
+  }
+
+  .blackboard-caption {
+    flex: 1 1 auto;
+    margin: 0;
+  }
+}
+
+/* Readability: interim/failure copy sits on the fixed dark stage backdrop. */
+.blackboard-stage .blackboard-interim,
+.blackboard-stage .blackboard-failure,
+.blackboard-stage .blackboard-failure h2,
+.blackboard-stage .blackboard-failure p,
+.blackboard-stage .blackboard-failure pre,
+.blackboard-stage .blackboard-interim h2,
+.blackboard-stage .blackboard-interim p {
+  color: #e8f3ec;
+}
+
+/* History list: no default blue underline; a quiet dotted rule instead. */
+.blackboard-history a {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px dotted var(--ui-border-normal);
+}
+
+.blackboard-history a:hover,
+.blackboard-history a:focus-visible {
+  text-decoration: underline;
+}
+
+/* A brand-new board says what it is for instead of showing a black void. */
+.blackboard-welcome {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-6);
+  text-align: center;
+  color: #e8f3ec;
+}
+
+.blackboard-welcome-chalk {
+  width: min(220px, 48vw);
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #d8f0dc, transparent);
+  animation: blackboard-chalk-in 900ms ease-out both;
+}
+
+.blackboard-welcome h2 {
+  margin: 0;
+  font-size: clamp(1.05rem, 2.4vw, 1.45rem);
+  letter-spacing: 0.02em;
+  animation: blackboard-chalk-write 1100ms ease-out both;
+}
+
+.blackboard-welcome p {
+  margin: 0;
+  max-width: 46ch;
+  color: #cfe6d6;
+  animation: blackboard-chalk-write 1400ms ease-out 120ms both;
+}
+
+@keyframes blackboard-chalk-in {
+  from { transform: scaleX(0); opacity: 0; }
+  to { transform: scaleX(1); opacity: 0.75; }
+}
+
+@keyframes blackboard-chalk-write {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blackboard-welcome-chalk,
+  .blackboard-welcome h2,
+  .blackboard-welcome p { animation: none; }
+}
+
+/* The stage keeps a fixed dark surface whatever the shell theme is, so text
+   inside it must not inherit the theme's dark-on-light colours (Teams-style
+   themes rendered the entry hint at ~3:1). */
+.blackboard-stage {
+  position: relative;
+}
+
+.blackboard-stage h1,
+.blackboard-stage h2,
+.blackboard-stage h3,
+.blackboard-stage p,
+.blackboard-stage li,
+.blackboard-stage .blackboard-meta {
+  color: #e8f3ec;
+}
+
+.blackboard-stage .blackboard-meta {
+  color: #c9d8d1;
+}
+
+.blackboard-stage a {
+  color: #a8e6c8;
+}
+
+.blackboard-erase {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 3;
+}
+
+.blackboard-stage .blackboard-erase button {
+  padding: 6px 14px;
+  border: 1px solid rgba(232, 243, 236, 0.34);
+  border-radius: 999px;
+  background: rgba(11, 18, 16, 0.74);
+  color: #e8f3ec;
+  font: inherit;
+  cursor: pointer;
+}
+
+.blackboard-stage .blackboard-erase button:hover,
+.blackboard-stage .blackboard-erase button:focus-visible {
+  border-color: #a8e6c8;
+  color: #a8e6c8;
+}
+
+.blackboard-stage .blackboard-history-delete {
+  align-self: start;
+  padding: 0 8px;
+  border: 1px solid rgba(232, 243, 236, 0.28);
+  border-radius: 8px;
+  background: transparent;
+  color: #c9d8d1;
+  font: inherit;
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.blackboard-stage .blackboard-history-delete:hover,
+.blackboard-stage .blackboard-history-delete:focus-visible {
+  border-color: #f0b7a4;
+  color: #f0b7a4;
+}
+
+/* theme sheets style links on the page element; outrank them inside the stage */
+.blackboard-stage .blackboard-history li a,
+.blackboard-stage .blackboard-history a:link,
+.blackboard-stage .blackboard-history a:visited {
+  color: #a8e6c8;
+}
+
+/* the history card sits on the dark stage, so it is a dark card in every theme */
+.blackboard-stage .blackboard-history {
+  background: #0b1210;
+  border: 1px solid rgba(232, 243, 236, 0.18);
+}
+
+/* theme sheets paint list rows; the stage card is dark in every theme */
+.blackboard-stage .blackboard-history,
+.blackboard-stage .blackboard-history ul,
+.blackboard-stage .blackboard-history li {
+  background: #0b1210 !important;
+}

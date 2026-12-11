@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>HASHI dark</title>
+  
+  <rect width="512" height="512" fill="#0E141D"/>
+  
+  <g data-monogram="H" transform="translate(126 100) scale(3.25)">
+    <path fill="#FF5968" d="M0 0H24V36H56V0H80V96H56V60H24V96H0Z"/>
+  </g>
+</svg>

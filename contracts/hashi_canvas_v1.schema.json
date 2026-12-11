@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hashi.local/contracts/hashi_canvas_v1.schema.json",
+  "title": "HASHI_CANVAS_PORTABLE_V1",
+  "description": "Portable public Canvas document (L1). Single Document model shared with L2 protected containers after decrypt.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "format_version",
+    "schema_version",
+    "id",
+    "title",
+    "created_at",
+    "updated_at",
+    "exported_at",
+    "viewport",
+    "nodes",
+    "edges"
+  ],
+  "properties": {
+    "format": {
+      "const": "hashi-canvas"
+    },
+    "format_version": {
+      "const": 1
+    },
+    "schema_version": {
+      "type": "integer",
+      "enum": [1, 2, 3]
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240
+    },
+    "created_at": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "updated_at": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "exported_at": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "app": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "product": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "min_reader_version": {
+          "type": "string",
+          "maxLength": 40
+        }
+      }
+    },
+    "viewport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "zoom"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "zoom": { "type": "number", "minimum": 0.1, "maximum": 4 }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "type", "position", "data"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "type": {
+            "type": "string",
+            "enum": ["note", "agent", "group", "message", "result", "artefact", "task", "approval"]
+          },
+          "position": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["x", "y"],
+            "properties": {
+              "x": { "type": "number" },
+              "y": { "type": "number" }
+            }
+          },
+          "parentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "data": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "source", "target", "relation"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "relation": {
+            "type": "string",
+            "enum": ["related", "derived_from", "sent_to", "depends_on"]
+          }
+        }
+      }
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "locale_hint": {
+          "type": "string",
+          "maxLength": 35
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      }
+    }
+  }
+}

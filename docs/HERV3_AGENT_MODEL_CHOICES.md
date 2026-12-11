@@ -1,0 +1,11 @@
+# HERV3 Agent model choices
+
+Existing Agents use the effective Provider/model/effort catalogue owned by HASHI for that Agent. The instance-wide creation catalogue is only for creation controls; it cannot expand an existing Agent's choices.
+
+Workbench deliberately omits the full per-Agent backend catalogue from initial roster/config payloads and omits all selection grants from frequent runtime summaries. The initial projection now keeps only the effective HERV3 Provider choices inside the corresponding `allowedBackends` row. It copies public selection fields, excludes unrelated Engine catalogues and unknown fields, and does not alter HASHI's metadata. An absent, unconfirmed, or unavailable HERV3 catalogue produces no selectable Providers. The current selection remains visible when it cannot be qualified, with model switching disabled.
+
+The real AgentPanel uses these compact Agent-specific choices for both Provider/model and exact effort controls. Unavailable or disabled Providers cannot supply choices or effort fallbacks. Existing CLI model opt-ins and legacy fixed-role controls remain unchanged. Selection failures still reconcile to the applied runtime configuration and are never replayed automatically.
+
+This consumer fix does not repair or widen legacy persisted permissions. A legacy configuration repair must recover its intended grants and retain the existing revision/owner checks; missing policy alone is not evidence of the intended models or Providers.
+
+Validation includes initial/runtime projection boundaries, separate global and Agent model sets in the real React panel, absent/revoked/unavailable grants, exact empty effort lists, and existing creation and selection regressions.

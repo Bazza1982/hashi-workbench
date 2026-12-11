@@ -1,0 +1,144 @@
+{
+  "synthetic": true,
+  "source": "actual candidate policy modules",
+  "traces": [
+    {
+      "correlation": "isolated-chat-01",
+      "order": "activity-terminal-first",
+      "action": "accepted",
+      "requestId": "req-synthetic",
+      "phase": "running",
+      "isTyping": true,
+      "cursor": 0,
+      "messageIds": [],
+      "channels": [],
+      "contentCharacters": 0
+    },
+    {
+      "correlation": "isolated-chat-01",
+      "order": "activity-terminal-first",
+      "action": "public-events",
+      "requestId": "req-synthetic",
+      "phase": "running",
+      "isTyping": true,
+      "cursor": 2,
+      "messageIds": [
+        "request-activity:req-synthetic:synthetic-thinking",
+        "request-activity:req-synthetic:synthetic-commentary"
+      ],
+      "channels": [
+        "thinking",
+        "commentary"
+      ],
+      "contentCharacters": 42
+    },
+    {
+      "correlation": "isolated-chat-01",
+      "order": "activity-terminal-first",
+      "action": "execution-terminal",
+      "requestId": "req-synthetic",
+      "phase": "awaiting_final",
+      "isTyping": false,
+      "cursor": 2,
+      "messageIds": [
+        "request-activity:req-synthetic:synthetic-thinking",
+        "request-activity:req-synthetic:synthetic-commentary"
+      ],
+      "channels": [
+        "thinking",
+        "commentary"
+      ],
+      "contentCharacters": 42
+    },
+    {
+      "correlation": "isolated-chat-01",
+      "order": "activity-terminal-first",
+      "action": "authoritative-final-snapshot",
+      "requestId": "req-synthetic",
+      "phase": "complete",
+      "isTyping": false,
+      "cursor": 2,
+      "messageIds": [
+        "request-activity:req-synthetic:synthetic-thinking",
+        "request-activity:req-synthetic:synthetic-commentary",
+        "answer-synthetic"
+      ],
+      "channels": [
+        "thinking",
+        "commentary",
+        "final"
+      ],
+      "contentCharacters": 57
+    },
+    {
+      "correlation": "isolated-chat-01",
+      "order": "transcript-final-first",
+      "action": "accepted",
+      "requestId": "req-synthetic",
+      "phase": "running",
+      "isTyping": true,
+      "cursor": 0,
+      "messageIds": [],
+      "channels": [],
+      "contentCharacters": 0
+    },
+    {
+      "correlation": "isolated-chat-01",
+      "order": "transcript-final-first",
+      "action": "public-events",
+      "requestId": "req-synthetic",
+      "phase": "running",
+      "isTyping": true,
+      "cursor": 2,
+      "messageIds": [
+        "request-activity:req-synthetic:synthetic-thinking",
+        "request-activity:req-synthetic:synthetic-commentary"
+      ],
+      "channels": [
+        "thinking",
+        "commentary"
+      ],
+      "contentCharacters": 42
+    },
+    {
+      "correlation": "isolated-chat-01",
+      "order": "transcript-final-first",
+      "action": "authoritative-final-snapshot",
+      "requestId": "req-synthetic",
+      "phase": "complete",
+      "isTyping": false,
+      "cursor": 2,
+      "messageIds": [
+        "request-activity:req-synthetic:synthetic-thinking",
+        "request-activity:req-synthetic:synthetic-commentary",
+        "answer-synthetic"
+      ],
+      "channels": [
+        "thinking",
+        "commentary",
+        "final"
+      ],
+      "contentCharacters": 57
+    },
+    {
+      "correlation": "isolated-chat-01",
+      "order": "transcript-final-first",
+      "action": "execution-terminal",
+      "requestId": "req-synthetic",
+      "phase": "complete",
+      "isTyping": false,
+      "cursor": 2,
+      "messageIds": [
+        "request-activity:req-synthetic:synthetic-thinking",
+        "request-activity:req-synthetic:synthetic-commentary",
+        "answer-synthetic"
+      ],
+      "channels": [
+        "thinking",
+        "commentary",
+        "final"
+      ],
+      "contentCharacters": 57
+    }
+  ]
+}

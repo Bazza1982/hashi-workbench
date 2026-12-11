@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "product": "HASHI Workbench",
+  "policy": "Temporary compatibility only. Each shim has one owner, a fixed expiry, and a removal condition.",
+  "shims": [
+    {
+      "id": "canvas-default-pin-export-alias",
+      "owner": "HASHI Workbench Canvas",
+      "source": "src/features/canvas-mode/canvasApi.js",
+      "expires_on": "2026-09-30",
+      "removal_condition": "Workbench callers import pinMessageToCanvas and the default-name export is unused."
+    },
+    {
+      "id": "artefact-preview-text-field-alias",
+      "owner": "HASHI Workbench Artefacts",
+      "source": "shared/artefact_preview_contract.js",
+      "expires_on": "2026-10-31",
+      "removal_condition": "All supported Canvas clients consume summary or excerpt without the text alias."
+    },
+    {
+      "id": "wordo-inline-span-type-alias",
+      "owner": "HASHI Workbench Kasumi",
+      "source": "kasumi/src/modules/wordo-shell/types/document.ts",
+      "expires_on": "2026-10-31",
+      "removal_condition": "The editing stack uses Run everywhere and no source imports InlineSpan."
+    },
+    {
+      "id": "wordo-legacy-data-binding-command-alias",
+      "owner": "HASHI Workbench Kasumi",
+      "source": "kasumi/src/modules/wordo-shell/services/CommandExecutor.ts",
+      "expires_on": "2026-11-30",
+      "removal_condition": "All supported callers use create_template_binding and insert_template_binding_target for two releases, and no command audit records insert_data_binding."
+    }
+  ]
+}

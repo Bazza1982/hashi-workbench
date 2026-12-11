@@ -1,0 +1,18 @@
+/* Rules the PDF viewer needs on its own, so a caller that lazily imports only
+   FileSharePdf (chat attachments) renders the same pager and text layer as the
+   file-share page. Imported by FileSharePdf.jsx. */
+.fileshare-pdf { width:100%; min-width:0; align-self:start; }
+.fileshare-preview-pages { display:flex; align-items:center; justify-content:center; gap:var(--ui-space-3); margin-block:var(--ui-space-2); }
+.fileshare-preview-pages button { width:44px; height:44px; min-width:44px; padding:0; font-size:24px; }
+.fileshare-pdf-page { position:relative; width:fit-content; max-width:100%; margin:auto; background:white; }
+.fileshare-pdf-page canvas { display:block; max-width:100%; }
+.fileshare-preview-pages { display:flex; align-items:center; justify-content:center; gap:var(--ui-space-3); margin-block:var(--ui-space-2); }
+.fileshare-preview-pages button { width:44px; height:44px; min-width:44px; padding:0; font-size:24px; }
+.fileshare-pdf-page { position:relative; width:fit-content; max-width:100%; margin:auto; background:white; }
+.fileshare-pdf-page canvas { display:block; max-width:100%; }
+/* PDF.js TextLayer alignment, Apache-2.0; dependency LICENSE is bundled locally. */
+.fileshare-pdf-text-layer { position:absolute; inset:0; overflow:clip; line-height:1; text-align:initial; letter-spacing:normal; word-spacing:normal; transform-origin:0 0; color-scheme:only light; --min-font-size:1; --min-font-size-inv:calc(1 / var(--min-font-size)); --text-scale-factor:calc(var(--total-scale-factor) * var(--min-font-size)); }
+.fileshare-pdf-text-layer :is(span,br) { color:transparent; position:absolute; white-space:pre; cursor:text; transform-origin:0 0; user-select:text; -webkit-user-select:text; }
+.fileshare-pdf-text-layer > :not(.markedContent),.fileshare-pdf-text-layer .markedContent span:not(.markedContent) { z-index:1; --font-height:0; font-size:calc(var(--text-scale-factor) * var(--font-height)); --scale-x:1; --rotate:0deg; transform:rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.fileshare-pdf-text-layer .markedContent { display:contents; }
+.fileshare-pdf-text-layer ::selection { background:rgb(30 110 220 / 35%); }

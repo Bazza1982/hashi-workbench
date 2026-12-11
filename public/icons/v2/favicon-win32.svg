@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>HASHI win32</title>
+  
+  <rect width="512" height="512" fill="#C0C0C0"/>
+  
+  <g data-monogram="H" transform="translate(96 64) scale(4)">
+    <path fill="#000080" d="M0 0H24V36H56V0H80V96H56V60H24V96H0Z"/>
+  </g>
+</svg>

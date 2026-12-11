@@ -1,0 +1,194 @@
+{
+  "schema_version": 1,
+  "global_paths": [
+    "requirements*.txt",
+    "requirements*.lock",
+    "constraints/**",
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "pyproject.toml",
+    "package.json",
+    "Cargo.lock",
+    "Cargo.toml",
+    "tests/conftest.py",
+    "conftest.py",
+    "pytest.ini",
+    "tox.ini",
+    ".python-version",
+    ".node-version",
+    ".nvmrc",
+    "global.json"
+  ],
+  "static_paths": [
+    "*.md",
+    "docs/**",
+    "LICENSE",
+    "LICENSE.*",
+    "NOTICE",
+    "NOTICE.*",
+    ".gitignore",
+    ".editorconfig",
+    ".github/**"
+  ],
+  "groups": {
+    "core": {
+      "paths": [
+        "server/**",
+        "src/**",
+        "shared/**",
+        "tests/**",
+        "electron/**",
+        "scripts/**",
+        "index.html",
+        "vite.config.*",
+        "requirements-workbench.txt"
+      ]
+    },
+    "unit": {
+      "paths": [
+        "server/**",
+        "src/**/*.js",
+        "src/**/*.jsx",
+        "src/**/*.ts",
+        "src/**/*.tsx",
+        "shared/**",
+        "tests/**",
+        "electron/**",
+        "scripts/**"
+      ]
+    },
+    "responsiveness": {
+      "paths": [
+        "src/features/workbench-runtime/**",
+        "src/features/call/**",
+        "server/debug_log*",
+        "server/agent_overview*",
+        "tests/regression/polling_energy_guards*",
+        "shared/**"
+      ]
+    },
+    "drafts": {
+      "paths": [
+        "src/features/chat-panel/*Draft*",
+        "src/features/chat-panel/*draft*",
+        "shared/chat_draft*",
+        "server/chat_draft*",
+        "src/features/chat-mode/ChatMode*",
+        "shared/**"
+      ]
+    },
+    "windows": {
+      "paths": [
+        "electron/**",
+        "scripts/*windows*",
+        "scripts/*native*",
+        "server/*fileshare*",
+        "server/*permission*",
+        "server/*path*",
+        "shared/*path*",
+        "tests/*windows*",
+        "tests/*native*"
+      ]
+    },
+    "browser": {
+      "paths": [
+        "src/**/*.jsx",
+        "src/**/*.css",
+        "tests/**/*.mjs",
+        "tests/**/*.browser.*",
+        "scripts/*browser*",
+        "src/features/chat-panel/**",
+        "src/features/fileshare/**",
+        "src/features/chat-mode/**",
+        "src/features/workbench-shell/**",
+        "src/features/agent-registry/**",
+        "src/features/announcements/**",
+        "src/features/control-panel/**",
+        "src/features/chat-panel/*Draft*",
+        "src/features/chat-panel/*draft*",
+        "shared/chat_draft*",
+        "server/chat_draft*",
+        "src/features/chat-mode/ChatMode*",
+        "shared/**",
+        "src/features/chat-mode/*workzone*",
+        "server/*agent*",
+        "server/*search*",
+        "tests/*roster*",
+        "tests/*search*",
+        "server/*fileshare*",
+        "server/*attachment*",
+        "tests/*file*",
+        "electron/*fileshare*",
+        "src/features/chat-panel/*attachment*",
+        "src/features/media*",
+        "server/*history*",
+        "server/*chat*",
+        "tests/*image*",
+        "tests/*conversation*"
+      ]
+    },
+    "theme": {
+      "paths": [
+        "src/**/*.css",
+        "src/features/workbench-shell/**",
+        "src/features/control-panel/**",
+        "src/features/announcements/**",
+        "src/features/chat-mode/*workzone*",
+        "src/features/agent-registry/**"
+      ]
+    },
+    "roster_search": {
+      "paths": [
+        "src/features/agent-registry/**",
+        "src/features/chat-mode/**",
+        "server/*agent*",
+        "server/*search*",
+        "tests/*roster*",
+        "tests/*search*",
+        "shared/**"
+      ]
+    },
+    "files": {
+      "paths": [
+        "src/features/fileshare/**",
+        "server/*fileshare*",
+        "server/*attachment*",
+        "tests/*file*",
+        "electron/*fileshare*",
+        "src/features/chat-panel/*attachment*"
+      ]
+    },
+    "cache": {
+      "paths": [
+        "src/features/chat-mode/**",
+        "src/features/chat-panel/**",
+        "src/features/media*",
+        "server/*history*",
+        "server/*chat*",
+        "tests/*image*",
+        "tests/*conversation*",
+        "shared/**"
+      ]
+    },
+    "webkit": {
+      "paths": [
+        "electron/*fileshare*",
+        "server/*attachment*",
+        "server/*chat*",
+        "server/*fileshare*",
+        "server/*history*",
+        "shared/**",
+        "src/features/chat-mode/**",
+        "src/features/chat-panel/**",
+        "src/features/chat-panel/*attachment*",
+        "src/features/fileshare/**",
+        "src/features/media*",
+        "tests/*conversation*",
+        "tests/*file*",
+        "tests/*image*"
+      ]
+    }
+  }
+}

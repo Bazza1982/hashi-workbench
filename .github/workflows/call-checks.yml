@@ -1,0 +1,56 @@
+name: Call UI focused checks
+'on':
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      with:
+        fetch-depth: 0
+        persist-credentials: 'false'
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: '22'
+        cache: npm
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      with:
+        python-version: '3.12'
+    - run: npm ci
+    - run: python -m pip install -r requirements-workbench.txt
+    - run: npx playwright install --with-deps chromium
+    - name: Workflow confirmation gateway and restart recovery
+      run: |
+        node --test server/workflow_gateway.test.js server/workflow_confirmation_contract.test.js
+        python -m unittest discover -s tests -p 'test_workflow_invocation.py'
+    - name: Call, React rendering and existing phone checks
+      run: node --test server/operation_failure_details.test.js src/features/call/call.test.js
+        src/features/call/callMedia.test.js src/features/live-call/liveCallPolicy.test.js
+        server/request_privacy_policy.test.js
+    - name: Presence caption recovery, context and media contracts
+      run: |
+        node --test \
+          src/features/workbench-runtime/presenceIntentController.test.js \
+          src/features/workbench-runtime/usePresenceBridge.test.js \
+          electron/presence_bridge.test.cjs \
+          electron/desktop/presence_desktop_offline.test.cjs \
+          electron/desktop/browser_descriptor_lifecycle.test.cjs \
+          electron/desktop/browser_state_push.test.cjs \
+          electron/media_lifecycle.test.cjs \
+          src/features/call/useCallController.test.js \
+          src/features/call/callLauncher.test.js \
+          src/features/live-call/liveCallController.test.js \
+          src/features/live-call/browserLiveTransport.test.js
+    - name: Translate entry, direction, recovery and legacy availability
+      run: node --test --test-concurrency=1 server/live_voice_proxy.test.js src/features/translate/*.test.js
+    - run: npm run build
+    - name: Check whitespace in the proposed branch changes
+      run: git diff --check "$(git merge-base HEAD origin/main)"...HEAD
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true

@@ -1,0 +1,35 @@
+{
+  "contract_version": "1.0.0",
+  "registry_id": "tbr_62e89bea-4a8f-493e-ae7b-698ed2bdb302",
+  "bindings": [
+    {
+      "binding_id": "bnd_c15efea4-36c4-4a5f-aeee-67951f4d9814",
+      "key": "client.legal_name",
+      "label": "Client legal name",
+      "description": "Legal entity name used in the engagement letter.",
+      "value_type": "text",
+      "cardinality": "scalar",
+      "required": true,
+      "fallback_value": "[Client legal name]",
+      "constraints": {
+        "min_length": 1,
+        "max_length": 200
+      },
+      "value_state": {
+        "status": "empty"
+      }
+    }
+  ],
+  "targets": [
+    {
+      "target_id": "tgt_6465ed52-8278-4196-9cf4-c513ed0b334a",
+      "binding_id": "bnd_c15efea4-36c4-4a5f-aeee-67951f4d9814",
+      "surface": "wordo",
+      "locator": {
+        "kind": "inline_node",
+        "section_id": "sec_93b9d8a1",
+        "node_id": "wbn_225b2237-6ea5-46fd-bcfe-d488e966a2d4"
+      }
+    }
+  ]
+}

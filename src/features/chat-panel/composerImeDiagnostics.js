@@ -1,0 +1,354 @@
+// 常开的内存输入法探针：默认开启（?imeDiagnostics=0 或 localStorage
+// workbench-ime-diagnostics=off 可关闭），只保留固定大小的环形缓冲。
+// 只接收固定枚举与数字；绝不读取或记录输入文字、拼音、候选词、event.data 或 DOM 对象。
+import { emitDebugUiEvent } from '../../uiObservability.js';
+
+const EVENTS = new Set([
+  'composition_start', 'composition_update', 'composition_end', 'composition_end_late',
+  'composition_recover',
+  'focus', 'blur', 'textarea_mount', 'textarea_unmount', 'visibility', 'readonly',
+  'input_observed', 'field_write', 'draft_commit',
+  'remote_adoption', 'draft_reconcile', 'draft_restore', 'autosave',
+  'textarea_layout', 'viewport_layout', 'plain_insert', 'expand_toggle', 'explicit_clear_or_send',
+]);
+const PHASES = new Set(['observed', 'deferred', 'applied', 'settled']);
+const FIELD_STATES = new Set(['idle', 'focus_grace', 'composing', 'released']);
+const INPUT_TYPES = new Set([
+  'insertText', 'insertCompositionText', 'insertFromComposition', 'deleteContentBackward',
+  'deleteContentForward', 'insertLineBreak', 'insertFromPaste', 'deleteByCut',
+  'historyUndo', 'historyRedo', 'other',
+]);
+const WRITE_EVENTS = new Set(['textarea_layout', 'viewport_layout', 'field_write']);
+
+const RING_LIMIT = 120;
+const EXPIRY_MS = 10 * 60 * 1000;
+const STALL_MS = 1500;
+const INCIDENTS_PER_HOUR = 20;
+const INCIDENT_DEDUPE_MS = 2000;
+const HOUR_MS = 60 * 60 * 1000;
+
+const LABELS = {
+  focus: '点进输入框',
+  blur: '失焦',
+  composition_start: '开始拼音（组合中）',
+  composition_update: '拼音更新',
+  composition_end: '组合结束',
+  composition_end_late: '迟到的组合结束',
+  composition_recover: '组合被打断，只保留已确认文本',
+  input_observed: '输入事件',
+  field_write: '程序改写输入框内容',
+  draft_commit: '草稿提交',
+  textarea_layout: '调整输入框高度',
+  viewport_layout: '改写视口 / 矮屏标记',
+  visibility: '页面可见性变化',
+  textarea_mount: '输入框挂载',
+  textarea_unmount: '输入框卸载',
+  readonly: '只读状态变化',
+  remote_adoption: '采纳远端草稿',
+  draft_reconcile: '草稿对账',
+  draft_restore: '恢复草稿',
+  autosave: '自动保存',
+  plain_insert: '无组合输入的字母输入',
+  expand_toggle: '展开/收起大窗口',
+  explicit_clear_or_send: '用户主动清空/发送',
+};
+
+const PHASE_LABELS = { observed: '', deferred: '延期', applied: '已执行', settled: '已落定' };
+
+const INCIDENT_LABELS = {
+  late_end_after_release: '失焦之后才到的组合结束',
+  composition_stalled: '组合超过 1.5 秒没有结束也没有输入',
+  write_during_composition: '组合进行中改写了输入框/布局',
+  write_during_keyboard_rise: '键盘弹出期间改写了布局',
+  backgrounded_during_composition: '组合中页面被切到后台',
+  input_while_unfocused: '输入框失焦后仍有输入事件',
+  commit_after_release: '释放后仍按已确认文本提交',
+  tentative_text_left: '输入框里留下未提交的拼音',
+};
+
+function countOf(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0) return undefined;
+  return Math.min(Math.round(number), 1_000_000);
+}
+
+const DETAILS = {
+  composing: value => Boolean(value),
+  confirm: value => Boolean(value),
+  field_state: value => (FIELD_STATES.has(value) ? value : undefined),
+  input_type: value => (INPUT_TYPES.has(String(value)) ? String(value) : 'other'),
+  value_length: countOf,
+  confirmed_length: countOf,
+  selection_start: countOf,
+  selection_end: countOf,
+  duration_ms: countOf,
+  elapsed_ms: countOf,
+  chars: countOf,
+};
+
+function detailFields(details) {
+  const output = {};
+  if (!details || typeof details !== 'object') return output;
+  for (const [key, raw] of Object.entries(details)) {
+    const normalizer = DETAILS[key];
+    if (!normalizer) continue;
+    const value = normalizer(raw);
+    if (value !== undefined) output[key] = value;
+  }
+  return output;
+}
+
+function stamp(origin, at) {
+  const date = new Date(origin + Math.max(0, Number(at) || 0));
+  const pad = (value, width = 2) => String(value).padStart(width, '0');
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
+}
+
+function describeEntry(entry, previous, origin) {
+  const parts = [stamp(origin, entry.at), LABELS[entry.event] || entry.event];
+  const phase = PHASE_LABELS[entry.phase];
+  if (entry.phase !== 'observed' && phase) parts.push(`(${phase})`);
+  if (entry.event === 'viewport_layout' || entry.event === 'textarea_layout' || entry.event === 'field_write') {
+    if (entry.value_length !== undefined) parts.push(`长度=${entry.value_length}`);
+  } else if (entry.event === 'input_observed' && entry.input_type) {
+    parts.push(entry.input_type);
+  } else if (entry.field_state === 'composing' || entry.composing) {
+    parts.push('组合中');
+  } else if (entry.field_state === 'released') {
+    parts.push('已释放');
+  }
+  if (entry.visibility === 'hidden') parts.push('页面不可见');
+  if (entry.phase !== 'observed' && previous) parts.push(`+${Math.max(0, entry.at - previous.at)}ms`);
+  if (entry.incident) parts.push(`← 异常：${INCIDENT_LABELS[entry.incident] || entry.incident}`);
+  return parts.join('  ');
+}
+
+/**
+ * 判定单条事件是否构成异常，只看固定枚举与数字。
+ * 组合超时用“下一条事件”补判，避免为常开的探针挂定时器。
+ */
+function detectIncident(entry, openCompositionAt, lastActivityAt) {
+  if (entry.event === 'composition_end_late') {
+    return Number(entry.value_length) > Number(entry.confirmed_length || 0)
+      ? 'tentative_text_left'
+      : 'late_end_after_release';
+  }
+  if (WRITE_EVENTS.has(entry.event) && entry.phase === 'applied') {
+    if (entry.field_state === 'composing' || entry.composing) return 'write_during_composition';
+    if (entry.field_state === 'focus_grace') return 'write_during_keyboard_rise';
+  }
+  if (entry.event === 'visibility' && entry.visibility === 'hidden'
+      && (entry.field_state === 'composing' || entry.composing)) {
+    return 'backgrounded_during_composition';
+  }
+  if (entry.event === 'input_observed' && entry.focused === false
+      && (entry.field_state === 'composing' || entry.composing)) {
+    return 'input_while_unfocused';
+  }
+  // Only a commit that actually confirms native text after the release is an
+  // incident; the release itself journals a non-confirming recovery commit.
+  if (entry.event === 'draft_commit' && entry.confirm === true && entry.field_state === 'released') {
+    return 'commit_after_release';
+  }
+  if (openCompositionAt !== null && entry.event !== 'composition_start'
+      && entry.at - lastActivityAt > STALL_MS) {
+    return 'composition_stalled';
+  }
+  return null;
+}
+
+function createProbe(target, options = {}) {
+  if (!target || typeof target !== 'object') return null;
+  const expiresInMs = options.expiresInMs === undefined ? EXPIRY_MS : options.expiresInMs;
+  let stopped = false;
+  const entries = [];
+  const incidents = [];
+  const emitted = new Map();
+  const mounts = new WeakMap();
+  const monotonic = () => Number(target.performance?.now?.() || 0);
+  const origin = Date.now() - monotonic();
+  const nav = target.navigator || {};
+  const iosLike = /iPad|iPhone|iPod/.test(String(nav.userAgent || ''))
+    || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
+  let mountSeq = 0;
+  let lastEvent = null;
+  let openCompositionAt = null;
+  let lastActivityAt = 0;
+  let stopTimer = null;
+
+  function mountId(node) {
+    if (!node || typeof node !== 'object') return lastEvent?.mount || 'detached';
+    if (!mounts.has(node)) {
+      mountSeq += 1;
+      mounts.set(node, `node_${mountSeq}`);
+    }
+    return mounts.get(node);
+  }
+
+  const api = {
+    record(node, event, phase = 'observed', details = {}) {
+      return record(node, event, phase, details);
+    },
+    read() {
+      return entries.map(entry => ({ ...entry }));
+    },
+    incidents() {
+      return incidents.map(incident => ({ ...incident }));
+    },
+    timeline(limit = 40) {
+      const slice = entries.slice(Math.max(0, entries.length - Math.max(1, limit)));
+      return slice.map((entry, index) => describeEntry(entry, index ? slice[index - 1] : null, origin)).join('\n');
+    },
+    summary() {
+      return {
+        entries: entries.length,
+        incidents: incidents.length,
+        mount: lastEvent ? lastEvent.mount : null,
+        events: Array.from(new Set(entries.map(entry => entry.event))),
+      };
+    },
+    stop() {
+      stopped = true;
+      entries.length = 0;
+      incidents.length = 0;
+      emitted.clear();
+      lastEvent = null;
+      openCompositionAt = null;
+      lastActivityAt = 0;
+      if (stopTimer !== null) target.clearTimeout?.(stopTimer);
+      stopTimer = null;
+    },
+  };
+
+  function emitIncident(entry, kind) {
+    const now = Date.now();
+    entry.incident = kind;
+    const previous = emitted.get(kind) || 0;
+    emitted.set(kind, now);
+    while (incidents.length && now - incidents[0].wall > HOUR_MS) incidents.shift();
+    if (incidents.length >= INCIDENTS_PER_HOUR) return;
+    if (now - previous < INCIDENT_DEDUPE_MS) return;
+    incidents.push({ kind, wall: now, at: entry.at, event: entry.event, field_state: entry.field_state });
+    try {
+      emitDebugUiEvent('ime.incident', {
+        incident_kind: kind,
+        ime_event: entry.event,
+        field_state: entry.field_state || 'idle',
+        visibility: entry.visibility,
+        focused: entry.focused,
+        composing: entry.composing,
+        value_length: entry.value_length,
+        confirmed_length: entry.confirmed_length,
+        duration_ms: entry.elapsed_ms,
+        step_count: entries.length,
+        mount: entry.mount,
+        chars: entry.chars,
+      });
+    } catch {
+      // 观测管道不可用时只保留本地环形，不影响输入。
+    }
+  }
+
+  function record(node, event, phase = 'observed', details = {}) {
+    if (stopped || !EVENTS.has(event) || !PHASES.has(phase)) return null;
+    // Ordinary desktop typing is not an IME signal; keep the ring for IME
+    // sessions and iOS, where a missing compositionstart is the failure mode.
+    if (event === 'plain_insert' && !iosLike) return null;
+    const doc = node?.ownerDocument || null;
+    const entry = {
+      at: monotonic(),
+      event,
+      mount: mountId(node),
+      phase,
+      focused: Boolean(doc && doc.activeElement === node),
+      readOnly: Boolean(node && (node.readOnly || node.disabled)),
+      visibility: doc?.visibilityState || 'visible',
+      ...detailFields(details),
+    };
+    if (event === 'composition_start') {
+      openCompositionAt = entry.at;
+      lastActivityAt = entry.at;
+      if (!entry.field_state) entry.field_state = 'composing';
+    } else if (event === 'composition_update') {
+      lastActivityAt = entry.at;
+    } else if (event === 'composition_end' || event === 'composition_end_late' || event === 'composition_recover') {
+      if (openCompositionAt !== null) entry.elapsed_ms = Math.max(0, entry.at - openCompositionAt);
+      openCompositionAt = null;
+    }
+    const kind = detectIncident(entry, openCompositionAt, lastActivityAt);
+    if (kind) emitIncident(entry, kind);
+    entries.push(entry);
+    if (entries.length > RING_LIMIT) entries.splice(0, entries.length - RING_LIMIT);
+    lastEvent = entry;
+    return entry;
+  }
+
+  if (typeof target.setTimeout === 'function' && expiresInMs) {
+    stopTimer = target.setTimeout(() => api.stop(), expiresInMs);
+  }
+
+  try {
+    Object.defineProperty(target, '__workbenchImeDiagnostics', { configurable: true, value: api });
+  } catch {
+    target.__workbenchImeDiagnostics = api;
+  }
+  return api;
+}
+
+// 显式入口：测试和 ?imeDiagnostics=1 的旧用法仍然建立并替换当前探针。
+export function enableComposerImeDiagnostics(target = globalThis.window, options = {}) {
+  const created = createProbe(target, options);
+  if (created && options.replace === false) return created;
+  if (created) probe = created;
+  return created;
+}
+
+function preferenceEnabled(target) {
+  try {
+    const search = target.location?.search;
+    if (search && new URLSearchParams(search).get('imeDiagnostics') === '0') return false;
+  } catch {
+    // 地址无法解析时按默认开启处理。
+  }
+  try {
+    if (target.localStorage?.getItem('workbench-ime-diagnostics') === 'off') return false;
+  } catch {
+    // 隐私模式下读不到 localStorage，仍按默认开启处理。
+  }
+  return true;
+}
+
+let probe = null;
+
+function ensureProbe() {
+  if (probe) return probe;
+  if (typeof window === 'undefined' || !preferenceEnabled(window)) return null;
+  probe = enableComposerImeDiagnostics(window, { expiresInMs: null });
+  return probe;
+}
+
+/**
+ * 记录一条输入法事件。node 可为空；node 不存在时不读取任何输入状态。
+ */
+export function recordComposerImeDiagnostic(node, event, phase = 'observed', details = {}) {
+  return ensureProbe()?.record(node, event, phase, details) || null;
+}
+
+export function readComposerImeDiagnostics() {
+  return ensureProbe()?.read() || [];
+}
+
+export function composerImeIncidents() {
+  return ensureProbe()?.incidents() || [];
+}
+
+export function composerImeTimeline(limit = 40) {
+  return ensureProbe()?.timeline(limit) || '';
+}
+
+export function composerImeDiagnosticLabels() {
+  return { events: LABELS, incidents: INCIDENT_LABELS };
+}
+
+// 默认常开：模块加载时就建立内存环形，出现问题时不需要事先打开开关。
+if (typeof window !== 'undefined') ensureProbe();

@@ -1,0 +1,48 @@
+[
+  {
+    "paths": [
+      "README.md"
+    ],
+    "false": [
+      "core",
+      "browser",
+      "windows"
+    ],
+    "full": false
+  },
+  {
+    "paths": [
+      "src/styles.css"
+    ],
+    "true": [
+      "core",
+      "theme",
+      "browser"
+    ],
+    "false": [
+      "unit",
+      "windows"
+    ],
+    "full": false
+  },
+  {
+    "paths": [
+      "src/features/chat-panel/composerDraftSync.js"
+    ],
+    "true": [
+      "core",
+      "drafts",
+      "browser"
+    ],
+    "false": [
+      "windows"
+    ],
+    "full": false
+  },
+  {
+    "paths": [
+      "package-lock.json"
+    ],
+    "full": true
+  }
+]

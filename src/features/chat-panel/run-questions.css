@@ -1,0 +1,12 @@
+.run-question-card { margin: 12px 0; padding: 12px; border: 1px solid var(--ui-border-normal); border-radius: 8px; }
+.run-question-card p { white-space: pre-wrap; }
+.run-question-card fieldset { border: 0; padding: 0; margin: 0 0 8px; }
+.run-question-card textarea { width: 100%; box-sizing: border-box; }
+.run-question-choice { display: flex; gap: 8px; align-items: start; margin-bottom: 8px; }
+.run-question-choice small { display: block; opacity: .8; }
+.run-question-card [role=status] { display: block; margin-top: 8px; }
+.run-question-dock { flex: 0 1 auto; min-height: 0; max-height: min(45dvh, 420px); overflow-y: auto; overscroll-behavior: contain; padding: 0 12px; }
+/* Long transcripts must not shrink the answer dock; short windows still reserve the composer. */
+.panel > .chat-transcript:has(+ .run-question-dock) {
+  flex: 1 0 2rem;
+}

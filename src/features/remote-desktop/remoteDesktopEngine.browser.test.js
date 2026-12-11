@@ -1,0 +1,364 @@
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { chromium, expect } from '@playwright/test';
+import express from 'express';
+import sharp from 'sharp';
+import { createRemoteDesktopProxy } from '../../../server/remote_desktop_proxy.js';
+import { attachRemoteDesktopStream } from '../../../server/remote_desktop_stream.js';
+
+let browser;
+let server;
+let address;
+let liveStream;
+const turboProbeFailures = [];
+const gatewayFrames = [];
+// Frames this machine's own desktop served, and the tiers its worker can
+// run: 'classic' is the stand-alone capture worker, which refuses every
+// engine_mode, while 'turbo' serves Turbo Tiles but has no GPU encoder.
+const localFrames = [];
+let localEngines = 'classic';
+let localDisplayCount = 1;
+
+async function configureLiveDesktop(app) {
+  const size = 64;
+  const rect = { x: 0, y: 0, width: size, height: size };
+  // Resolved per response: a test may ask for two displays after setup.
+  const displayRows = () => Array.from({ length: localDisplayCount },
+    (_, index) => ({ id: `display-${String.fromCharCode(97 + index)}`, ...rect, primary: index === 0 }));
+  const target = { instance_id: 'HASHI-fixture', capability_id: 'desktop-a', device_id: 'device-a', user_session_id: '1' };
+  const makeJpeg = (width, height, background) => sharp({ create: { width, height, channels: 3, background } }).jpeg().toBuffer();
+  const classic = await makeJpeg(size, size, '#303030');
+  const patch = await makeJpeg(32, 32, '#e00000');
+  const gpuFallbackFrame = await makeJpeg(size, size, '#0000e0');
+  const connection = { id: 'hashi-fixture', enabled: true };
+  const local = { id: 'local-desktop', enabled: true };
+  const json = (value) => new Response(JSON.stringify({ ok: true, ...value }),
+    { headers: { 'Content-Type': 'application/json' } });
+
+  let remoteSessions = 0;
+  function operation(body, remote) {
+    if (operationStatus) return Response.json({ ok: false, error_code: 'desktop_unavailable', retryable: true }, { status: operationStatus });
+    if (body.operation === 'targets') return json({ targets: [target] });
+    if (body.operation === 'open') return json({ session_id: remote ? `remote-session-${++remoteSessions}` : 'local-session',
+      binding: target, displays: displayRows(), display_revision: 'layout-a' });
+    if (body.operation === 'view') return json({ view_revision: 'view-a' });
+    if (body.operation === 'control') return json({ controlling: body.mode !== 'release', lease_id: 'lease-a' });
+    if (body.operation !== 'frame') return json({ closed: true });
+
+    if (remote) gatewayFrames.push(body); else localFrames.push(body);
+    const gpuFallback = remote && body.engine_mode === 'gpu_video';
+    // The real controller answers an unsupported tier with `desktop_invalid_fields`:
+    // the stand-alone capture worker refuses every engine_mode, and a binding with
+    // Turbo Tiles but no GPU encoder refuses the GPU field alone.
+    if (!remote && localEngines === 'classic' && body.engine_mode) {
+      return Response.json({ ok: false, error_code: 'desktop_invalid_fields', retryable: false }, { status: 400 });
+    }
+    if (!remote && localEngines === 'turbo' && body.engine_mode === 'gpu_video') {
+      return Response.json({ ok: false, error_code: 'desktop_invalid_fields', retryable: false }, { status: 400 });
+    }
+    const turbo = gpuFallback || body.engine_mode === 'turbo_tiles';
+    if (turbo && turboProbeFailures.length) {
+      const { status, error_code, retryable } = turboProbeFailures.shift();
+      return Response.json({ ok: false, error_code, retryable }, { status });
+    }
+    const delta = turbo && !gpuFallback && Boolean(body.after_frame);
+    const frameId = gpuFallback ? 'gpu-fallback-frame' : !turbo ? 'classic-frame' : delta ? 'turbo-patch' : 'turbo-frame';
+    const unchanged = body.after_frame === frameId;
+    const payload = gpuFallback ? gpuFallbackFrame : delta ? patch : classic;
+    const metadata = { frame_id: frameId, view_revision: 'view-a', display_revision: 'layout-a',
+      display_ids: ['display-a'], width: size, height: size, rect, displays: displayRows(), age_ms: 0, next_poll_ms: 50 };
+    if (gpuFallback) {
+      metadata.engine = { requested: 'gpu_video', engine: 'turbo_tiles', fallback_reason: 'encoder_side_not_ready' };
+    }
+    if (turbo) {
+      metadata.encoding = unchanged ? 'unchanged' : delta ? 'tiles' : 'keyframe';
+      metadata.payload_length = unchanged ? 0 : payload.length;
+      metadata.patches = unchanged ? [] : [{ x: delta ? 32 : 0, y: delta ? 32 : 0,
+        width: delta ? 32 : size, height: delta ? 32 : size, offset: 0, length: payload.length, mime: 'image/jpeg' }];
+    }
+    return new Response(unchanged ? null : payload, { status: unchanged ? 204 : 200,
+      headers: { 'Content-Type': turbo ? 'application/octet-stream' : 'image/jpeg',
+        'X-Desktop-Meta': JSON.stringify(metadata) } });
+  }
+
+  const proxy = createRemoteDesktopProxy({
+    registry: { get: (id) => id === connection.id ? connection : null },
+    gateway: { fromInstance: 'WORKBENCH', request: async (_route, init, id) => {
+      assert.equal(id, connection.id);
+      return operation(JSON.parse(init.body), true);
+    } },
+    connectionKeyFor: () => 'a'.repeat(64),
+    installation: { key: 'b'.repeat(64), resolve: async () => ({ connection: local, target }) },
+    localBackend: { request: async (body) => operation(body, false) },
+    enabled: true,
+  });
+  app.get('/api/remotedesktop/capabilities', (_req, res) => (capabilitiesStatus === 200
+    ? res.json({ ok: true, transports: ['websocket', 'http'] })
+    : res.status(capabilitiesStatus).json({ ok: false, error_code: 'desktop_unavailable' })));
+  app.post('/api/remotedesktop/operation', express.json(), proxy);
+  return proxy;
+}
+
+before(async () => {
+  const bundle = await build({
+    entryPoints: [fileURLToPath(new URL('./remoteDesktopFullscreen.fixture.jsx', import.meta.url))],
+    bundle: true, write: false, outdir: 'bundle', format: 'esm', jsx: 'automatic',
+    define: { 'process.env.NODE_ENV': '"production"' },
+  });
+  const js = bundle.outputFiles.find(file => file.path.endsWith('.js')).text;
+  const css = bundle.outputFiles.find(file => file.path.endsWith('.css'))?.text || '';
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head>`
+    + `<body><div id="root"></div><script type="module">${js}</script></body></html>`;
+  const app = express();
+  const proxy = await configureLiveDesktop(app);
+  app.get('/', (_request, response) => response.type('html').send(html));
+  server = createServer(app);
+  liveStream = attachRemoteDesktopStream({ server, proxy });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  address = `http://127.0.0.1:${server.address().port}`;
+  const channel = process.env.WB_BROWSER_CHANNEL;
+  browser = await chromium.launch(channel ? { channel } : {});
+});
+
+after(async () => {
+  await browser?.close();
+  liveStream?.close();
+  if (server) await new Promise(resolve => server.close(resolve));
+});
+
+const engineSelect = page => page.locator('select:has(option[value="turbo_tiles"])');
+
+// The engine picker lives in the dock's expanded section, which only opens on request.
+// A 503 from the desktop API is injected by flipping this before a page opens.
+let capabilitiesStatus = 200;
+// A non-zero value makes every desktop operation answer that status, which is
+// how an unavailable local desktop component behaves.
+let operationStatus = 0;
+
+async function openPage(t, query = '') {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const pageErrors = [];
+  const sockets = [];
+  page.on('pageerror', error => pageErrors.push(String(error)));
+  page.on('websocket', socket => sockets.push(socket));
+  t.after(() => page.close());
+  await page.goto(address + '/' + query);
+  return { page, pageErrors, sockets };
+}
+
+async function openToolbar(t, query = '') {
+  const { page, pageErrors, sockets } = await openPage(t, query);
+  await page.locator('.vd-surface').waitFor({ state: 'visible' });
+  await page.locator('.vd-surface').hover();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await engineSelect(page).waitFor({ state: 'visible', timeout: 5000 });
+  return { page, pageErrors, sockets };
+}
+
+test('the picker lists all four tiers but enables only what the stream proves', async t => {
+  const { page, pageErrors } = await openToolbar(t);
+  const tiers = await engineSelect(page).locator('option').evaluateAll(options => options.map(option => ({
+    value: option.value, label: option.textContent.trim(), disabled: option.disabled,
+  })));
+  assert.deepEqual(tiers.map(tier => tier.value), ['classic', 'turbo_tiles', 'gpu_video', 'tier2', 'tier3']);
+  assert.equal(tiers[0].label, 'Classic');
+  assert.equal(tiers[1].label, 'Turbo Tiles');
+  assert.equal(tiers[2].label, 'GPU video (H.264/HEVC)');
+  assert.equal(tiers[3].label, 'Tier 2 · reserved');
+  assert.equal(tiers[4].label, 'Tier 3 · reserved');
+  assert.equal(tiers[0].disabled, false);
+  // This connection has produced no turbo frame yet, so offering it would lie.
+  assert.equal(tiers[1].disabled, true);
+  assert.equal(tiers[2].disabled, true);
+  assert.equal(tiers[3].disabled, true);
+  assert.equal(tiers[4].disabled, true);
+  assert.equal(await engineSelect(page).inputValue(), 'classic');
+  assert.deepEqual(pageErrors, []);
+});
+
+test('a stale tier value cannot be forced on and the HUD states its own units', async t => {
+  const { page, pageErrors } = await openToolbar(t);
+  await engineSelect(page).evaluate(element => {
+    element.value = 'turbo_tiles';
+    element.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await page.waitForTimeout(100);
+  assert.equal(await engineSelect(page).inputValue(), 'classic');
+  // A coerced value must not also raise the "your connection lacks this" notice.
+  assert.equal(await page.getByText('This connection does not support', { exact: false }).count(), 0);
+  const hud = page.locator('.vd-hud');
+  assert.equal(await hud.count(), 1);
+  assert.match((await hud.textContent()).trim(), /^\d+\.\d FPS · \d+ ms · \d+ KB\/s$/);
+  assert.equal(await hud.getAttribute('title'), 'Measured frames per second, capture latency and bandwidth');
+  assert.deepEqual(pageErrors, []);
+});
+
+test('HTTP can probe a supported endpoint and keeps the Turbo option disabled', async t => {
+  const { page, pageErrors } = await openToolbar(t, '?turbo');
+  const select = engineSelect(page);
+  await select.waitFor({ state: 'visible', timeout: 5000 });
+  // The tower stays Classic until someone asks for Turbo.
+  assert.equal(await select.inputValue(), 'classic');
+  await page.waitForFunction(() => window.desktopTest.calls.some((call) => call.engine_mode === 'turbo_tiles'));
+  assert.equal(await select.locator('option[value="turbo_tiles"]').evaluate((option) => option.disabled), true);
+  assert.equal(await select.inputValue(), 'classic');
+  assert.deepEqual(pageErrors, []);
+});
+
+test('an older endpoint keeps Turbo disabled and never reports a fallback', async t => {
+  const { page, pageErrors } = await openToolbar(t, '?oldBackend');
+  const select = engineSelect(page);
+  await select.waitFor({ state: 'visible', timeout: 5000 });
+  const disabled = await page.evaluate(() => document.querySelector('option[value="turbo_tiles"]')?.disabled);
+  assert.equal(disabled, true);
+  assert.equal(await select.inputValue(), 'classic');
+  // A rejected negotiation is not a user-visible failure: no fallback notice.
+  assert.equal(await page.getByText('Switched back to Classic', { exact: false }).count(), 0);
+  assert.equal(await page.getByText('does not support', { exact: false }).count(), 0);
+  assert.deepEqual(pageErrors, []);
+});
+
+test('the entry opens this machine own desktop with displays, engine tiers and the HUD, and offers no target picker', async t => {
+  const { page, pageErrors } = await openToolbar(t, '?live');
+  assert.equal(await page.getByRole('combobox', { name: 'Desktop target' }).count(), 0);
+  const tiers = await engineSelect(page).locator('option').evaluateAll(options => options.map(option => option.value));
+  assert.deepEqual(tiers, ['classic', 'turbo_tiles', 'gpu_video', 'tier2', 'tier3']);
+  assert.equal(await page.locator('.vd-hud').count(), 1);
+  assert.match(await page.locator('.vd-hud').innerText(), /FPS · \d+ ms · \d+ KB\/s/);
+  assert.ok(await page.getByText(/^Display \d/, { exact: false }).count() >= 1);
+  assert.deepEqual(pageErrors, []);
+});
+
+test('the entry keeps the display switcher, tiers and HUD usable at 390x844 without sideways scroll', async t => {
+  const { page, pageErrors } = await openToolbar(t, '?live');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(200);
+  assert.equal(await page.getByRole('combobox', { name: 'Desktop target' }).count(), 0);
+  assert.equal(await engineSelect(page).count(), 1);
+  assert.equal(await page.locator('.vd-hud').count(), 1);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(overflow <= 0, `the phone layout scrolls sideways by ${overflow}px`);
+  assert.deepEqual(pageErrors, []);
+});
+
+test('an unavailable local desktop surfaces a clear error and still offers no target picker', async t => {
+  operationStatus = 503;
+  try {
+    const { page, pageErrors } = await openPage(t, '?live');
+    await page.getByText('Connection failed', { exact: false }).first().waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await page.getByRole('combobox', { name: 'Desktop target' }).count(), 0);
+    assert.ok(await page.getByRole('button', { name: 'Back to chat' }).count() >= 1);
+    assert.match(await page.locator('.vd-heading').innerText(), /Connection failed/);
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    operationStatus = 0;
+  }
+});
+test('configured but unreachable HASHI peers never take the entry away from this machine', async t => {
+  const { page, pageErrors } = await openToolbar(t, '?remotes=3');
+  assert.equal(await page.getByRole('combobox', { name: 'Desktop target' }).count(), 0);
+  const tiers = await engineSelect(page).locator('option').evaluateAll(options => options.map(option => option.value));
+  assert.deepEqual(tiers, ['classic', 'turbo_tiles', 'gpu_video', 'tier2', 'tier3']);
+  assert.equal(await page.locator('.vd-hud').count(), 1);
+  assert.match(await page.locator('.vd-hud').innerText(), /FPS · \d+ ms · \d+ KB\/s/);
+  assert.ok(await page.getByText(/^Display \d/, { exact: false }).count() >= 1);
+  // Three enabled peers are configured in this topology. None may be contacted:
+  // the entry drives this machine, and every request it makes names local-desktop.
+  assert.deepEqual(await page.evaluate(() => window.desktopTest.remoteAttempts), []);
+  assert.ok(await page.evaluate(() => window.desktopTest.calls.length) > 0);
+  assert.deepEqual(pageErrors, []);
+});
+
+test('a local desktop that refuses still says so clearly while peers are configured', async t => {
+  operationStatus = 503;
+  try {
+    const { page, pageErrors } = await openPage(t, '?live&remotes=3');
+    await page.getByText('Connection failed', { exact: false }).first().waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await page.getByRole('combobox', { name: 'Desktop target' }).count(), 0);
+    assert.ok(await page.getByRole('button', { name: 'Back to chat' }).count() >= 1);
+    assert.match(await page.locator('.vd-heading').innerText(), /Connection failed/);
+    assert.deepEqual(await page.evaluate(() => window.desktopTest.remoteAttempts), []);
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    operationStatus = 0;
+  }
+});
+
+test('a binding that cannot run Turbo Tiles is never offered the GPU tier', async t => {
+  const { page, pageErrors } = await openToolbar(t, '?live');
+  const select = engineSelect(page);
+  await select.waitFor({ state: 'visible', timeout: 5000 });
+  // The decoder probe alone must not offer a tier this binding cannot serve.
+  assert.equal(await select.locator('option[value="turbo_tiles"]').evaluate(option => option.disabled), true);
+  assert.equal(await select.locator('option[value="gpu_video"]').evaluate(option => option.disabled), true);
+  assert.equal(await select.inputValue(), 'classic');
+  assert.deepEqual(pageErrors, []);
+});
+
+test('a refused GPU tier is withdrawn and the control plane follows the stream', async t => {
+  localEngines = 'turbo';
+  localFrames.length = 0;
+  try {
+    const { page, pageErrors } = await openToolbar(t, '?live');
+    const select = engineSelect(page);
+    await select.waitFor({ state: 'visible', timeout: 5000 });
+    const gpu = select.locator('option[value="gpu_video"]');
+    assert.equal(await gpu.evaluate(option => option.disabled), false);
+    await select.selectOption('gpu_video');
+    // The binding refuses the GPU field and settles on Turbo Tiles: the picker
+    // must follow the stream instead of claiming Classic.
+    await page.waitForFunction(() => {
+      const element = [...document.querySelectorAll('select')]
+        .find(candidate => candidate.querySelector('option[value="turbo_tiles"]'));
+      return Boolean(element) && element.value === 'turbo_tiles';
+    }, null, { timeout: 10000 });
+    assert.equal(await gpu.evaluate(option => option.disabled), true);
+    // Nothing keeps asking the binding for the tier it rejected.
+    const gpuRequests = localFrames.filter(frame => frame.engine_mode === 'gpu_video').length;
+    assert.equal(gpuRequests, 1, `the refused tier was requested ${gpuRequests} times`);
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    localEngines = 'classic';
+    localFrames.length = 0;
+  }
+});
+
+test('a display switch keeps the tier the binding settled on', async t => {
+  localEngines = 'turbo';
+  localDisplayCount = 2;
+  localFrames.length = 0;
+  const gpuRequests = () => localFrames.filter(frame => frame.engine_mode === 'gpu_video').length;
+  try {
+    const { page, pageErrors } = await openToolbar(t, '?live');
+    const select = engineSelect(page);
+    await select.waitFor({ state: 'visible', timeout: 5000 });
+    await select.selectOption('gpu_video');
+    // The binding refuses the GPU field and settles on Turbo Tiles.
+    await page.waitForFunction(() => {
+      const element = [...document.querySelectorAll('select')]
+        .find(candidate => candidate.querySelector('option[value="turbo_tiles"]'));
+      return Boolean(element) && element.value === 'turbo_tiles';
+    }, null, { timeout: 10000 });
+    assert.equal(gpuRequests(), 1, 'the refused tier must be asked once');
+    const before = localFrames.length;
+    await page.getByRole('button', { name: 'Next display', exact: true }).click();
+    // The switch re-bases the same stream; wait until it captures again, then
+    // give a stale tier every chance to come back.
+    const started = Date.now();
+    while (localFrames.length === before && Date.now() - started < 10000) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.ok(localFrames.length > before, 'the display switch never resumed capture');
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    assert.equal(gpuRequests(), 1,
+      `a display switch re-asked the refused tier: ${gpuRequests()} GPU requests`);
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    localEngines = 'classic';
+    localDisplayCount = 1;
+    localFrames.length = 0;
+  }
+});

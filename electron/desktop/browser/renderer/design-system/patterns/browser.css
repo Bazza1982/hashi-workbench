@@ -1,0 +1,109 @@
+/* PIN-protected embedded browser Settings surface — APT-UI-DS-001. */
+
+.browser-settings-view {
+  display: block;
+}
+
+.browser-settings-status {
+  display: grid;
+  margin: var(--ui-space-6) 0 0;
+  border-block: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+}
+
+.browser-settings-status > div {
+  display: grid;
+  grid-template-columns: minmax(0, 0.35fr) minmax(0, 1fr);
+  gap: var(--ui-space-4);
+  align-items: center;
+  padding-block: var(--ui-space-3);
+}
+
+.browser-settings-status > div + div {
+  border-top: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+}
+
+.browser-settings-status dt {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-compact-body);
+}
+
+.browser-settings-status dd {
+  margin: 0;
+  color: var(--ui-text-primary);
+  font-weight: var(--ui-font-weight-label);
+}
+
+.browser-settings-actions {
+  display: flex;
+  margin-top: var(--ui-space-6);
+}
+
+.browser-settings-actions button {
+  display: inline-flex;
+  min-height: var(--ui-control-height-default);
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+
+.browser-settings-developer,
+.browser-settings-reset {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-6);
+  margin-top: var(--ui-space-6);
+  padding-top: var(--ui-space-6);
+  border-top: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+}
+
+#browser-settings-agent-row[hidden],
+.browser-settings-developer[hidden] {
+  display: none;
+}
+
+.browser-settings-developer h3,
+.browser-settings-reset h3 {
+  margin: 0 0 var(--ui-space-1);
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-section-title);
+}
+
+.browser-settings-developer p,
+.browser-settings-reset p {
+  margin: 0;
+}
+
+.browser-settings-developer .switch-control {
+  display: inline-flex;
+  min-height: var(--ui-control-height-default);
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+
+.browser-settings-developer input {
+  width: var(--ui-icon-size-default);
+  height: var(--ui-icon-size-default);
+}
+
+.browser-settings-reset button {
+  min-height: var(--ui-control-height-default);
+  flex: 0 0 auto;
+}
+
+@media (max-width: 639px) {
+  .browser-settings-status > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ui-space-1);
+  }
+
+  .browser-settings-developer,
+  .browser-settings-reset {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+html[dir="rtl"] .browser-settings-view {
+  text-align: start;
+}

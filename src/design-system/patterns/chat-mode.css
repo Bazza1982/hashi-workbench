@@ -1,0 +1,1737 @@
+/* HASHI Workbench focused chat mode — HWB-UI-DS-001 P5/P6. */
+
+.telegram-layout {
+  display: grid;
+  flex: 1 1 auto;
+  /* The custom properties are only set once someone actually collapses or
+     resizes a side panel, so an untouched profile resolves the approved tokens
+     exactly as before. */
+  grid-template-columns:
+    var(--wb-chat-panel-left-track, var(--ui-layout-width-activity))
+    minmax(0, 1fr)
+    var(--wb-chat-panel-right-track, minmax(var(--ui-layout-width-activity-minimum), var(--ui-layout-width-activity)));
+  gap: var(--ui-space-2);
+  min-width: 0;
+  min-height: var(--ui-layout-size-workbench-panel-minimum-height);
+  overflow: hidden;
+}
+
+.telegram-sidebar,
+.telegram-main {
+  min-width: 0;
+  min-height: 0;
+}
+
+.telegram-sidebar {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: var(--ui-chat-panel-border);
+  border-radius: var(--ui-chat-panel-radius);
+  background: var(--ui-surface-sidebar);
+  box-shadow: var(--ui-chat-panel-shadow);
+}
+
+.telegram-sidebar-header,
+.telegram-sidebar-actions,
+.telegram-chat-item-top,
+.telegram-chat-state {
+  display: flex;
+  align-items: center;
+}
+
+.telegram-sidebar-header {
+  flex: 0 0 auto;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  min-height: var(--ui-target-size-preferred);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-bottom: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  color: var(--ui-status-information);
+  font-size: var(--ui-font-size-label);
+  font-weight: var(--ui-font-weight-label);
+  line-height: var(--ui-line-height-label);
+}
+
+.telegram-sidebar-actions {
+  gap: var(--ui-space-1);
+}
+
+.telegram-sidebar-options {
+  display: flex;
+  flex: 0 0 auto;
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border-top: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+}
+
+.telegram-inactive-filter {
+  display: inline-flex;
+  min-width: 0;
+  min-height: var(--ui-target-size-minimum);
+  align-items: center;
+  gap: var(--ui-space-1);
+  margin: 0;
+  padding: var(--ui-space-1) var(--ui-space-2);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.telegram-inactive-filter[aria-pressed="true"] {
+  border-color: var(--ui-focus-ring);
+  background: var(--ui-surface-selected);
+  color: var(--ui-text-primary);
+}
+
+.telegram-inactive-count {
+  min-width: 1.5em;
+  padding-inline: var(--ui-space-1);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-control);
+  text-align: center;
+}
+
+.telegram-lifecycle-error {
+  flex: 0 0 auto;
+  margin: var(--ui-space-2);
+}
+
+.telegram-refresh-btn {
+  min-width: var(--ui-target-size-minimum);
+  min-height: var(--ui-target-size-minimum);
+  padding-inline: var(--ui-space-2);
+  font-size: var(--ui-font-size-control);
+  line-height: var(--ui-line-height-control);
+}
+
+.telegram-chat-list {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--ui-chat-list-gap);
+  padding: var(--ui-chat-list-padding);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.telegram-chat-item {
+  position: relative;
+  display: grid;
+  flex: 0 0 auto;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) var(--ui-target-size-minimum);
+  align-items: start;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2);
+  border: var(--ui-chat-row-border);
+  border-radius: var(--ui-chat-row-radius);
+  background: var(--ui-chat-row-background);
+  color: var(--ui-text-primary);
+  box-shadow: var(--ui-chat-row-shadow);
+  transition:
+    background-color var(--ui-motion-duration-fast) var(--ui-motion-easing-standard),
+    border-color var(--ui-motion-duration-fast) var(--ui-motion-easing-standard),
+    box-shadow var(--ui-motion-duration-fast) var(--ui-motion-easing-standard);
+}
+
+.telegram-chat-item:hover,
+.telegram-chat-item:focus-within {
+  border-color: var(--ui-focus-ring);
+  background: var(--ui-surface-hover);
+}
+
+.telegram-chat-item.active {
+  border-color: var(--ui-chat-list-selected-border);
+  background: var(--ui-chat-list-selected);
+  color: var(--ui-chat-list-selected-foreground);
+  box-shadow: var(--ui-chat-list-selected-shadow);
+}
+
+.telegram-chat-item.active::before {
+  content: '';
+  position: absolute;
+  inset-block: var(--ui-space-2);
+  inset-inline-start: 0;
+  width: var(--ui-chat-list-selected-indicator-width);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-chat-list-selected-indicator);
+  pointer-events: none;
+  transition:
+    opacity var(--ui-motion-duration-fast) var(--ui-motion-easing-standard),
+    transform var(--ui-motion-duration-fast) var(--ui-motion-easing-standard);
+}
+
+.telegram-chat-item.inactive {
+  border-style: dashed;
+}
+
+.telegram-chat-select {
+  display: flex;
+  grid-column: 1;
+  grid-row: 1;
+  width: 100%;
+  min-height: var(--ui-target-size-minimum);
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--ui-space-1);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+}
+
+.telegram-chat-avatar {
+  display: none;
+}
+
+.telegram-chat-copy {
+  display: contents;
+}
+
+.telegram-chat-select:hover,
+.telegram-chat-select:active {
+  border: 0;
+  background: transparent;
+  filter: none;
+  transform: none;
+}
+
+/* The row owns hover and selection surfaces; a generic button fill would split it. */
+.telegram-chat-item .telegram-chat-select:hover:not(:disabled):not([aria-disabled="true"]),
+.telegram-chat-item .telegram-chat-select:active:not(:disabled):not([aria-disabled="true"]),
+.telegram-chat-item .telegram-chat-select:focus-visible {
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
+}
+
+.telegram-chat-select:focus-visible {
+  outline: var(--ui-border-width-focus) solid var(--ui-focus-ring);
+  outline-offset: calc(var(--ui-focus-offset) * -1);
+}
+
+.telegram-chat-item.active .telegram-chat-select:focus-visible {
+  outline-color: var(--ui-chat-list-selected-focus);
+}
+
+.telegram-chat-item-top {
+  align-self: stretch;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+}
+
+.telegram-chat-name,
+.telegram-chat-meta,
+.telegram-chat-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.telegram-chat-item.active .telegram-chat-name,
+.telegram-chat-item.active .telegram-chat-state,
+.telegram-chat-item.active .telegram-chat-meta,
+.telegram-chat-item.active .telegram-chat-preview,
+.telegram-chat-item.active .telegram-chat-working,
+.telegram-chat-item.active .mobile-chat-time {
+  color: var(--ui-chat-list-selected-muted);
+}
+
+.telegram-chat-item.active .telegram-chat-name,
+.telegram-chat-item.active.is-draft .telegram-chat-draft-prefix {
+  color: var(--ui-chat-list-selected-foreground);
+}
+
+.telegram-chat-name {
+  min-width: 0;
+  flex: 1 1 auto;
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-control);
+  font-weight: var(--ui-font-weight-body);
+  line-height: var(--ui-line-height-control);
+}
+
+.telegram-chat-item.is-unread .telegram-chat-name {
+  font-weight: var(--ui-font-weight-display);
+}
+
+.telegram-chat-item.is-unread .telegram-chat-preview {
+  color: var(--ui-text-secondary);
+}
+
+.telegram-chat-item.is-draft .telegram-chat-draft-prefix {
+  color: var(--ui-status-danger);
+  font-weight: var(--ui-font-weight-display);
+}
+
+.telegram-chat-item.is-draft .telegram-chat-preview {
+  color: var(--ui-text-primary);
+}
+
+/* The selected surface owns foreground contrast after unread/draft emphasis. */
+.telegram-chat-item.active .telegram-chat-preview {
+  color: var(--ui-chat-list-selected-muted);
+}
+
+
+.telegram-chat-preview-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+  gap: var(--ui-space-2);
+}
+
+.telegram-chat-preview-row .telegram-chat-preview {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.telegram-chat-working {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  color: var(--ui-status-information);
+}
+
+.telegram-chat-working .typing-dots {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+
+.telegram-chat-working-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.telegram-chat-empty {
+  margin: 0;
+  padding: var(--ui-space-4) var(--ui-space-2);
+  color: var(--ui-text-secondary);
+  text-align: center;
+}
+
+.telegram-chat-unread {
+  flex: 0 0 auto;
+  min-width: 1.65em;
+  padding: 0.15em 0.45em;
+  border-radius: 999px;
+  background: var(--ui-chat-unread-accent);
+  color: var(--ui-chat-unread-foreground);
+  font-size: var(--ui-font-size-metadata);
+  font-weight: var(--ui-font-weight-control);
+  line-height: var(--ui-line-height-metadata);
+  text-align: center;
+}
+
+.telegram-chat-state {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  gap: var(--ui-space-1);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.telegram-chat-time {
+  flex: 0 0 auto;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-metadata);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--ui-font-weight-body);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.telegram-chat-meta,
+.telegram-chat-preview {
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+/* Familiar chat styles share the same product data but use a conversation-first list grammar. */
+.app:is(.theme-telegram, .theme-whatsapp, .theme-teams, .theme-wechat, .theme-jp-green) .telegram-chat-item {
+  min-height: var(--ui-chat-row-min-height);
+  padding: 0;
+}
+
+.app:is(.theme-telegram, .theme-whatsapp, .theme-teams, .theme-wechat, .theme-jp-green) .telegram-chat-select {
+  min-height: var(--ui-chat-row-min-height);
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-2) var(--ui-space-3);
+}
+
+.app:is(.theme-telegram, .theme-whatsapp, .theme-teams, .theme-wechat, .theme-jp-green) .telegram-chat-avatar {
+  display: grid;
+  width: var(--ui-chat-list-avatar-size);
+  height: var(--ui-chat-list-avatar-size);
+  flex: 0 0 var(--ui-chat-list-avatar-size);
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--ui-chat-list-avatar-radius);
+  background: var(--ui-chat-list-avatar-background);
+  color: var(--ui-chat-list-avatar-foreground);
+  font-size: var(--ui-font-size-card-title);
+  font-weight: var(--ui-font-weight-display);
+  line-height: 1;
+  box-shadow: inset 0 0 0 var(--ui-border-width-subtle) var(--ui-border-subtle);
+}
+
+.app:is(.theme-telegram, .theme-whatsapp, .theme-teams, .theme-wechat, .theme-jp-green) .telegram-chat-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app:is(.theme-telegram, .theme-whatsapp, .theme-teams, .theme-wechat, .theme-jp-green) .telegram-chat-item-top {
+  order: 1;
+  gap: var(--ui-space-1);
+}
+
+.app:is(.theme-telegram, .theme-whatsapp, .theme-teams, .theme-wechat, .theme-jp-green) .telegram-chat-name {
+  font-weight: var(--ui-font-weight-label);
+}
+
+.app:is(.theme-telegram, .theme-whatsapp, .theme-teams, .theme-wechat, .theme-jp-green) .telegram-chat-preview-row {
+  order: 2;
+}
+
+.app:is(.theme-telegram, .theme-whatsapp, .theme-teams, .theme-wechat, .theme-jp-green) .telegram-chat-meta {
+  order: 3;
+  opacity: .72;
+  font-size: calc(var(--ui-font-size-metadata) * .92);
+}
+
+.app:is(.theme-telegram, .theme-whatsapp, .theme-teams, .theme-wechat, .theme-jp-green) .telegram-chat-sync {
+  order: 4;
+}
+
+.app:is(.theme-telegram, .theme-whatsapp, .theme-teams, .theme-wechat, .theme-jp-green) .telegram-chat-state-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.app:is(.theme-telegram, .theme-whatsapp, .theme-teams, .theme-wechat, .theme-jp-green) .chat-insights {
+  border-color: var(--ui-border-subtle);
+  box-shadow: none;
+}
+
+.app:is(.theme-telegram, .theme-whatsapp, .theme-teams, .theme-wechat, .theme-jp-green) .chat-insights-eyebrow {
+  color: var(--ui-text-muted);
+}
+
+.agent-lifecycle-context-menu {
+  position: fixed;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  z-index: var(--ui-z-index-popover);
+  display: grid;
+  min-width: calc(var(--ui-layout-width-activity) / 2);
+  padding: var(--ui-space-1);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-card);
+  box-shadow: var(--ui-shadow-3);
+}
+
+.agent-lifecycle-context-menu .agent-context-action,
+.agent-lifecycle-context-menu .agent-toggle-btn {
+  width: 100%;
+  min-height: var(--ui-target-size-minimum);
+  margin: 0;
+  justify-content: flex-start;
+  text-align: start;
+}
+
+.agent-context-groups {
+  padding-inline-start: var(--ui-space-3);
+  border-inline-start: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+}
+
+.telegram-chat-more {
+  display: inline-grid;
+  grid-column: 2;
+  grid-row: 1;
+  width: var(--ui-target-size-minimum);
+  min-width: var(--ui-target-size-minimum);
+  min-height: var(--ui-target-size-minimum);
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-section-title);
+  line-height: 1;
+}
+
+.telegram-chat-more:hover,
+.telegram-chat-more:focus-visible {
+  border-color: var(--ui-focus-ring);
+  background: var(--ui-surface-hover);
+  color: var(--ui-text-primary);
+}
+
+.telegram-chat-item.active .telegram-chat-more {
+  color: var(--ui-chat-list-selected-muted);
+}
+
+.agent-context-menu-divider {
+  display: block;
+  block-size: var(--ui-border-width-subtle);
+  margin: var(--ui-space-1);
+  background: var(--ui-border-subtle);
+}
+
+.telegram-main,
+.chat-insights {
+  display: flex;
+  overflow: hidden;
+}
+
+.chat-insights {
+  flex-direction: column;
+  gap: var(--ui-space-3);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--ui-space-3);
+  overflow-y: auto;
+  border: var(--ui-chat-panel-border);
+  border-radius: var(--ui-chat-panel-radius);
+  background: var(--ui-surface-sidebar);
+  box-shadow: var(--ui-chat-panel-shadow);
+  scrollbar-gutter: stable;
+}
+
+.chat-insights-header,
+.chat-insights-workzone,
+.chat-insights-item-heading,
+.chat-insights-usage-card header,
+.chat-insights-usage-card footer,
+.chat-insights-token-breakdown > div,
+.chat-insights-models li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+}
+
+.chat-insights-header {
+  align-items: flex-start;
+  padding-bottom: var(--ui-space-2);
+  border-bottom: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+}
+
+.chat-insights-header h2,
+.chat-insights-section h3,
+.chat-insights-section p,
+.chat-insights-list,
+.chat-insights-token-breakdown,
+.chat-insights-models ul {
+  margin: 0;
+}
+
+.chat-insights-eyebrow,
+.chat-insights-section h3,
+.chat-insights-token-breakdown dt {
+  font-size: var(--ui-font-size-metadata);
+  font-weight: var(--ui-font-weight-label);
+  line-height: var(--ui-line-height-metadata);
+  text-transform: uppercase;
+  letter-spacing: var(--ui-letter-spacing-eyebrow);
+}
+
+.chat-insights-eyebrow {
+  color: var(--ui-brand-foreground);
+}
+
+.chat-insights-section h3,
+.chat-insights-token-breakdown dt {
+  color: var(--ui-text-muted);
+}
+
+.chat-insights-header h2 {
+  margin-top: var(--ui-space-1);
+  font-size: var(--ui-font-size-title);
+  line-height: var(--ui-line-height-title);
+}
+
+.chat-insights-agent-id {
+  display: block;
+  margin-top: var(--ui-space-1);
+  overflow-wrap: anywhere;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.chat-insights-agent-id code {
+  color: var(--ui-text-secondary);
+  font-family: var(--ui-font-family-mono);
+}
+
+.chat-insights-status {
+  flex: 0 0 auto;
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-warning);
+  color: var(--ui-status-warning);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.chat-insights-status.is-online {
+  background: var(--ui-surface-success);
+  color: var(--ui-status-success);
+}
+
+.chat-insights-status.is-blocked {
+  background: var(--ui-surface-danger);
+  color: var(--ui-status-danger);
+}
+
+.chat-insights-status.is-offline {
+  background: var(--ui-surface-control);
+  color: var(--ui-text-muted);
+}
+
+.chat-insights-section {
+  display: grid;
+  gap: var(--ui-space-2);
+}
+
+.chat-insights-section + .chat-insights-section {
+  padding-top: var(--ui-space-3);
+  border-top: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+}
+
+.chat-insights-avatar-management {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  border-inline-start-width: var(--ui-border-width-strong);
+  border-inline-start-color: var(--ui-brand-primary);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-card);
+}
+
+.chat-insights-avatar-management > div {
+  min-width: 0;
+}
+
+.chat-insights-avatar-management p {
+  margin-top: var(--ui-space-1);
+  overflow-wrap: anywhere;
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.chat-insights-avatar-management button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.chat-insights-section.is-workzone h3,
+.chat-insights-section.is-usage h3,
+.chat-insights-section.is-system-prompts h3,
+.chat-insights-section.is-system-prompts summary::marker {
+  color: var(--ui-status-information);
+}
+
+.chat-insights-section.is-hashi-status h3,
+.chat-insights-section.is-hashi-status summary::marker {
+  color: var(--ui-status-success);
+}
+
+.chat-insights-section.is-hashi-status summary > span {
+  color: var(--ui-status-information);
+  font-weight: var(--ui-font-weight-label);
+}
+
+.chat-insights-section.is-parked-topics h3,
+.chat-insights-section.is-parked-topics summary::marker {
+  color: var(--ui-status-warning);
+}
+
+.chat-insights-section.is-jobs h3,
+.chat-insights-section.is-jobs summary::marker {
+  color: var(--ui-brand-foreground);
+}
+
+.chat-insights-workzone {
+  align-items: baseline;
+}
+
+.chat-insights-path,
+.chat-insights-list span {
+  overflow-wrap: anywhere;
+}
+
+.chat-insights-path,
+.chat-insights-empty {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.chat-insights-path.has-path {
+  color: var(--ui-text-primary);
+}
+
+.chat-insights-workzone-mode {
+  flex: 0 0 auto;
+  padding: 0 var(--ui-space-1);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-information);
+  color: var(--ui-status-information);
+  font-size: var(--ui-font-size-metadata);
+  font-weight: var(--ui-font-weight-label);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.chat-insights-workzone-mode.is-explicit {
+  background: var(--ui-surface-success);
+  color: var(--ui-status-success);
+}
+
+.chat-insights-list.is-workzone li.is-main {
+  border-inline-start-width: var(--ui-border-width-strong);
+  border-inline-start-color: var(--ui-status-success);
+}
+
+.chat-insights-workzone-kind {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 0 var(--ui-space-1);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-control);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-metadata);
+  font-weight: var(--ui-font-weight-label);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.chat-insights-workzone-kind.is-main {
+  background: var(--ui-surface-success);
+  color: var(--ui-status-success);
+}
+
+.chat-insights-workzone-content {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ui-space-2);
+  min-width: 0;
+  /* A long path must take its own line instead of squeezing the slot label:
+     the label is a fixed-width pill, so sharing one line would crush it. */
+  flex-wrap: wrap;
+}
+
+.chat-insights-workzone-content .chat-insights-item-heading {
+  /* Never shrink the slot label below its text; the path wraps instead. */
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.chat-insights-workzone-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ui-text-primary);
+  font-family: var(--ui-font-family-mono);
+}
+
+.chat-insights-usage-stack {
+  display: grid;
+  gap: var(--ui-space-2);
+}
+
+.chat-insights-usage-card {
+  display: grid;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-card);
+}
+
+.chat-insights-usage-card header,
+.chat-insights-usage-card footer {
+  align-items: baseline;
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.chat-insights-usage-card header strong,
+.chat-insights-usage-card footer strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-insights-usage-card header strong {
+  color: var(--ui-status-information);
+}
+
+.chat-insights-usage-card footer strong {
+  color: var(--ui-status-warning);
+}
+
+.chat-insights-token-breakdown {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ui-space-1);
+}
+
+.chat-insights-token-breakdown > div {
+  flex-direction: column;
+  gap: 0;
+}
+
+.chat-insights-token-breakdown dd {
+  margin: 0;
+  color: var(--ui-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-insights-models {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.chat-insights-models summary {
+  cursor: pointer;
+}
+
+.chat-insights-models summary span {
+  float: inline-end;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-insights-models ul {
+  display: grid;
+  gap: var(--ui-space-1);
+  padding: var(--ui-space-2) 0 0;
+  list-style: none;
+}
+
+.chat-insights-models li {
+  align-items: baseline;
+}
+
+.chat-insights-models strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ui-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-insights-models li span {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-insights-disclosure {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.chat-insights-disclosure summary {
+  cursor: pointer;
+}
+
+.chat-insights-disclosure summary h3 {
+  display: inline;
+}
+
+.chat-insights-section.is-workzone > .chat-insights-disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+}
+
+.chat-insights-section.is-workzone > .chat-insights-disclosure > summary::before {
+  content: '▸';
+  flex: 0 0 auto;
+  color: var(--ui-status-information);
+}
+
+.chat-insights-section.is-workzone > .chat-insights-disclosure[open] > summary::before {
+  content: '▾';
+}
+
+.chat-insights-section.is-workzone > .chat-insights-disclosure > summary > h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chat-insights-section.is-workzone > .chat-insights-disclosure > summary > span {
+  float: none;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.chat-insights-section.is-workzone > .chat-insights-disclosure > summary > button {
+  flex: 0 0 auto;
+}
+
+.chat-insights-disclosure summary > span {
+  float: inline-end;
+  color: var(--ui-text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.chat-insights-disclosure[open] > summary {
+  margin-bottom: var(--ui-space-2);
+}
+
+.chat-insights-disclosure-body {
+  display: grid;
+  gap: var(--ui-space-1);
+}
+
+.chat-insights-delivery-warning {
+  display: grid;
+  gap: var(--ui-space-1);
+  padding: var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-status-danger);
+  border-inline-start-width: var(--ui-border-width-strong);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-danger);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.chat-insights-delivery-warning strong {
+  color: var(--ui-status-danger);
+}
+
+.chat-insights-status-grid {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.chat-insights-status-grid > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: baseline;
+  gap: var(--ui-space-2);
+  padding-block: var(--ui-space-2);
+  border-bottom: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+}
+
+.chat-insights-status-grid > div:first-child {
+  padding-top: var(--ui-space-1);
+}
+
+.chat-insights-status-grid > div:last-child {
+  padding-bottom: var(--ui-space-1);
+  border-bottom: 0;
+}
+
+.chat-insights-status-grid dt,
+.chat-insights-status-grid dd {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.chat-insights-status-grid dt {
+  color: var(--ui-text-muted);
+  font-weight: var(--ui-font-weight-label);
+  text-transform: uppercase;
+  letter-spacing: var(--ui-letter-spacing-label);
+}
+
+.chat-insights-status-grid dd {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ui-space-1) var(--ui-space-2);
+  color: var(--ui-text-secondary);
+  text-align: end;
+}
+
+.chat-insights-status-grid dd > strong {
+  overflow-wrap: anywhere;
+  color: var(--ui-text-primary);
+}
+
+.chat-insights-status-grid dd strong.is-on {
+  color: var(--ui-status-success);
+}
+
+.chat-insights-status-grid dd strong.is-off {
+  color: var(--ui-text-muted);
+}
+
+.chat-insights-runtime-state {
+  flex: 0 0 auto;
+  padding-inline: var(--ui-space-1);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-control);
+  color: var(--ui-text-muted);
+  font-weight: var(--ui-font-weight-label);
+}
+
+.chat-insights-runtime-state.is-busy {
+  background: var(--ui-surface-information);
+  color: var(--ui-status-information);
+}
+
+.chat-insights-runtime-state.is-idle,
+.chat-insights-runtime-state.is-on,
+.chat-insights-runtime-state.is-healthy {
+  background: var(--ui-surface-success);
+  color: var(--ui-status-success);
+}
+
+.chat-insights-runtime-state.is-attention {
+  background: var(--ui-surface-danger);
+  color: var(--ui-status-danger);
+}
+
+.chat-insights-health-detail {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  color: var(--ui-status-danger);
+}
+
+.chat-insights-models summary::marker,
+.chat-insights-disclosure summary::marker {
+  color: var(--ui-status-information);
+}
+
+.chat-insights-models summary:focus-visible,
+.chat-insights-disclosure summary:focus-visible {
+  border-radius: var(--ui-radius-control);
+  outline: var(--ui-border-width-focus) solid var(--ui-focus-ring);
+  outline-offset: var(--ui-border-width-subtle);
+}
+
+.chat-insights-list {
+  display: grid;
+  gap: var(--ui-space-1);
+  padding: 0;
+  list-style: none;
+}
+
+.chat-insights-list li {
+  display: grid;
+  gap: var(--ui-space-1);
+  padding: var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-card);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.chat-insights-list.is-sys li.is-on {
+  border-color: var(--ui-status-success);
+  background: var(--ui-surface-success);
+}
+
+.chat-insights-list.is-sys li.is-off {
+  border-color: var(--ui-status-information);
+}
+
+.chat-insights-list.is-jobs li.is-on {
+  border-inline-start-width: var(--ui-border-width-strong);
+  border-inline-start-color: var(--ui-status-success);
+}
+
+.chat-insights-list strong {
+  color: var(--ui-text-primary);
+}
+
+.chat-insights-item-heading {
+  align-items: baseline;
+}
+
+.chat-insights-item-heading > span {
+  flex: 0 0 auto;
+  color: var(--ui-text-muted);
+}
+
+.chat-insights-state {
+  padding: 0 var(--ui-space-1);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-control);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-metadata);
+  font-weight: var(--ui-font-weight-label);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.chat-insights-state.is-on {
+  background: var(--ui-surface-success);
+  color: var(--ui-status-success);
+}
+
+.chat-insights-state.is-off {
+  background: var(--ui-surface-information);
+  color: var(--ui-status-information);
+}
+
+.chat-insights-prompt-toggle {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--ui-space-1);
+}
+
+.chat-insights-prompt-state {
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-label);
+  font-weight: var(--ui-font-weight-control);
+  line-height: var(--ui-line-height-label);
+  white-space: nowrap;
+}
+
+.chat-insights-prompt-state.is-on {
+  color: var(--ui-status-success);
+}
+
+.chat-insights-prompt-state.is-off {
+  color: var(--ui-status-information);
+}
+
+.chat-insights-prompt-switch {
+  display: grid;
+  flex: 0 0 var(--ui-target-size-minimum);
+  place-items: center;
+  inline-size: var(--ui-target-size-minimum);
+  block-size: var(--ui-target-size-minimum);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.chat-insights-prompt-switch-track {
+  position: relative;
+  box-sizing: border-box;
+  display: block;
+  inline-size: 36px;
+  block-size: 20px;
+  border: var(--ui-border-width-subtle) solid var(--ui-status-information);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-information);
+  transition: background-color var(--ui-motion-duration-fast) var(--ui-motion-easing-standard),
+    border-color var(--ui-motion-duration-fast) var(--ui-motion-easing-standard);
+}
+
+.chat-insights-prompt-switch.is-on .chat-insights-prompt-switch-track {
+  border-color: var(--ui-status-success);
+  background: var(--ui-status-success);
+}
+
+.chat-insights-prompt-switch-thumb {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 3px;
+  inline-size: 14px;
+  block-size: 14px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-status-information);
+  transition: inset-inline-start var(--ui-motion-duration-fast) var(--ui-motion-easing-standard);
+}
+
+.chat-insights-prompt-switch.is-on .chat-insights-prompt-switch-thumb {
+  inset-inline-start: calc(100% - 17px);
+  background: var(--ui-on-success);
+}
+
+.chat-insights-prompt-switch:hover:not(:disabled) .chat-insights-prompt-switch-track {
+  border-color: var(--ui-focus-ring);
+}
+
+.chat-insights-prompt-switch:focus-visible {
+  outline: var(--ui-border-width-focus) solid var(--ui-focus-ring);
+  outline-offset: var(--ui-space-1);
+}
+
+.chat-insights-prompt-switch:disabled {
+  cursor: not-allowed;
+  opacity: var(--ui-opacity-disabled);
+}
+
+.chat-insights-prompt-switch:disabled[aria-busy='true'] {
+  cursor: wait;
+}
+
+.chat-insights-prompt-switch[aria-busy='true'] .chat-insights-prompt-switch-thumb {
+  animation: chat-insights-prompt-switch-pulse var(--ui-motion-duration-normal) var(--ui-motion-easing-standard) infinite alternate;
+}
+
+@keyframes chat-insights-prompt-switch-pulse {
+  to { opacity: var(--ui-opacity-disabled); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-insights-prompt-switch-track,
+  .chat-insights-prompt-switch-thumb {
+    transition: none;
+  }
+
+  .chat-insights-prompt-switch[aria-busy='true'] .chat-insights-prompt-switch-thumb {
+    animation: none;
+  }
+}
+
+.chat-insights-job-kind {
+  flex: 0 0 auto;
+  padding: 0 var(--ui-space-1);
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-font-size-metadata);
+  font-weight: var(--ui-font-weight-label);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.chat-insights-job-kind.is-heartbeat {
+  background: var(--ui-surface-information);
+  color: var(--ui-status-information);
+}
+
+.chat-insights-job-kind.is-cron {
+  background: var(--ui-surface-warning);
+  color: var(--ui-status-warning);
+}
+
+.chat-insights-job-kind.is-nudge {
+  background: var(--ui-surface-success);
+  color: var(--ui-status-success);
+}
+
+.chat-insights-job-title,
+.chat-insights-job-id {
+  overflow-wrap: anywhere;
+}
+
+.chat-insights-job-id {
+  color: var(--ui-text-muted);
+  font-family: var(--ui-font-family-mono);
+}
+
+.chat-insights-job-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--ui-space-1) var(--ui-space-2);
+  color: var(--ui-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-insights-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ui-space-1);
+  margin-top: var(--ui-space-1);
+}
+
+.chat-insights-actions button {
+  flex: 0 1 auto;
+  padding-inline: var(--ui-space-3);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.insights-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ui-z-index-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ui-space-3);
+  background: var(--ui-overlay);
+}
+
+.insights-confirm-surface {
+  width: min(100%, 520px);
+  max-height: min(85dvh, 640px);
+  overflow-y: auto;
+  padding: var(--ui-space-4);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-panel);
+  color: var(--ui-text-primary);
+}
+
+.insights-confirm-surface.is-workzone-management {
+  display: grid;
+  gap: var(--ui-space-3);
+}
+
+.insights-confirm-surface.is-workzone-management h2,
+.insights-confirm-surface.is-workzone-management p {
+  margin: 0;
+}
+
+.workzone-management-fields,
+.workzone-management-fields label {
+  display: grid;
+  gap: var(--ui-space-2);
+  min-width: 0;
+}
+
+.workzone-management-fields input,
+.workzone-management-fields select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.insights-confirm-surface ul {
+  padding-inline-start: var(--ui-space-4);
+  overflow-wrap: anywhere;
+}
+
+.insights-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.chat-insights-list.is-parked .chat-insights-item-heading strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ui-status-warning);
+}
+
+.chat-insights-list.is-parked li {
+  border-inline-start-color: var(--ui-status-warning);
+}
+
+.chat-insights-error {
+  margin: 0;
+  padding: var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-status-error);
+  border-radius: var(--ui-radius-control);
+  color: var(--ui-status-error);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.telegram-main .panel {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--ui-radius-panel);
+}
+
+.telegram-main .chat-pinned-message-bar {
+  display: grid;
+  flex: 0 0 auto;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-inline-start: var(--ui-border-width-strong) solid var(--ui-brand-primary);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-information);
+  color: var(--ui-text-primary);
+}
+
+.chat-pinned-message-body {
+  min-width: 0;
+}
+
+.chat-pinned-message-meta,
+.chat-pinned-message-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+
+.chat-pinned-message-meta {
+  min-width: 0;
+  flex-wrap: wrap;
+  margin-bottom: var(--ui-space-1);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.chat-pinned-message-meta strong {
+  color: var(--ui-status-information);
+  font-weight: var(--ui-font-weight-label);
+}
+
+.chat-pinned-message-meta span {
+  overflow: hidden;
+  color: var(--ui-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-pinned-message-body p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-compact-body);
+  line-height: var(--ui-line-height-compact-body);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.chat-pinned-message-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.chat-pinned-message-actions button {
+  min-width: var(--ui-target-size-minimum);
+  min-height: var(--ui-target-size-minimum);
+  padding-inline: var(--ui-space-2);
+  white-space: nowrap;
+}
+
+.chat-pinned-message-copy {
+  color: var(--ui-status-information);
+}
+
+.chat-pinned-message-copy.is-copied {
+  color: var(--ui-status-success);
+}
+
+.chat-pinned-message-copy.is-failed {
+  color: var(--ui-status-danger);
+}
+
+.chat-pinned-message-clear {
+  color: var(--ui-text-secondary);
+}
+
+.app.theme-cli .telegram-sidebar,
+.app.theme-cli .telegram-chat-item,
+.app.theme-cli .telegram-main .panel,
+.app.theme-cli .chat-insights {
+  box-shadow: none;
+}
+
+.lang-ar .telegram-sidebar-header,
+.lang-ar .telegram-chat-item-top {
+  flex-direction: row-reverse;
+}
+
+.lang-ar .telegram-chat-select,
+.lang-ar .telegram-chat-meta,
+.lang-ar .telegram-chat-preview {
+  direction: rtl;
+  text-align: right;
+}
+
+@media (max-width: 879px) {
+  .telegram-layout {
+    grid-template-columns: 1fr;
+    overflow: auto;
+  }
+
+  .telegram-sidebar {
+    max-height: calc(var(--ui-target-size-preferred) * 6);
+  }
+
+  .telegram-main .panel {
+    min-height: calc(var(--ui-layout-size-workbench-panel-minimum-height) * 2);
+  }
+
+  .chat-insights {
+    grid-column: auto;
+  }
+
+  .telegram-main .chat-pinned-message-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chat-pinned-message-actions {
+    grid-column: 1;
+    justify-content: flex-start;
+  }
+}
+
+@media (forced-colors: active) {
+  .telegram-chat-item.active {
+    border-color: Highlight;
+    box-shadow: none;
+  }
+
+  .agent-lifecycle-context-menu {
+    border-color: CanvasText;
+  }
+
+  .telegram-main .chat-pinned-message-bar {
+    border-color: CanvasText;
+  }
+
+  .chat-insights-delivery-warning,
+  .chat-insights-runtime-state {
+    border: var(--ui-border-width-subtle) solid CanvasText;
+  }
+
+  .chat-insights-models summary:focus-visible,
+  .chat-insights-disclosure summary:focus-visible {
+    outline-color: Highlight;
+  }
+
+  .chat-insights-list.is-sys li.is-on,
+  .chat-insights-list.is-sys li.is-off,
+  .chat-insights-list.is-jobs li.is-on,
+  .chat-insights-list.is-parked li {
+    border-color: CanvasText;
+  }
+}
+
+/* Explicit anchoring keeps a reordered list at the user's reading position. */
+.telegram-chat-list { overflow-anchor: none; }
+.telegram-chat-sync {
+  color: var(--ui-status-warning);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+  font-weight: var(--ui-font-weight-body);
+  text-align: start;
+  white-space: normal;
+}
+/* Telegram mirror state badge in the chat panel header. */
+.telegram-mirror-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: var(--ui-space-2);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border-radius: var(--ui-radius-pill);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  font-weight: var(--ui-font-weight-label);
+  white-space: nowrap;
+}
+.telegram-mirror-badge.is-on {
+  background: var(--ui-surface-success);
+  color: var(--ui-status-success);
+}
+.telegram-mirror-badge.is-off {
+  background: var(--ui-surface-warning);
+  color: var(--ui-status-warning);
+}
+.telegram-chat-avatar img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--ui-chat-avatar-ring);
+}
+.app:is(.theme-telegram, .theme-whatsapp, .theme-teams, .theme-wechat, .theme-jp-green) .telegram-chat-avatar:empty {
+  display: none;
+}
+
+/* Desktop panel controls — HWB chat mode.
+   The chat list and the Agent overview can be collapsed and resized on
+   desktop widths only. Scoping everything to the desktop breakpoint keeps the
+   tablet and phone layouts byte-identical to the rules above. */
+@media (min-width: 1100px) {
+  .telegram-layout {
+    position: relative;
+  }
+
+  /* Pin each column to its own track, on the single row the desktop layout
+     paints. A collapsed panel is removed with `hidden` (display:none) and its
+     lane is taken by the expand rail, which is a grid item too: without
+     explicit placement either one can push the conversation out of its column
+     or down onto a second row. */
+  .telegram-layout > .telegram-sidebar {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .telegram-layout > .telegram-main {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .telegram-layout > .chat-insights {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .chat-panel-separator {
+    position: absolute;
+    z-index: 1;
+    inset-block: 0;
+    width: calc(var(--ui-space-2) + var(--ui-border-width-strong));
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .chat-panel-separator.is-left {
+    inset-inline-start: calc(var(--wb-chat-panel-left-track, var(--ui-layout-width-activity)) - var(--ui-space-2));
+  }
+
+  .chat-panel-separator.is-right {
+    inset-inline-end: calc(var(--wb-chat-panel-right-track, var(--ui-layout-width-activity)) - var(--ui-space-2));
+  }
+
+  .chat-panel-separator::after {
+    position: absolute;
+    inset-block: var(--ui-space-3);
+    inset-inline-start: calc(50% - (var(--ui-border-width-strong) / 2));
+    width: var(--ui-border-width-strong);
+    border-radius: var(--ui-radius-control);
+    /* A resting marker, so the drag target is visible without hunting for it
+       with the pointer. Hover and focus still brighten it. */
+    background: var(--ui-border-strong);
+    content: "";
+  }
+
+  .chat-panel-separator:hover::after,
+  .chat-panel-separator:focus-visible::after {
+    background: var(--ui-focus-ring);
+  }
+
+  .chat-panel-separator:focus-visible {
+    outline: none;
+  }
+
+}
+
+/* Desktop panel toggles — one per panel, owned by the panel it hides.
+   The expanded control sits in the panel's own header corner, so it is always
+   next to the column it collapses. A collapsed panel keeps a slim rail in its
+   grid lane (see --wb-chat-panel-*-track) and the same control moves into that
+   rail, so the way back never covers the conversation and never disappears.
+   Every value below is an existing semantic token: the control follows the FC,
+   light and dark palettes without a theme-specific rule, and the global `button`
+   chrome is reset locally instead of being drawn a second time. */
+.chat-panel-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-inline-size: var(--ui-space-6);
+  block-size: var(--ui-space-6);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--ui-text-muted);
+  font-family: var(--ui-font-ui);
+  font-size: var(--ui-font-size-label);
+  font-weight: var(--ui-font-weight-label);
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--ui-motion-duration-fast) var(--ui-motion-easing-standard),
+    color var(--ui-motion-duration-fast) var(--ui-motion-easing-standard);
+}
+
+.chat-panel-toggle-glyph {
+  display: block;
+  font-size: var(--ui-font-size-section-title);
+  line-height: 1;
+}
+
+.chat-panel-toggle:hover:not(:disabled):not([aria-disabled="true"]),
+.chat-panel-toggle:focus-visible {
+  background: var(--ui-surface-hover);
+  border-color: transparent;
+  color: var(--ui-text-primary);
+}
+
+.chat-panel-toggle:active:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--ui-surface-selected);
+  color: var(--ui-text-primary);
+}
+
+@media (min-width: 1100px) {
+  /* The rail owns its whole lane for the full height of the row, so the edge is
+     always the target and nothing is ever painted over the conversation. The
+     resting state is only the glyph: the handle stays as quiet as the edge it
+     sits on, and the surface appears behind the glyph under the pointer. */
+  .chat-panel-toggle.is-rail {
+    block-size: auto;
+    min-inline-size: 0;
+    inline-size: 100%;
+    align-self: stretch;
+    justify-self: stretch;
+  }
+
+  .telegram-layout > .chat-panel-toggle.is-left {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .telegram-layout > .chat-panel-toggle.is-right {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .chat-panel-toggle.is-rail .chat-panel-toggle-glyph {
+    display: grid;
+    place-items: center;
+    inline-size: 100%;
+    block-size: var(--ui-space-10);
+    border-radius: var(--ui-radius-control);
+    transition: background-color var(--ui-motion-duration-fast) var(--ui-motion-easing-standard),
+      color var(--ui-motion-duration-fast) var(--ui-motion-easing-standard);
+  }
+
+  /* The rail itself never paints a surface: a full-height highlight on a 16px
+     column would read as a bar, not as a handle. */
+  .chat-panel-toggle.is-rail:hover:not(:disabled):not([aria-disabled="true"]),
+  .chat-panel-toggle.is-rail:active:not(:disabled):not([aria-disabled="true"]) {
+    background: transparent;
+    color: var(--ui-text-muted);
+  }
+
+  .chat-panel-toggle.is-rail:hover:not(:disabled):not([aria-disabled="true"]) .chat-panel-toggle-glyph {
+    background: var(--ui-surface-hover);
+    color: var(--ui-text-primary);
+  }
+
+  /* Keyboard focus draws the shared ring around the handle, not around a
+     full-height column. */
+  .chat-panel-toggle.is-rail:focus-visible {
+    outline: none;
+    background: transparent;
+    color: var(--ui-text-muted);
+  }
+
+  .chat-panel-toggle.is-rail:focus-visible .chat-panel-toggle-glyph {
+    background: var(--ui-surface-hover);
+    color: var(--ui-text-primary);
+    outline: var(--ui-border-width-focus) solid var(--ui-focus-ring);
+    outline-offset: var(--ui-focus-offset);
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "artefact_id": "art_nexcel_workbook_v2",
+  "title": "Nexcel Workbook v2 Fixture",
+  "mime_type": "application/vnd.hashi.kasumi.nexcel+json",
+  "artefact_type": "nexcel",
+  "content_hash": null,
+  "size_bytes": 0,
+  "envelope_version": 2,
+  "source": {"system": "hashi-test", "session_id": "workbook_v2_test", "run_id": "run_nexcel_v2"},
+  "created_at": "2026-08-12T00:00:00Z",
+  "updated_at": "2026-08-12T00:00:00Z",
+  "extra": {"source_binary_included": false}
+}
