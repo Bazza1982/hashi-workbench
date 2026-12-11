@@ -298,6 +298,28 @@ test('patch geometry outside the frame is rejected', async () => {
   assert.equal(res.body.error_code, 'desktop_invalid_frame');
 });
 
+test('a picture preset travels with the frame and needs both bounds', () => {
+  // The operator picks 2560x1440: the frame request now carries it instead of
+  // dying as desktop_invalid_request, and the worker caps the capture to it.
+  const base = { operation: 'frame', client_id: 'client-a', connection_id: 'conn-a', connection_key: key, session_id: 'session-a' };
+  const body = prepareDesktop({ ...base, max_width: 2560, max_height: 1440 });
+  assert.equal(body.max_width, 2560);
+  assert.equal(body.max_height, 1440);
+  for (const bad of [
+    { max_width: 2560 },
+    { max_height: 1440 },
+    { max_width: 4000, max_height: 2160 },
+    { max_width: 800, max_height: 200 },
+    { max_width: '2560', max_height: 1440 },
+    { max_width: 2560.5, max_height: 1440 },
+  ]) {
+    assert.throws(() => prepareDesktop({ ...base, ...bad }), { code: 'desktop_invalid_request' });
+  }
+  // Only a frame asks for pixels; a view mutation carrying them is a mistake.
+  assert.throws(() => prepareDesktop({ ...base, operation: 'view', max_width: 2560, max_height: 1440 }),
+    { code: 'desktop_invalid_request' });
+});
+
 test('the turbo tier engine reaches the gateway instead of being rejected as unknown', () => {
   // The WebSocket stream names the engine on every poll while Turbo is selected.
   // The validator used to treat that key as unknown, so the request died as
@@ -346,4 +368,23 @@ test('a capture tier this build does not know is a bad request, never forwarded'
   await proxy(gateway)(request('update', { engine_mode: 'turbo_tiles' }), offFrame);
   assert.equal(offFrame.body.error_code, 'desktop_invalid_request');
   assert.equal(calls, 0);
+});
+
+test('a full-HD frame from the local capture is accepted', async () => {
+  const bytes = new Uint8Array(12508); bytes[0] = 255; bytes[1] = 216;
+  const meta = { frame_id: 'frame-hd', view_revision: 'view-hd', width: 1920, height: 1080, age_ms: 0 };
+  const gateway = { fromInstance: 'WORKBENCH', request: async () => new Response(bytes, { headers: { 'Content-Type': 'image/jpeg', 'X-Desktop-Meta': JSON.stringify(meta) } }) };
+  const res = response();
+  await proxy(gateway)(request('frame', { session_id: 'session-a' }), res);
+  assert.equal(res.code, 200, JSON.stringify(res.body));
+  assert.equal(res.headers['Content-Type'], 'image/jpeg');
+});
+
+test('a frame past the native ceiling is still refused', async () => {
+  const bytes = new Uint8Array(4); bytes[0] = 255; bytes[1] = 216;
+  const meta = { frame_id: 'frame-huge', view_revision: 'view-huge', width: 4000, height: 2160, age_ms: 0 };
+  const gateway = { fromInstance: 'WORKBENCH', request: async () => new Response(bytes, { headers: { 'Content-Type': 'image/jpeg', 'X-Desktop-Meta': JSON.stringify(meta) } }) };
+  const res = response();
+  await proxy(gateway)(request('frame', { session_id: 'session-a' }), res);
+  assert.equal(res.body.error_code, 'desktop_invalid_frame');
 });

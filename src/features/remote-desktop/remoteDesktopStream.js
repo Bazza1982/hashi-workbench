@@ -1,7 +1,7 @@
 import { decodeVideoFrame } from './remoteDesktopVideoDecoder.js';
 
-const FRAME_BYTES_LIMIT = 524288;
-const FRAME_DIMENSION_LIMITS = { width: 1600, height: 900 };
+const FRAME_BYTES_LIMIT = 2097152;
+const FRAME_DIMENSION_LIMITS = { width: 3840, height: 2160 };
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/;
 
 const desktopError = (code, details = {}) => Object.assign(new Error(code), details);
@@ -39,12 +39,14 @@ export class RemoteDesktopFrameDecoder {
     if (!this.context) throw desktopError('desktop_stream_unavailable', { layer: 'workbench', retryable: true });
     this.revision = 0;
     this.viewRevision = '';
+    this.videoViewRevision = '';
   }
 
   reset() {
     this.canvas.width = 0;
     this.canvas.height = 0;
     this.viewRevision = '';
+    this.videoViewRevision = '';
   }
 
   async decode(header, payload) {
@@ -63,7 +65,13 @@ export class RemoteDesktopFrameDecoder {
     const bytes = await bytesOf(payload);
     if (bytes.byteLength !== header.payload_length) throw desktopError('desktop_invalid_frame');
     const { width, height, view_revision: viewRevision } = header.meta;
+    if (header.encoding === 'unchanged' && this.videoViewRevision === viewRevision
+        && !header.patches.length && !bytes.byteLength) {
+      return { visible: false, meta: { ...header.meta, payload_length: 0 },
+        transport: 'websocket', effectiveProfile: header.effective_profile };
+    }
     if (header.encoding === 'keyframe') {
+      this.videoViewRevision = '';
       const patch = header.patches[0];
       if (header.patches.length !== 1 || patch?.x !== 0 || patch?.y !== 0 || patch?.width !== width || patch?.height !== height) {
         throw desktopError('desktop_invalid_frame');
@@ -120,22 +128,27 @@ export class RemoteDesktopFrameDecoder {
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
       throw desktopError('desktop_invalid_frame');
     }
-    const result = await decodeVideoFrame({ contentType: meta.content_type, bytes, meta, decoder: this.videoDecoder });
-    if (!result?.blob) {
+    const result = await decodeVideoFrame({ contentType: meta.content_type, bytes, meta, decoder: this.videoDecoder, returnCanvas: true });
+    if (!result?.frame && !result?.blob) {
       // No browser decoder, or this frame did not decode: keep the last picture
       // and hand the tier decision back so the session can drop to tiles.
       this.onEngine?.({ type: 'engine', engine: 'turbo_tiles',
         fallback_reason: result?.meta?.video_fallback || 'decode_failed' });
       return null;
     }
-    const bitmap = await this.bitmapFactory(result.blob);
-    try { this.context.drawImage(bitmap, 0, 0, width, height); } finally { bitmap?.close?.(); }
+    this.videoViewRevision = meta.view_revision;
+    let canvas = result.frame?.canvas;
+    if (!canvas) {
+      const bitmap = await this.bitmapFactory(result.blob);
+      try { this.context.drawImage(bitmap, 0, 0, width, height); } finally { bitmap?.close?.(); }
+      canvas = this.canvas;
+    }
     this.revision += 1;
     return {
       visible: true,
       meta: { ...meta, encoding: 'video', payload_length: header.payload_length,
         transport: 'websocket', effective_profile: header.effective_profile },
-      frame: { canvas: this.canvas, revision: this.revision },
+      frame: { canvas, revision: this.revision },
       transport: 'websocket',
       effectiveProfile: header.effective_profile,
     };
@@ -163,6 +176,7 @@ export class RemoteDesktopStreamTransport {
   start(config) {
     if (typeof this.WebSocketImpl !== 'function') return Promise.reject(desktopError('desktop_stream_unavailable', { layer: 'transport', retryable: true }));
     this.config = config;
+    this.decoders = config.decoders || [];
     this.intentional = false;
     // The frame decoder reports a tier it cannot continue on through this hook.
     if (this.decoder) this.decoder.onEngine = config.onEngine;
@@ -190,6 +204,7 @@ export class RemoteDesktopStreamTransport {
           session_id: config.sessionId,
           refresh_profile: config.refreshProfile || 'auto',
           ...(config.engine && config.engine !== 'classic' ? { engine: config.engine } : {}),
+          ...(config.decoders?.length ? { decoders: config.decoders } : {}),
           after_frame: config.afterFrame || '',
         }));
       };
@@ -277,6 +292,7 @@ export class RemoteDesktopStreamTransport {
   /** Switch engine tier in place: no reconnect, no new session. */
   configureEngine(engine, decoders = []) {
     this.engine = engine;
+    this.decoders = decoders;
     // The GPU tier has to carry the browser's decoders or the backend has no
     // way to know whether granting a video stream is safe.
     if (this.ready && this.socket?.readyState === 1) {
@@ -298,6 +314,7 @@ export class RemoteDesktopStreamTransport {
       client_id: this.config.clientId, session_id: this.config.sessionId, after_frame: '',
       refresh_profile: this.refreshProfile || this.config.refreshProfile || 'auto',
       ...(this.engine && this.engine !== 'classic' ? { engine: this.engine } : {}),
+      ...(this.engine === 'gpu_video' && this.decoders.length ? { decoders: this.decoders } : {}),
     }));
     return true;
   }

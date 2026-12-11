@@ -86,7 +86,7 @@ if (-not (Test-Path -LiteralPath $root)) {
 Assert-Protected $root
 $destination = Join-Path $root $Digest
 # python314.dll is the interpreter itself; python.exe alone starts nothing.
-$desktopRequiredArtifacts = @('host.exe','python-3.14.10\python.exe','python-3.14.10\python314.dll','standalone_desktop\worker.py')
+$desktopRequiredArtifacts = @('host.exe','python-3.14.10\python.exe','python-3.14.10\python314.dll','standalone_desktop\worker.py','python-3.14.10\Lib\site-packages\av-16.1.0.dist-info\METADATA')
 
 function Test-DesktopRuntimeComplete([string]$Path) {
     $ready = Join-Path $Path 'ready.json'
@@ -135,7 +135,7 @@ try {
             $hash.AppendData([byte[]]@(0))
             $hash.AppendData([IO.File]::ReadAllBytes((Join-Path $targetSource $name)))
         }
-        $hash.AppendData([Text.Encoding]::UTF8.GetBytes('python-3.14.10|pillow-13.0.0'))
+        $hash.AppendData([Text.Encoding]::UTF8.GetBytes('python-3.14.10|pillow-13.0.0|av-16.1.0'))
         $actual = [BitConverter]::ToString($hash.GetHashAndReset()).Replace('-','').ToLowerInvariant().Substring(0,32)
     } finally { $hash.Dispose() }
     if ($actual -ne $Digest) { throw 'Desktop runtime source changed during installation.' }

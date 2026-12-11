@@ -4,6 +4,7 @@
 const STRINGS = {
   en: {
     title: 'Supervision',
+    navigationHint: 'Switches, paired machines and dispatch',
     subtitle: 'Fleet-wide switches, managed instances and dispatch in one place',
     back: 'Back to chat',
     loading: 'Loading supervision...',
@@ -63,6 +64,7 @@ const STRINGS = {
     },
   ja: {
     title: 'スーパービジョン',
+    navigationHint: 'スイッチ、接続端末、配信',
     subtitle: 'フリート全体のスイッチ、管理対象インスタンス、配布を一か所で',
     back: 'チャットに戻る',
     loading: 'スーパービジョンを読み込み中...',
@@ -121,6 +123,7 @@ const STRINGS = {
     countManaged: '管理中',
     },  'zh-CN': {
     title: '监管',
+    navigationHint: '全域开关、受管机器与配置分发',
     subtitle: '在一处查看全域开关、受管实例与配置分发',
     back: '返回聊天',
     loading: '正在读取监管信息...',
@@ -180,6 +183,7 @@ const STRINGS = {
     },
   'zh-TW': {
     title: '監管',
+    navigationHint: '全域開關、受管機器與設定派送',
     subtitle: '在一處檢視全域開關、受管實例與設定派送',
     back: '返回聊天',
     loading: '正在讀取監管資訊...',

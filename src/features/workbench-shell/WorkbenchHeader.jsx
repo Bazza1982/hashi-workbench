@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { fileShareText } from '../fileshare/fileShareText.js';
 import { remoteDesktopText } from '../remote-desktop/remoteDesktopText.js';
+import { getBlackboardText } from '../blackboard/blackboardText.js';
+import { getSupervisionText } from '../supervision/supervisionText.js';
 import { syncBrowserBranding } from './browserBranding.js';
 import { normalizeWorkbenchTheme } from '../../themePreference.js';
 import { WORKBENCH_THEME_CATALOG, workbenchThemeMetadata } from '../../themeCatalog.js';
@@ -50,6 +52,8 @@ export default function WorkbenchHeader({
   const selectedThemeLabel = ui[workbenchThemeMetadata(theme).labelKey] || theme;
   const sharedFiles=fileShareText(language);
   const remoteDesktop=remoteDesktopText(language);
+  const blackboardCopy=getBlackboardText(language);
+  const supervisionCopy=getSupervisionText(language);
   const fileShareEntry=<button type="button" data-ui-variant="secondary" data-testid="fileshare-navigation"
     className={mobile ? 'workbench-fileshare-entry mobile-agent-management-link' : 'workbench-fileshare-entry'}
     aria-label={sharedFiles.title} onClick={()=>onLayoutChange('fileshare')}>
@@ -61,6 +65,18 @@ export default function WorkbenchHeader({
     aria-label={remoteDesktop.title} onClick={()=>onLayoutChange('remote-desktop')}>
     <span className="mobile-agent-management-copy"><strong>{remoteDesktop.title}</strong><small>{remoteDesktop.hint}</small></span>
     <span aria-hidden="true">›</span>
+  </button>;
+  const blackboardEntry=<button type="button" data-ui-variant="secondary" data-testid="blackboard-navigation"
+    className="workbench-blackboard-entry mobile-agent-management-link"
+    aria-label={ui.layoutBlackboard} onClick={()=>onLayoutChange('blackboard')}>
+    <span className="mobile-agent-management-copy"><strong>{ui.layoutBlackboard}</strong><small>{blackboardCopy.navigationHint}</small></span>
+    <span aria-hidden="true">&#8250;</span>
+  </button>;
+  const supervisionEntry=<button type="button" data-ui-variant="secondary" data-testid="supervision-navigation"
+    className="workbench-supervision-entry mobile-agent-management-link"
+    aria-label={ui.layoutSupervision} onClick={()=>onLayoutChange('supervision')}>
+    <span className="mobile-agent-management-copy"><strong>{ui.layoutSupervision}</strong><small>{supervisionCopy.navigationHint}</small></span>
+    <span aria-hidden="true">&#8250;</span>
   </button>;
   const diagnostics=<HashiRemoteDiagnostics
     connections={hashi?.connections}
@@ -101,7 +117,7 @@ export default function WorkbenchHeader({
           <span aria-hidden="true">›</span>
         </button>
       ) : null}
-      {mobile ? <>{fileShareEntry}{remoteDesktopEntry}</> : null}
+      {mobile ? <>{fileShareEntry}{remoteDesktopEntry}{blackboardEntry}{supervisionEntry}</> : null}
       <div className="header-right">
         <div className="metrics">
           {/* Diagnostics never depends on a live connection: any saved or

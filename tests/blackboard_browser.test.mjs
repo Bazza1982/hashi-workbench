@@ -703,6 +703,18 @@ test('a stale row is deleted through the proxy and leaves the list at once', asy
   assert.equal(fixture.deletes.length, before + 1, 'the delete never reached the proxy');
 });
 
+test('the header carries no external page link', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(`${fixture.base}/blackboard/inst-a/bb-1`);
+  await page.waitForSelector('[data-blackboard-action="erase"]', { timeout: 20000 });
+  const header = await page.locator('header.blackboard-bar').innerText();
+  assert.equal(await page.locator('header.blackboard-bar a').count(), 0,
+    'the header has no leftover external link');
+  assert.equal(/open as page/i.test(header), false,
+    'the dead "Open as page" copy is gone from the header');
+});
+
 test('the board being viewed can be erased', async (t) => {
   const page = await browser.newPage();
   t.after(() => page.close());
@@ -729,8 +741,31 @@ test('a refused delete keeps the row and says so', async (t) => {
   await page.waitForSelector('[data-blackboard-history-error="true"]', { timeout: 20000 });
   const after = await page.evaluate(() => document.querySelectorAll('.blackboard-history li').length);
   assert.equal(after, rows, 'a refused delete must keep every row');
-  const words = await page.evaluate(() => document.querySelector('[data-blackboard-history-error="true"]').textContent.trim());
-  assert.ok(words.length > 0, 'the refusal needs words of its own');
+  const note = await page.evaluate(() => {
+    const node = document.querySelector('[data-blackboard-history-error="true"]');
+    return { kind: node.getAttribute('data-blackboard-history-error-kind'), words: node.textContent.trim() };
+  });
+  assert.equal(note.kind, 'delete', 'a refused delete must be named as a delete failure');
+  assert.equal(note.words, 'The board could not be erased.', 'the refusal must use the delete wording');
+  assert.ok(!/could not be loaded/i.test(note.words), 'a refused delete is never a failed list read');
+});
+
+test('a refused delete speaks chinese instead of blaming the list', async (t) => {
+  fixture.setDeleteStatus(405);
+  t.after(() => fixture.setDeleteStatus(200));
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(`${fixture.base}/blackboard?language=zh-CN`);
+  await page.waitForSelector('.blackboard-history li .blackboard-history-delete', { timeout: 20000 });
+  const rows = await page.evaluate(() => document.querySelectorAll('.blackboard-history li').length);
+  assert.ok(rows > 0, 'the fixture needs rows before the refusal means anything');
+  await page.click('.blackboard-history li .blackboard-history-delete');
+  await page.waitForSelector('[data-blackboard-history-error-kind="delete"]', { timeout: 20000 });
+  const note = await page.evaluate(() => document.querySelector('[data-blackboard-history-error="true"]').textContent.trim());
+  assert.equal(note, '这块黑板没能擦掉。', 'the chinese refusal must name the deletion');
+  assert.ok(!note.includes('已保存的黑板没能读取'), 'a refused delete never claims the list could not be read');
+  const kept = await page.evaluate(() => document.querySelectorAll('.blackboard-history li').length);
+  assert.equal(kept, rows, 'a refused delete keeps every row');
 });
 
 test('a refused erase keeps the board on screen and says so', async (t) => {
@@ -745,6 +780,11 @@ test('a refused erase keeps the board on screen and says so', async (t) => {
   await page.click('[data-blackboard-action="erase"]');
   await page.waitForSelector('[data-blackboard-action-error="erase"]', { timeout: 20000 });
   assert.equal(fixture.deletes.length, before + 1, 'the attempt must reach the proxy');
+  const reason = ((await page.textContent('[data-blackboard-action-error="erase"]')) || '').trim();
+  assert.equal(reason, 'The board could not be erased.',
+    'a refused erase names the localized reason');
+  assert.equal(/Blackboard request failed/i.test(reason), false,
+    'the raw HTTP text never reaches the screen');
   const kept = await page.evaluate(() => ({
     frame: !!document.querySelector('iframe.blackboard-frame'),
     erase: !!document.querySelector('[data-blackboard-action="erase"]'),
@@ -753,6 +793,32 @@ test('a refused erase keeps the board on screen and says so', async (t) => {
   assert.equal(kept.frame, true, 'a refused erase must leave the board mounted');
   assert.equal(kept.erase, true, 'a refused erase must leave the action usable');
   assert.equal(kept.generic, false, 'a refused erase is not a board that failed to open');
+});
+
+test('a chinese board keeps the bar clean and names the refusal in chinese', async (t) => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.addInitScript(() => { window.confirm = () => true; });
+  await page.goto(`${fixture.base}/blackboard/inst-a/bb-1?language=zh-CN`);
+  await page.waitForSelector('[data-blackboard-action="erase"]', { timeout: 20000 });
+
+  const chrome = await page.evaluate(() => ({
+    links: document.querySelectorAll('a.blackboard-open, .blackboard-open').length,
+    body: document.body.innerText,
+  }));
+  assert.equal(chrome.links, 0, 'the chinese header carries no open-as-page link');
+  assert.equal(/Open as page|openExternally/i.test(chrome.body), false, 'no english leftover in the chinese chrome');
+  assert.ok(chrome.body.includes('\u8fd4\u56de\u804a\u5929'), 'the chinese chrome really speaks chinese');
+
+  fixture.setDeleteStatus(405);
+  t.after(() => fixture.setDeleteStatus(200));
+  await page.click('[data-blackboard-action="erase"]');
+  await page.waitForSelector('[data-blackboard-action-error="erase"]', { timeout: 20000 });
+  const reason = ((await page.textContent('[data-blackboard-action-error="erase"]')) || '').trim();
+  assert.equal(reason, '\u8fd9\u5757\u9ed1\u677f\u6ca1\u80fd\u64e6\u6389\u3002',
+    'a refused erase names the localized chinese reason');
+  assert.equal(/Blackboard request failed/i.test(reason), false,
+    'the raw HTTP text never reaches a chinese screen');
 });
 
 test('a refused erase does not follow the reader to the next board', async (t) => {
@@ -921,5 +987,200 @@ test('erasing the board you are looking at still returns to the list', async (t)
     await page.locator('[data-blackboard-action="erase"]').count(),
     0,
     'the list has no board to erase'
+  );
+});
+
+test('390x844: erase-all keeps sweeping pages until the server is really empty', async (t) => {
+  fixture.resetBoards();
+  fixture.seedBoards(120);
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  t.after(() => page.close());
+  t.after(() => fixture.resetBoards());
+
+  await page.goto(`${fixture.base}/blackboard`);
+  await page.waitForSelector('.blackboard-history li a', { timeout: 20000 });
+  assert.equal(await page.locator('.blackboard-history li a').count(), 50, 'the list endpoint answers one 50-row page');
+
+  const before = fixture.deletes.length;
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.click('[data-blackboard-action="erase-all"]');
+
+  await page.waitForSelector('[data-blackboard-welcome="true"]', { timeout: 60000 });
+  assert.equal(fixture.deletes.length - before, 120, 'one confirm deletes every saved board, page after page');
+  assert.equal(fixture.boardsRemaining(), 0, 'the server holds no board afterwards');
+
+  await page.reload();
+  await page.waitForSelector('[data-blackboard-welcome="true"]', { timeout: 20000 });
+  assert.equal(await page.locator('.blackboard-history li a').count(), 0, 'a reload after the sweep still shows nothing');
+  assert.equal(await page.locator('[data-blackboard-action="erase-all"]').count(), 0, 'the erase-all control is gone once nothing is saved');
+});
+
+test('390x844: erase-all clears every saved board behind one confirm, and Delete sits in the header', async (t) => {
+  fixture.resetBoards();
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  t.after(() => page.close());
+
+  await page.goto(`${fixture.base}/blackboard`);
+  await page.waitForSelector('.blackboard-history li a', { timeout: 20000 });
+  const rowsBefore = await page.locator('.blackboard-history li a').count();
+  const deletesBefore = fixture.deletes.length;
+
+  // The list owns erasing everything; one confirm, then every row goes.
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.click('[data-blackboard-action="erase-all"]');
+  await page.waitForFunction(
+    () => document.querySelectorAll('.blackboard-history li a').length === 0,
+    { timeout: 20000 }
+  );
+  assert.equal(
+    fixture.deletes.length - deletesBefore,
+    rowsBefore,
+    'every saved board was deleted through the same client call the rows use'
+  );
+  await page.waitForSelector('[data-blackboard-welcome="true"]', { timeout: 20000 });
+  assert.equal(
+    await page.locator('[data-blackboard-action="erase-all"]').count(),
+    0,
+    'an empty list has nothing left to erase'
+  );
+
+  // The detail page keeps its Delete inside the header, never over the board.
+  fixture.resetBoards();
+  await page.goto(`${fixture.base}/blackboard/inst-a/bb-1`);
+  await page.waitForSelector('[data-blackboard-frame]', { timeout: 20000 });
+  const geometry = await page.evaluate(() => {
+    const bar = document.querySelector('.blackboard-bar');
+    const control = document.querySelector('.blackboard-bar .blackboard-delete');
+    if (!bar || !control) return null;
+    const button = control.getBoundingClientRect();
+    const header = bar.getBoundingClientRect();
+    return {
+      label: control.textContent.trim(),
+      floating: document.querySelectorAll('.blackboard-stage .blackboard-erase').length,
+      insideHeader: button.top >= header.top - 1
+        && button.bottom <= header.bottom + 1
+        && button.right <= header.right + 1,
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth
+    };
+  });
+  assert.ok(geometry, 'the detail page renders a Delete control in the header');
+  assert.equal(geometry.floating, 0, 'nothing floats over the board any more');
+  assert.equal(geometry.insideHeader, true, 'the control sits inside the header');
+  assert.ok(geometry.label.length > 0, 'the control is labelled');
+  assert.ok(geometry.overflow <= 0, 'the phone layout never scrolls sideways');
+});
+
+test('390x844: erase-all stays on the instance the user confirmed', async (t) => {
+  // A: the instance the page shows. B: another one whose board this page never
+  // rendered. The proxy hands the active connection to B right after the first
+  // page of A is gone, exactly the drift the sweep must not follow.
+  fixture.seedBoards(60, 'inst-a');
+  fixture.seedBoards(1, 'inst-b');
+  fixture.setActiveInstance('inst-a');
+  fixture.switchActiveAfterDeletes(50, 'inst-b');
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  t.after(() => page.close());
+  t.after(() => fixture.resetBoards());
+
+  await page.goto(`${fixture.base}/blackboard`);
+  await page.waitForSelector('.blackboard-history li a', { timeout: 20000 });
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.click('[data-blackboard-action="erase-all"]');
+  await page.waitForSelector('[data-blackboard-welcome="true"]', { timeout: 60000 });
+
+  assert.equal(fixture.boardsRemaining('inst-a'), 0, 'every board of the confirmed instance goes');
+  assert.equal(fixture.boardsRemaining('inst-b'), 1, 'the other instance keeps its board');
+  assert.deepEqual(
+    fixture.deletesByInstance.filter((entry) => entry.instance === 'inst-b'),
+    [],
+    'no delete may name the instance this page never showed',
+  );
+});
+
+test('390x844: a sweep that loses the next page keeps the failure notice', async (t) => {
+  fixture.seedBoards(60, 'inst-a');
+  fixture.setActiveInstance('inst-a');
+  // The first page goes, then the proxy drops the connection: the list can no
+  // longer prove the instance is empty.
+  fixture.failListAfterDeletes(50, 503);
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  t.after(() => page.close());
+  t.after(() => fixture.resetBoards());
+
+  await page.goto(`${fixture.base}/blackboard`);
+  await page.waitForSelector('.blackboard-history li a', { timeout: 20000 });
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.click('[data-blackboard-action="erase-all"]');
+  await page.waitForSelector('[data-blackboard-history-error="true"]', { timeout: 60000 });
+
+  assert.equal(
+    await page.locator('[data-blackboard-history-error-kind="delete"]').count(),
+    1,
+    'the localized erase failure is what the user sees',
+  );
+  assert.equal(
+    await page.locator('[data-blackboard-welcome="true"]').count(),
+    0,
+    'the welcome page never stands in for a list that failed to load',
+  );
+});
+
+test('390x844: deleting the last board through its row ends on the empty list, not on a failure notice', async (t) => {
+  fixture.resetBoards();
+  fixture.seedBoards(1);
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  t.after(() => page.close());
+  t.after(() => fixture.resetBoards());
+
+  await page.goto(`${fixture.base}/blackboard`);
+  await page.waitForSelector('.blackboard-history li a', { timeout: 20000 });
+
+  const before = fixture.deletes.length;
+  await page.click('.blackboard-history [data-blackboard-action="delete-board"]');
+
+  await page.waitForSelector('[data-blackboard-welcome="true"]', { timeout: 20000 });
+  assert.equal(fixture.deletes.length - before, 1, 'the row was deleted on the server');
+  assert.equal(fixture.boardsRemaining(), 0, 'the server holds no board afterwards');
+  assert.equal(
+    await page.locator('[data-blackboard-history-state="failed"]').count(),
+    0,
+    'a successful delete must never be reported as a failed erase'
+  );
+});
+
+test('390x844: a failed refresh after deleting leaves the list unconfirmed, never empty', async (t) => {
+  fixture.resetBoards();
+  fixture.seedBoards(51);
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  t.after(() => page.close());
+  t.after(() => fixture.resetBoards());
+
+  await page.goto(`${fixture.base}/blackboard`);
+  await page.waitForSelector('.blackboard-history li a', { timeout: 20000 });
+  assert.equal(await page.locator('.blackboard-history li').count(), 50, 'the list answers one page of 50');
+
+  // Every read after the first delete fails, so nothing can confirm what is left.
+  fixture.failListAfterDeletes(1);
+  for (let left = 49; left >= 0; left -= 1) {
+    await page.locator('[data-blackboard-action="delete-board"]').first().click();
+    await page.waitForFunction(
+      (want) => document.querySelectorAll('.blackboard-history li').length === want,
+      left,
+      { timeout: 20000 },
+    );
+  }
+
+  await page.waitForSelector('[data-blackboard-history-state="failed"]', { timeout: 20000 });
+  assert.equal(
+    await page.locator('[data-blackboard-welcome]').count(),
+    0,
+    'an unconfirmed list is never presented as empty',
+  );
+  assert.equal(
+    fixture.boardsRemaining('inst-a'),
+    1,
+    'the board the page never showed is still on the server',
   );
 });

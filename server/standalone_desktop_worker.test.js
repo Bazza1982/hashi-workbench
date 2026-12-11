@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { StandaloneDesktopWorker, classifyProbeError, parseProbeResult } from './standalone_desktop_worker.js';
+import { StandaloneDesktopWorker, classifyProbeError, parseProbeResult, MAX_LINE } from './standalone_desktop_worker.js';
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
@@ -137,4 +137,33 @@ test('continuous timeouts do not grow the pending map past its bound', async t =
     assert.equal(worker.closed, false, 'a run of timeouts must not tear down the worker');
     await Promise.all(inFlight);
   }
+});
+
+// F95: the transport bound must fit the frame cap, base64 and envelope included.
+test('a full-HD frame survives the single-line worker transport', async () => {
+  const worker = new StandaloneDesktopWorker({ systemCheck: async () => false });
+  worker.start = async () => {};
+  worker.closed = false;
+  worker.child = { stdin: { writable: true, write: () => {} } };
+  worker.pending = new Map();
+  let failedCalled = false;
+  worker.failed = () => { failedCalled = true; worker.closed = true; };
+
+  const pending = worker.invoke({}, 'desktop_capture', {}, 'actor', 'session');
+  await flush();
+  const id = [...worker.pending.keys()][0];
+  const jpeg = Buffer.alloc(1205968, 7);
+  const line = JSON.stringify({ id, ok: true, result: {
+    meta: { frame_id: 'frame-hd', view_revision: 'view-hd', width: 1920, height: 1080, age_ms: 0 },
+    payload: jpeg.toString('base64') } }) + '\n';
+  assert.ok(Buffer.byteLength(line) > 1024 * 1024, 'the frame really does outgrow the old one-megabyte line bound');
+  assert.ok(line.length < MAX_LINE, 'and it still fits the transport the worker advertises');
+
+  worker.onData(line);
+  const result = await pending;
+  assert.equal(failedCalled, false, 'a large frame is not a broken line');
+  assert.equal(worker.closed, false);
+  assert.equal(result.meta.width, 1920);
+  assert.equal(Buffer.from(result.payload, 'base64').length, jpeg.length);
+  assert.equal(worker.pending.size, 0);
 });

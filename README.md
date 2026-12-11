@@ -224,7 +224,7 @@ existing HASHI `secrets.json` and passes its path to the supervisor. The
 Workbench UI never returns the credential value.
 
 ```powershell
-$RepoRoot = 'C:\path\to\hashi-workbench-v2'
+$RepoRoot = 'C:\path\to\hashi-workbench'
 $SecretsFile = 'C:\path\to\HASHI\secrets.json'
 $RuntimeRoot = Join-Path $env:ProgramData 'HASHIWorkbenchV2'
 $ManifestPath = Join-Path $RepoRoot 'packaging\windows\node-runtime.json'

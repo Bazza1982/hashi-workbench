@@ -103,7 +103,12 @@ export async function createBlackboardBrowserFixture() {
   const screenshots = [];
   const captureQueue = [];
   let ttsBehaviour = { delayMs: 0, status: 503 };
+  const BLACKBOARD_PAGE_LIMIT = 50;
   let listStatus = 200;
+  // A list answer can be computed now and delivered later; holding one shows
+  // whether an older answer is allowed to describe a newer state.
+  let holdNextList = false;
+  const heldLists = [];
   let deleteStatus = 200;
 let deleteDelayMs = 0;
   const deletes = [];
@@ -136,18 +141,64 @@ let deleteDelayMs = 0;
       { blackboard_id: 'bb-2', title: 'Second board', updated_at: '2026-12-08T08:00:00Z', agent: 'may', instance: 'inst-a' },
     ],
   };
-  app.get('/api/v1/blackboards', (_req, res) => {
+  // The Workbench proxy resolves every Blackboard request to a connection and
+  // re-resolves it per request, so a list read in the middle of a sweep can
+  // land on another instance. `activeInstance` models that; `deletesByInstance`
+  // records the instance each delete was addressed to.
+  let activeInstance = 'inst-a';
+  const deletesByInstance = [];
+  const otherStores = new Map();
+  let pendingSwitch = null;
+  let pendingListFailure = null;
+  // A Workbench connection name is not the HASHI instance name: the proxy
+  // resolves the first to the second before it speaks to a board store.
+  const aliases = new Map();
+  const storeFor = (name) => {
+    const asked = String(name || '').trim() || activeInstance;
+    const key = aliases.get(asked.toLowerCase()) || asked;
+    if (key === 'inst-a') return list;
+    if (!otherStores.has(key)) otherStores.set(key, { blackboards: [] });
+    return otherStores.get(key);
+  };
+  const storeOf = (req) => storeFor(String((req.query && req.query.instance) || '').trim());
+
+  // HASHI answers one page at a time and caps it at 50 when the caller asks for
+  // no limit; the Workbench list client passes no limit. Mirroring that cap is
+  // what makes a >50-board sweep visible in this harness.
+  app.get('/api/v1/blackboards', (req, res) => {
+    const store = storeOf(req);
+    if (pendingListFailure && deletes.length >= pendingListFailure.after) {
+      return res.status(pendingListFailure.status).json({ ok: false, error_code: 'blackboard_unavailable' });
+    }
     if (listStatus !== 200) return res.status(listStatus).json({ ok: false, error_code: 'blackboard_unavailable' });
-    return res.json(list);
+    const asked = Number(req.query.limit);
+    const limit = Number.isFinite(asked) && asked > 0 ? asked : BLACKBOARD_PAGE_LIMIT;
+    if (holdNextList) {
+      holdNextList = false;
+      heldLists.push({ res, body: { blackboards: store.blackboards.slice(0, limit) } });
+      return undefined;
+    }
+    return res.json({ blackboards: store.blackboards.slice(0, limit) });
   });
 
   app.delete('/api/v1/blackboards/:id', (req, res) => {
+    const store = storeOf(req);
     deletes.push(req.params.id);
+    // The proxy re-resolves the active connection per request: a switch handed
+    // in mid-sweep is exactly what a pinned sweep has to ignore.
+    deletesByInstance.push({
+      id: req.params.id,
+      instance: String((req.query && req.query.instance) || '').trim() || activeInstance,
+    });
+    if (pendingSwitch && deletes.length >= pendingSwitch.after) {
+      activeInstance = pendingSwitch.instance;
+      pendingSwitch = null;
+    }
     const answer = () => {
       if (deleteStatus !== 200) {
         return res.status(deleteStatus).json({ error: { code: 'blackboard_delete_refused' } });
       }
-      const rows = list.blackboards;
+      const rows = store.blackboards;
       const at = rows.findIndex((item) => item.blackboard_id === req.params.id);
       if (at >= 0) rows.splice(at, 1);
       return res.json({ ok: true, deleted: req.params.id });
@@ -321,9 +372,64 @@ let deleteDelayMs = 0;
     setDeleteDelay(ms) { deleteDelayMs = ms; },
     resetBoards() {
       list.blackboards = initialBoards.map((row) => ({ ...row }));
+      otherStores.clear();
+      activeInstance = 'inst-a';
+      pendingSwitch = null;
+      pendingListFailure = null;
       deleteStatus = 200;
       deleteDelayMs = 0;
     },
+    // Seed more boards than one page holds (HASHI caps a read at 50).
+    seedBoards(count, instance = 'inst-a') {
+      const rows = [];
+      for (let n = 1; n <= count; n += 1) {
+        rows.push({
+          blackboard_id: `bb-seed-${n}`,
+          title: `Seeded board ${n}`,
+          updated_at: '2026-12-08T09:00:00Z',
+          agent: 'may',
+          instance: 'inst-a',
+        });
+      }
+      storeFor(instance).blackboards = rows;
+      deleteStatus = 200;
+      deleteDelayMs = 0;
+    },
+    boardsRemaining(instance = 'inst-a') {
+      return storeFor(instance).blackboards.length;
+    },
+    alias(name, instance) {
+    aliases.set(String(name || '').trim().toLowerCase(), String(instance || '').trim());
+  },
+
+  setActiveInstance(name) {
+      activeInstance = String(name || '').trim() || 'inst-a';
+    },
+    // Hand the active connection to another instance after this many deletes,
+    // the way a person switching connections would mid-sweep.
+    switchActiveAfterDeletes(count, instance) {
+      pendingSwitch = { after: deletes.length + Number(count || 0), instance: String(instance || '').trim() };
+    },
+    // Make the list read fail after this many deletes (a proxy that drops the
+    // connection between two pages of a sweep).
+    failListAfterDeletes(count, status = 503) {
+      pendingListFailure = { after: deletes.length + Number(count || 0), status };
+    },
+    // Compute the next list answer now but deliver it only when released, so a
+    // test can land it after a newer answer has already been committed.
+    holdListOnce() {
+      holdNextList = true;
+    },
+    releaseHeldList() {
+      const held = heldLists.shift();
+      if (!held) return false;
+      held.res.json(held.body);
+      return true;
+    },
+    heldListCount() {
+      return heldLists.length;
+    },
+    deletesByInstance,
     async close() {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));

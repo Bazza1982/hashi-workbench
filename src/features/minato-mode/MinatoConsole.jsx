@@ -630,18 +630,25 @@ export default function MinatoConsole({
         ) : <p className="minato-panel-empty">{text.consoleCanvasEmpty}</p>}
       </section>
 
-      <section className="minato-panel" data-minato-panel="issues" aria-labelledby="minato-panel-issues">
-        <header className="minato-panel-heading">
-          <h2 id="minato-panel-issues">{text.consoleIssues}</h2>
-          <span className="minato-panel-count" data-count={issueList.length}>{issueList.length}</span>
-        </header>
-        {announcements.length ? (
+      {announcements.length ? (
+        <section className="minato-panel" data-minato-panel="announcements" aria-labelledby="minato-panel-announcements">
+          <header className="minato-panel-heading">
+            <h2 id="minato-panel-announcements">{text.consoleAnnouncements}</h2>
+            <span className="minato-panel-count" data-count={announcements.length}>{announcements.length}</span>
+          </header>
           <ul className="minato-announcement-list">
             {announcements.map((message) => (
               <li key={message} dir="auto">{message}</li>
             ))}
           </ul>
-        ) : null}
+        </section>
+      ) : null}
+
+      <section className="minato-panel" data-minato-panel="issues" aria-labelledby="minato-panel-issues">
+        <header className="minato-panel-heading">
+          <h2 id="minato-panel-issues">{text.consoleIssues}</h2>
+          <span className="minato-panel-count" data-count={issueList.length}>{issueList.length}</span>
+        </header>
         {issueList.length ? (
           <ul className="minato-issue-list">
             {issueList.map((row) => (

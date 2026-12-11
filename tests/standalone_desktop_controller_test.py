@@ -5,6 +5,7 @@ import io
 from pathlib import Path
 import sys
 import threading
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
@@ -38,8 +39,9 @@ class DesktopSafety(unittest.TestCase):
         c.handle('desktop_view',{'display_id':'one','crop':{'x':.5,'y':0,'width':.5,'height':1}},'user-a','session-a')
         frame=c.frame('','session-a')
         with Image.open(io.BytesIO(base64.b64decode(frame['jpeg']))) as image:
-            self.assertLessEqual(image.width,1600)
-            self.assertLessEqual(image.height,900)
+            # The native adapter answers up to 4K; the frame never exceeds it.
+            self.assertLessEqual(image.width,3840)
+            self.assertLessEqual(image.height,2160)
         self.take()
         event={'seq':1,'kind':'down','button':'left','x':.5,'y':.5,
                'frame_id':frame['meta']['frame_id'],'view_revision':frame['meta']['view_revision']}
@@ -59,6 +61,69 @@ class DesktopSafety(unittest.TestCase):
         self.now[0]+=17
         c.expire()
         self.assertGreaterEqual(self.native.resets,1)
+    def test_turbo_session_returns_a_jpeg_baseline_and_then_tiles(self):
+        controller = self.controller
+        info = controller.handle("desktop_info", {}, "user-a", "session-a")
+        self.assertEqual(info["engine_modes"][:2], ["classic", "turbo_tiles"])
+        args = {"engine_mode": "turbo_tiles", "patches": True, "max_width": 640, "max_height": 360}
+        first = controller.handle("desktop_frame", args, "user-a", "session-a")
+        self.assertEqual(first["meta"]["encoding"], "keyframe")
+        self.assertTrue(base64.b64decode(first["jpeg"]).startswith(b"\xff\xd8"))
+
+        def changed_capture(rect, size):
+            image = Native.capture(self.native, rect, size)
+            image.paste("red", (5, 5, 32, 32))
+            return image
+
+        self.native.capture = changed_capture
+        self.now[0] += 0.6
+        next_frame = controller.handle(
+            "desktop_frame", {**args, "after_frame": first["meta"]["frame_id"]},
+            "user-a", "session-a",
+        )
+        self.assertEqual(next_frame["meta"]["view_revision"], first["meta"]["view_revision"])
+        self.assertEqual(next_frame["meta"]["encoding"], "tiles")
+        self.assertEqual(len(base64.b64decode(next_frame["payload"])), next_frame["meta"]["payload_length"])
+
+    def test_gpu_mode_requires_a_real_encoder_and_a_matching_decoder(self):
+        image_sizes = []
+
+        def encode(image):
+            image_sizes.append(image.size)
+            return b"frame", "avc1.4d4020", image.size
+
+        controller = self.controller
+        controller.video = SimpleNamespace(available=lambda: True, encode=encode)
+        self.assertIn("gpu_video", controller.handle("desktop_info", {}, "user-a", "session-a")["engine_modes"])
+        args = {"engine_mode": "gpu_video", "patches": True, "max_width": 640, "max_height": 360}
+        no_decoder = controller.handle("desktop_frame", args, "user-a", "session-a")
+        self.assertEqual(no_decoder["meta"]["engine"]["fallback_reason"], "client_cannot_decode")
+        self.assertIn("jpeg", no_decoder)
+        self.assertEqual(image_sizes, [])
+
+        avc = {**args, "video": {"decoders": ["avc1.42E01E"]}}
+        first = controller.handle("desktop_frame", avc, "user-a", "session-a")
+        self.assertEqual(first["meta"]["codec_string"], "avc1.4d4020")
+        self.assertTrue(first["meta"]["keyframe"])
+        self.assertEqual(base64.b64decode(first["video"]), b"frame")
+        resized = controller.handle(
+            "desktop_frame", {**avc, "max_width": 960, "max_height": 540,
+                              "after_frame": first["meta"]["frame_id"]}, "user-a", "session-a",
+        )
+        self.assertEqual(resized["meta"]["width"], 960)
+        self.assertEqual(image_sizes, [(640, 360), (960, 540)])
+
+        controller.video = SimpleNamespace(available=lambda: False, encode=lambda _image: None)
+        self.assertNotIn("gpu_video", controller.handle("desktop_info", {}, "user-a", "session-a")["engine_modes"])
+        self.now[0] += 0.6
+        fallback = controller.handle(
+            "desktop_frame", {**avc, "after_frame": resized["meta"]["frame_id"]}, "user-a", "session-a",
+        )
+        self.assertEqual(fallback["meta"]["engine"], {
+            "requested": "gpu_video", "engine": "turbo_tiles", "fallback_reason": "encoder_side_not_ready",
+        })
+        self.assertIn("jpeg", fallback)
+
     def test_other_client_cannot_take_control_and_display_change_releases(self):
         c=self.controller;c.frame('','session-a');self.take()
         with self.assertRaisesRegex(DesktopError,'busy'):

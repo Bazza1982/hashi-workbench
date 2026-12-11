@@ -294,7 +294,7 @@ test('a verification receipt that arrives after a completed heal does not instal
 // A generation the previous updater published. Every part the official
 // installer writes can be left out, so a test can reproduce a directory that
 // LOOKS like a generation and is not one.
-function publishedGeneration(programData, { pillow = true, dll = true, marker = true,
+function publishedGeneration(programData, { pillow = true, av = true, dll = true, marker = true,
   digest = 'e'.repeat(32), python = 'python' } = {}) {
   const dir = path.join(programData, 'HASHIWorkbenchStandalone', digest);
   const pythonDir = path.join(dir, 'python-3.14.10');
@@ -303,6 +303,7 @@ function publishedGeneration(programData, { pillow = true, dll = true, marker = 
   fs.writeFileSync(path.join(pythonDir, 'python.exe'), python);
   fs.writeFileSync(path.join(pythonDir, 'python314._pth'), '.\n');
   if (dll) fs.writeFileSync(path.join(pythonDir, 'python314.dll'), 'dll');
+  if (av) fs.mkdirSync(path.join(site, 'av-16.1.0.dist-info'));
   if (pillow) fs.mkdirSync(path.join(site, 'pillow-13.0.0.dist-info'));
   fs.writeFileSync(path.join(dir, 'host.exe'), 'published-host');
   if (marker) fs.writeFileSync(path.join(dir, 'ready.json'), `{"source":"${digest}"}`);
@@ -406,7 +407,8 @@ test('a deployment with no payload anywhere is reported, not invented', async ()
 test('a published generation from another runtime version is never borrowed', async () => {
   const { root, source, built } = makePaths();
   const programData = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-desktop-pd-'));
-  publishedGeneration(programData, { pillow: false });
+  publishedGeneration(programData, { pillow: false, digest: 'd'.repeat(32) });
+  publishedGeneration(programData, { av: false });
   const compiled = [];
   try {
     await withProgramData(programData, async () => {
@@ -559,6 +561,7 @@ function completePayload(dir, { python = 'python' } = {}) {
   fs.writeFileSync(path.join(pythonDir, 'python.exe'), python);
   fs.writeFileSync(path.join(pythonDir, 'python314.dll'), 'dll');
   fs.mkdirSync(path.join(site, 'pillow-13.0.0.dist-info'), { recursive: true });
+  fs.mkdirSync(path.join(site, 'av-16.1.0.dist-info'));
   return dir;
 }
 

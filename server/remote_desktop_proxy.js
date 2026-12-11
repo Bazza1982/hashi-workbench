@@ -3,6 +3,7 @@ import { readBoundedResponse } from './bounded_response.js';
 import { operationFailureDetails } from '../shared/operation_failure_contract.js';
 import { monitorPreviewOptions, monitorPreviewResult } from '../shared/remote_desktop_preview_contract.js';
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/;
+const FRAME_ENGINES = ['classic', 'turbo_tiles', 'gpu_video'];
 const OPS = new Set(['targets', 'open', 'frame', 'previews', 'view', 'control', 'input', 'close']);
 // Stable target identity is compared BY VALUE on the pin fields only. HASHI
 // now returns supported_actions arrays; arrays and nested objects are never
@@ -11,7 +12,7 @@ const OPS = new Set(['targets', 'open', 'frame', 'previews', 'view', 'control', 
 const TARGET_IDENTITY_FIELDS = ['instance_id', 'capability_id', 'device_id', 'user_session_id', 'worker_generation', 'physical_host_id', 'interactive_session_id'];
 const sameTargetIdentity = (a, b) => Boolean(a && b)
   && TARGET_IDENTITY_FIELDS.every(field => (a[field] ?? null) === (b[field] ?? null));
-const FIELDS = new Set(['operation', 'connection_id', 'connection_key', 'client_id', 'session_id', 'target', 'options', 'after_frame', 'refresh_profile', 'mode', 'lease_id', 'event', 'revalidate', 'patch_capable', 'engine_mode', 'video']);
+const FIELDS = new Set(['operation', 'connection_id', 'connection_key', 'client_id', 'session_id', 'target', 'options', 'after_frame', 'refresh_profile', 'mode', 'lease_id', 'event', 'revalidate', 'patch_capable', 'engine_mode', 'video', 'max_width', 'max_height']);
 const fail = (code, status = 400) => { throw Object.assign(new Error(code), { code, status }); };
 
 // Source-side diff payload: contiguous JPEG patches that tile the frame and
@@ -44,13 +45,20 @@ function validPatchPayload(meta, length) {
 }
 export function prepareRemoteDesktop(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(k => !FIELDS.has(k)) || !OPS.has(body.operation)) fail('desktop_invalid_request');
+  // A resolution preset travels with the frame: both bounds together, inside
+  // the range the local capture can actually produce. One bound alone would
+  // silently stretch the picture, so it is a bad request.
+  if (body.max_width !== undefined || body.max_height !== undefined) {
+    const bounded = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+    if (body.operation !== 'frame' || !bounded(body.max_width, 320, 3840) || !bounded(body.max_height, 240, 2160)) fail('desktop_invalid_request');
+  }
   for (const key of ['client_id', 'connection_id']) if (!ID.test(body[key] || '')) fail('desktop_invalid_request');
   if (!['targets', 'open'].includes(body.operation) && !ID.test(body.session_id || '')) fail('desktop_invalid_session');
   if (body.refresh_profile !== undefined && (body.operation !== 'frame' || !['standard', 'smooth', 'ultra_smooth'].includes(body.refresh_profile))) fail('desktop_invalid_request');
   // The capture tier only exists on a frame request, and only the tiers
   // this build knows: an unknown value is a bad request, not a passthrough.
   if (body.engine_mode !== undefined
-      && (body.operation !== 'frame' || !['classic', 'turbo_tiles', 'gpu_video'].includes(body.engine_mode)))
+      && (body.operation !== 'frame' || !FRAME_ENGINES.includes(body.engine_mode)))
     fail('desktop_invalid_request');
   if (body.revalidate !== undefined && typeof body.revalidate !== 'boolean') fail('desktop_invalid_request');
   if (body.patch_capable !== undefined && typeof body.patch_capable !== 'boolean') fail('desktop_invalid_request');
@@ -63,9 +71,8 @@ export function prepareRemoteDesktop(body) {
       fail('desktop_invalid_request');
   }
   if (body.operation !== 'targets' && !/^[a-f0-9]{64}$/.test(body.connection_key || '')) fail('desktop_connection_changed', 409);
-  // patch_capable is a Workbench-local negotiation flag: the WebSocket stream
-  // sets it because it applies deltas, an HTTP caller does not. It never
-  // travels to a HASHI gateway, whose operation schema does not define it.
+  // Patch capability applies to the local Worker. The HASHI gateway schema
+  // does not accept this field.
   const payload = { ...body }; delete payload.connection_id; delete payload.connection_key; delete payload.revalidate; delete payload.patch_capable;
   if (body.operation === 'previews') {
     try { payload.options = monitorPreviewOptions(body.options); } catch { fail('desktop_invalid_request'); }
@@ -110,13 +117,13 @@ export function createRemoteDesktopProxy({ registry, gateway, connectionKeyFor, 
         method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, image/jpeg' },
         body: JSON.stringify(body), signal: AbortSignal.timeout(6500),
       }, connection.id);
-      const data = await readBoundedResponse(upstream, { maxBytes: 524288, timeoutMs: 6500 });
+      const data = await readBoundedResponse(upstream, { maxBytes: 2097152, timeoutMs: 6500 });
       if (body.operation === 'frame' && [200, 204].includes(upstream.status)) {
         const raw = upstream.headers.get('x-desktop-meta');
         if (!raw || raw.length > 8192) fail('desktop_invalid_frame', 502);
         let meta; try { meta = JSON.parse(raw); } catch { fail('desktop_invalid_frame', 502); }
         if (!ID.test(meta.frame_id || '') || !ID.test(meta.view_revision || '') || !Number.isFinite(meta.age_ms)
-            || !(meta.width > 0 && meta.width <= 1600) || !(meta.height > 0 && meta.height <= 900)) fail('desktop_invalid_frame', 502);
+            || !(meta.width > 0 && meta.width <= 3840) || !(meta.height > 0 && meta.height <= 2160)) fail('desktop_invalid_frame', 502);
         const contentType = upstream.headers.get('content-type') || '';
         const patches = contentType.startsWith('application/octet-stream');
         const video = /^video\/(h264|h265|hevc)$/i.test(contentType.split(';')[0].trim());
@@ -166,6 +173,8 @@ export function createRemoteDesktopProxy({ registry, gateway, connectionKeyFor, 
       const allowed = new Set(['ok', 'targets', 'protocol_version', 'session_id', 'binding', 'displays', 'display_revision', 'preview_supported', 'view_sequence_supported', 'view_revision', 'controlling', 'lease_id', 'ttl_ms', 'seq', 'injected', 'ignored', 'closed']);
       return res.json({ ...Object.fromEntries(Object.entries(result).filter(([k]) => allowed.has(k))),
         ...(binding && body.operation === 'targets' ? { targets:[binding.target] } : {}),
+        ...(local && body.operation === 'open' && Array.isArray(result.engine_modes)
+          ? { engine_modes: FRAME_ENGINES.filter(mode => result.engine_modes.includes(mode)) } : {}),
         connection_id:connection.id,connection_key: key });
     } catch (error) {
       const status = Number(error.status) || 503;

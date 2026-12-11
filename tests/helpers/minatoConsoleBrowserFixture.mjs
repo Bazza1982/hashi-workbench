@@ -196,6 +196,8 @@ export async function createMinatoConsoleBrowserFixture() {
     yunPermission: false,
     // What the workbench answers when a person (or an Agent) ignores an issue.
     dismissStatus: 200,
+    // Announcements the workbench reports. Empty by default so panel layout is unchanged.
+    announcements: [],
     // The issues this workbench reports, when a test needs its own list. Null
     // means "the fixture's built-in three", so every other test is unaffected.
     issues: null,
@@ -364,6 +366,9 @@ export async function createMinatoConsoleBrowserFixture() {
     + '<style>html,body,#root{height:100%;margin:0}#root{display:flex;min-height:0}</style>'
     + '<script>window.__fixtureIssues = '
     + JSON.stringify(state.issues).replace(/</g, '\\u003c')
+    + ';</script>'
+    + '<script>window.__fixtureAnnouncements = '
+    + JSON.stringify(Array.isArray(state.announcements) ? state.announcements : []).replace(/</g, '\\u003c')
     + ';</script>'
     + '<div id="root"></div><script type="module" src="/bundle.js"></script>'));
 

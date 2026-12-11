@@ -62,7 +62,7 @@ function Fixture() {
     <div className={'app theme-' + theme}>
       <MinatoMode
         agents={agents}
-        announcements={['Workbench 2.0 rollout is on hold until Friday.']}
+        announcements={Array.isArray(window.__fixtureAnnouncements) ? window.__fixtureAnnouncements : []}
         connectionId="conn-fixture"
         connectionScope="scope-fixture"
         language={language}

@@ -636,6 +636,10 @@
   grid-column: 1 / -1;
 }
 
+.minato-console > [data-minato-panel="announcements"] {
+  grid-column: 1 / -1;
+}
+
 .minato-panel {
   display: flex;
   min-width: 0;

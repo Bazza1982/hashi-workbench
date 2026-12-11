@@ -185,6 +185,31 @@ namespace HashiDesktop {
         }
       }
     }
+// The supervisor and the Workbench worker own this process. Either going away
+// leaves nothing that can send `shutdown`, so without this check the desktop host
+// blocks on its control pipe for as long as the user stays signed in - the session-1
+// zombie an upgrade leaves behind. A recorded start time is compared when it can be
+// read, so a pid recycled by an unrelated process counts as gone.
+// Releases keys and buttons that a crash or a vanished owner would otherwise leave
+// held down. Best effort on purpose: a failed release must never keep the host up.
+static void ReleaseInput(Desktop native, bool force=false) {
+  try { if(native!=null && (force || native.NeedsReset())) { using(new InputDesktop()) native.Reset(); } } catch {}
+}
+static DateTime? StartStamp(int pid) {
+  if(pid<=0) return null;
+  try { using(var p=Process.GetProcessById(pid)) { if(p.HasExited) return null; return p.StartTime; } }
+  catch { return null; }
+}
+static bool Alive(int pid, DateTime? startedAt) {
+  if(pid<=0) return false;
+  try {
+    using(var p=Process.GetProcessById(pid)) {
+      if(p.HasExited) return false;
+      if(!startedAt.HasValue) return true;
+      try { return p.StartTime==startedAt.Value; } catch { return true; }
+    }
+  } catch { return false; }
+}
     static void Agent(Dictionary<string,object> config) {
       int session=I(config,"session_id");
       if(Process.GetCurrentProcess().SessionId!=session || N.SessionIdentity(session)!=S(config,"user_sid")) return;
@@ -196,9 +221,16 @@ namespace HashiDesktop {
       var native=new Desktop();
       var json=new JavaScriptSerializer { MaxJsonLength=8000000, RecursionLimit=16 };
       var guard=new object();
+      int supervisorPid=I(config,"supervisor_pid"), workerPid=I(config,"worker_pid");
+      DateTime? supervisorStart=StartStamp(supervisorPid);
+      DateTime? workerStart=StartStamp(workerPid);
       using(var watchdog=new Timer(delegate(object unused) {
         lock(guard) {
-          try { if(native.NeedsReset()) { using(new InputDesktop()) native.Reset(); } } catch {}
+          bool leaving;
+          try { leaving=(supervisorPid>0 && !Alive(supervisorPid,supervisorStart)) ||
+            (workerPid>0 && !Alive(workerPid,workerStart)); } catch { leaving=false; }
+          ReleaseInput(native, leaving);
+          if(leaving) Environment.Exit(0);
         }
       },null,500,500)) {
       while(N.ConsoleSession()==session && N.SessionIdentity(session)==S(config,"user_sid")) {
@@ -223,7 +255,7 @@ namespace HashiDesktop {
             if(a==null) throw new InvalidOperationException();
             int clientSession=Process.GetProcessById((int)client).SessionId;
             if(S(body,"operation")=="shutdown" && clientSession==0 && client==(uint)I(config,"supervisor_pid")) {
-              lock(guard) { try { using(new InputDesktop()) native.Reset(); } catch {} }
+              lock(guard) { ReleaseInput(native, true); }
               return;
             }
             if(clientSession!=0 || client!=(uint)I(config,"worker_pid")) throw new InvalidOperationException();
@@ -294,7 +326,10 @@ namespace HashiDesktop {
       readonly HashSet<int> keys=new HashSet<int>();
       readonly HashSet<int> buttons=new HashSet<int>();
       DateTime lastInput=DateTime.UtcNow;
-      public bool NeedsReset() { return (keys.Count>0 || buttons.Count>0) && (DateTime.UtcNow-lastInput).TotalSeconds>=3; }
+      // The release rule is pure so the shipping semantics can be executed by a test:
+// the periodic tick honours the 3 s idle gate, an exit does not.
+public static bool ShouldReleaseKeys(bool held, double idleSeconds, bool force) { return held && (force || idleSeconds>=3); }
+public bool NeedsReset() { return ShouldReleaseKeys(keys.Count>0 || buttons.Count>0, (DateTime.UtcNow-lastInput).TotalSeconds, false); }
       public object Run(string op,Dictionary<string,object> a) {
         if(op=="status") {
           if(a.Count!=0) throw new InvalidOperationException();
@@ -318,7 +353,7 @@ namespace HashiDesktop {
         if(op=="capture") {
           if(a.Count!=6) throw new InvalidOperationException();
           int x=I(a,"x"), y=I(a,"y"), w=I(a,"width"), h=I(a,"height"), ow=I(a,"output_width"), oh=I(a,"output_height");
-          if(w<=0 || h<=0 || w>16000 || h>16000 || ow<=0 || oh<=0 || ow>1600 || oh>900) throw new InvalidOperationException();
+          if(w<=0 || h<=0 || w>16000 || h>16000 || ow<=0 || oh<=0 || ow>3840 || oh>2160 || (long)ow*oh > 3840L*2160L) throw new InvalidOperationException();
           var bounds=new Rectangle(N.GetSystemMetrics(76),N.GetSystemMetrics(77),N.GetSystemMetrics(78),N.GetSystemMetrics(79));
           if(!bounds.Contains(new Rectangle(x,y,w,h))) throw new InvalidOperationException();
           IntPtr screen=N.GetDC(IntPtr.Zero), dest=IntPtr.Zero;

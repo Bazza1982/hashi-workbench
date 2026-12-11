@@ -46,6 +46,19 @@ async function startServer(overrides = {}) {
   };
 }
 
+test('a list that names an instance is answered by that instance, not the active one', async (t) => {
+  const { base, calls, close } = await startServer();
+  t.after(close);
+
+  const pinned = await fetch(`${base}/api/v1/blackboards?instance=inst-b`);
+  assert.equal(pinned.status, 200);
+  assert.equal(calls[calls.length - 1].connectionId, 'conn-2', 'the named instance answers the list');
+
+  const plain = await fetch(`${base}/api/v1/blackboards`);
+  assert.equal(plain.status, 200);
+  assert.equal(calls[calls.length - 1].connectionId, 'conn-1', 'an unnamed list keeps using the active connection');
+});
+
 test('without an active HASHI connection the proxy answers a machine-readable 503', async (t) => {
   const server = await startServer({ getActiveConnection: () => null });
   t.after(() => server.close());

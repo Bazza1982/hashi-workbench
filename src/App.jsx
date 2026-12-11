@@ -97,10 +97,6 @@ export default function App() {
   useEffect(() => {
     if (blackboardEntry) setLayout('blackboard');
   }, [blackboardEntry, setLayout]);
-  const closeBlackboard = useCallback(() => {
-    exitBlackboard();
-    setLayout('telegram');
-  }, [exitBlackboard, setLayout]);
   // During startup the live identity is briefly unavailable and Offline Read
   // owns the first paint.  Use the active conversation saved for that exact
   // connection instead of displaying whichever cached row happens to sort
@@ -110,6 +106,17 @@ export default function App() {
     presentedAgentId,
     offline: offlineMode,
   });
+  // Leaving Blackboard or Supervision on a phone has to move the mobile route
+  // as well: the adaptive shell renders route.tab, so a layout-only change left
+  // the phone on Settings. Mirrors the Minato back path below.
+  const leaveToChat = useCallback(() => {
+    setLayout('telegram');
+    if (adaptive) navigate({ tab: 'chats', agentId: displayActiveAgentId });
+  }, [adaptive, displayActiveAgentId, navigate, setLayout]);
+  const closeBlackboard = useCallback(() => {
+    exitBlackboard();
+    leaveToChat();
+  }, [exitBlackboard, leaveToChat]);
   // Global command panel dispatch: one eligible Agent carries the instance
   // command, so it still travels the audited command path instead of opening a
   // second, unaudited channel to the instance.
@@ -377,11 +384,11 @@ export default function App() {
       ) : null}
       {renderedView === 'supervision' ? (
         <Suspense fallback={<main className="supervision-mode">Supervision</main>}>
-          <SupervisionBoundary language={language} onExit={() => setLayout('telegram')}>
+          <SupervisionBoundary language={language} onExit={leaveToChat}>
             <SupervisionMode
               instance={displayConnectionId || hashi.active_connection || ''}
               language={language}
-              onExit={() => setLayout('telegram')}
+              onExit={leaveToChat}
             />
           </SupervisionBoundary>
         </Suspense>

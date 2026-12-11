@@ -397,18 +397,17 @@ test('a capture retry stops when the desktop session changes', async () => {
   assert.equal(client.engineSupport.turboTiles, false);
 });
 
-test('the HTTP fallback always polls for a whole frame and never sends the tier', () => {
+test('the HTTP fallback asks for the tier and declares the patch decoder it now has', () => {
   const client = new RemoteDesktopClient(async () => ({}), () => {});
   client.state.session = { session_id: 'session-1' };
   client.state.meta = { frame_id: 'f7' };
   client.engineSupport = { turboTiles: true };
-  // No live stream means no incremental decoder, so the request stays Classic.
-  assert.equal(client.setEngine('turbo_tiles'), 'classic');
-  assert.deepEqual(client.pollArgs('standard'), { session_id: 'session-1', after_frame: 'f7' });
-  client.stream = { configureEngine() {} };
+  // The polling path composes patch bundles on its own canvas, so the tier is no
+  // longer capped by the absence of a live stream.
   assert.equal(client.setEngine('turbo_tiles'), 'turbo_tiles');
-  assert.deepEqual(client.pollArgs('standard'), { session_id: 'session-1', after_frame: 'f7' },
-    'a patch bundle must never be requested over HTTP: one dirty rect would be painted over the picture');
+  assert.deepEqual(client.pollArgs('standard'), {
+    session_id: 'session-1', after_frame: 'f7', patch_capable: true, engine_mode: 'turbo_tiles',
+  }, 'the request must carry the tier and the patch capability together');
 });
 
 test('the first answer of a Turbo binding is a binary keyframe, not a JPEG', async () => {

@@ -42,7 +42,8 @@
       "src/features/call/useCallController.test.js",
       "server/debug_log.test.js",
       "server/agent_overview_proxy.test.js",
-      "src/features/workbench-runtime/backgroundRequestRecovery.test.js"
+      "src/features/workbench-runtime/backgroundRequestRecovery.test.js",
+      "src/features/blackboard/blackboardDeleteOrdering.test.js"
     ]
   },
   "core": {
@@ -55,6 +56,7 @@
     "tests": [
       "src/features/chat-mode/managementOfflineIndependence.test.js",
       "src/features/workbench-shell/HashiRemoteDiagnostics.test.js",
+      "src/features/workbench-shell/WorkbenchHeaderMobileEntries.test.js",
       "src/features/chat-panel/voiceReactIntegration.test.js",
       "server/hashi_sse_bridge.http.test.js"
     ],

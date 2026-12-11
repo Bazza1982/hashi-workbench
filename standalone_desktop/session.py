@@ -15,11 +15,12 @@ import threading
 import time
 from collections import OrderedDict
 
-from .contract import CONTROL_TTL, REFUSED_INPUT_CODES, SESSION_TTL, MAX_FRAME_BYTES, ULTRA_BYTES_PER_SECOND, ULTRA_FRAME_BYTES, DesktopError, fields, frame_interval_seconds, identifier, validate_input, view_options, preview_options, PREVIEW_MAX_BYTES, PREVIEW_INTERVAL, PREVIEW_TTL_MS
+from .contract import CONTROL_TTL, REFUSED_INPUT_CODES, SESSION_TTL, integer, MAX_FRAME_BYTES, ULTRA_BYTES_PER_SECOND, ULTRA_FRAME_BYTES, DesktopError, fields, frame_interval_seconds, identifier, validate_input, view_options, preview_options, PREVIEW_MAX_BYTES, PREVIEW_INTERVAL, PREVIEW_TTL_MS
 from PIL import Image
 
 from .capture import fit_size, jpeg_bytes
-from .singlepass import FrameDiffuser
+from .singlepass import FrameDiffuser, FramePacket
+from .video import GpuDesktopVideo, accepts_h264
 
 
 class SessionState:
@@ -46,8 +47,9 @@ class SessionState:
 
 
 class DesktopController:
-    def __init__(self, native, *, clock=time.monotonic, watchdog=True):
+    def __init__(self, native, *, clock=time.monotonic, watchdog=True, video=None):
         self.native, self.clock = native, clock
+        self.video = video if video is not None else GpuDesktopVideo()
         self.guard = threading.RLock()
         self.capture_guard = threading.Lock()
         self.last_preview = -100.0
@@ -213,18 +215,27 @@ class DesktopController:
             rows, rev = self.native.displays()
             with self.guard:
                 self._get_session(session_id)
-            return {"displays": rows, "display_revision": rev, "protocol_version": 1, "preview_supported": True, "view_sequence_supported": True}
+            return {"displays": rows, "display_revision": rev, "protocol_version": 1,
+                    "preview_supported": True, "view_sequence_supported": True,
+                    "engine_modes": ["classic", "turbo_tiles"] + (["gpu_video"] if self.video.available() else [])}
         if operation == "desktop_view":
             return self._set_view(args, actor, session_id)
         if operation == "desktop_previews":
             return self.previews(args, session_id)
         if operation == "desktop_frame":
-            fields(args, {"after_frame", "refresh_profile", "patches", "engine_mode"})
-            # A caller may ask for a capture tier. This Worker captures whole
-            # JPEGs, so it accepts the tier and answers with a Classic frame --
-            # which is exactly how the negotiation learns 'classic' -- instead
-            # of failing the operation as an unknown field.
-            if args.get("engine_mode") not in (None, "classic", "turbo_tiles"):
+            fields(args, {"after_frame", "refresh_profile", "patches", "engine_mode", "max_width", "max_height", "video"})
+            size = None
+            if "max_width" in args or "max_height" in args:
+                if "max_width" not in args or "max_height" not in args:
+                    raise DesktopError("desktop_invalid_size")
+                size = (integer(args["max_width"], 320, 3840), integer(args["max_height"], 240, 2160))
+            engine = args.get("engine_mode") or "classic"
+            if engine not in ("classic", "turbo_tiles", "gpu_video"):
+                raise DesktopError("desktop_invalid_fields")
+            video = args.get("video", {})
+            decoders = video.get("decoders", []) if isinstance(video, dict) else None
+            if "video" in args and (engine != "gpu_video" or not isinstance(decoders, list) or
+                    len(decoders) > 8 or any(not isinstance(codec, str) or len(codec) > 40 for codec in decoders)):
                 raise DesktopError("desktop_invalid_fields")
             patches = args.get("patches", True)
             # Default True keeps older callers (and older Workbench builds that
@@ -232,7 +243,8 @@ class DesktopController:
             if not isinstance(patches, bool):
                 raise DesktopError("desktop_invalid_fields")
             return self.frame(str(args.get("after_frame", "")), session_id,
-                              args.get("refresh_profile", "standard"), patches)
+                              args.get("refresh_profile", "standard"), patches, size,
+                              engine=engine, h264=accepts_h264(decoders))
         if operation == "desktop_close":
             fields(args, set())
             with self.guard:
@@ -322,7 +334,8 @@ class DesktopController:
         finally:
             self.capture_guard.release()
 
-    def frame(self, after, session_id, refresh_profile="standard", patches=True):
+    def frame(self, after, session_id, refresh_profile="standard", patches=True, size=None, *,
+              engine="classic", h264=False):
         """Return a frame for a caller at cursor ``after``.
 
         ``patches=False`` is the plain HTTP fallback: it has no decoder for
@@ -340,10 +353,11 @@ class DesktopController:
                 interval = self._frame_interval(sess, refresh_profile, now)
                 cached = sess.frame_cache
                 size_profile_changed = (sess.last_profile == "ultra_smooth") != (refresh_profile == "ultra_smooth")
-                if cached and not size_profile_changed and now-sess.last_capture < interval:
+                if (cached and cached["request"] == (engine, h264, size)
+                        and not size_profile_changed and now-sess.last_capture < interval):
                     if refresh_profile == "ultra_smooth" and after != cached["meta"]["frame_id"]:
                         raise DesktopError("desktop_capture_busy", 429)
-                    projected = self._project(cached, after, sess, refresh_profile, patches)
+                    projected = self._project(cached, after, sess, refresh_profile, patches, size)
                     if projected is not None:
                         return projected
                     # The cached packet belongs to another cursor, so capture
@@ -366,19 +380,31 @@ class DesktopController:
                 rect, display_regions = self._view_geometry(selected, view["crop"])
             # Encoding never holds the input lock. Sessions have independent views.
             capture_at = self.clock()
+            ceiling = size or ((view["max_width"], view["max_height"]) if "max_width" in view else None)
             raw, raw_width, raw_height, _stride, raw_format = self._capture(
-                rect, fit_size(rect["width"], rect["height"], view["small"] or refresh_profile == "ultra_smooth"),
+                rect, fit_size(rect["width"], rect["height"],
+                               view["small"] or refresh_profile == "ultra_smooth", ceiling),
                 fast=refresh_profile == "ultra_smooth")
             image = Image.frombytes("RGB", (raw_width, raw_height), raw, "raw", raw_format)
             if len(selected) > 1:
                 image = self._mask_unselected(image, rect, display_regions)
             # The capture source diffs the pixels and encodes each changed
             # region once; nothing downstream decodes the frame again.
-            packet = sess.diffuser.encode(
-                image, profile=refresh_profile, after=after,
-                frame_id=f"frame-{view_revision}-{sess.frames + 1}",
-                max_bytes=ULTRA_FRAME_BYTES if refresh_profile == "ultra_smooth" else MAX_FRAME_BYTES,
-                patches=patches)
+            video_frame = self.video.encode(image) if engine == "gpu_video" and h264 else None
+            if video_frame:
+                payload, codec_string, dimensions = video_frame
+                report = {"requested": engine, "engine": engine, "codec": "h264"}
+                packet = FramePacket({"encoding": "video", "patches": [], "payload_length": len(payload),
+                                      "changed": True}, payload, dimensions)
+            else:
+                packet = sess.diffuser.encode(
+                    image, profile=refresh_profile, after=after,
+                    frame_id=f"frame-{view_revision}-{sess.frames + 1}",
+                    max_bytes=ULTRA_FRAME_BYTES if refresh_profile == "ultra_smooth" else MAX_FRAME_BYTES,
+                    patches=patches)
+                if engine == "gpu_video":
+                    report = {"requested": engine, "engine": "turbo_tiles" if patches else "classic",
+                              "fallback_reason": "encoder_side_not_ready" if h264 else "client_cannot_decode"}
             # The cursor advances whenever a new baseline is handed out -- a
             # keyframe resent to a stale caller included. The idle clock only
             # advances when the pixels actually moved.
@@ -406,6 +432,10 @@ class DesktopController:
                         "payload_length": packet.header["payload_length"],
                         "selected_displays": selected, "display_regions": display_regions,
                         "displays": rows, "checked_at": time.time(), "cursor": self.native.cursor()}
+                if engine == "gpu_video":
+                    meta["engine"] = report
+                if video_frame:
+                    meta.update(codec="h264", codec_string=codec_string, keyframe=True)
                 if len(selected) == 1:
                     meta["display_id"] = display_ids[0]
                     meta["display"] = selected[0]
@@ -420,8 +450,8 @@ class DesktopController:
                 # a later request with a different cursor is never handed a
                 # delta that does not apply to its own baseline.
                 sess.frame_cache = {"meta": meta, "packet": packet, "profile": refresh_profile,
-                                    "after": after, "patches": patches}
-                projected = self._project(sess.frame_cache, after, sess, refresh_profile, patches)
+                                    "after": after, "patches": patches, "request": (engine, h264, size)}
+                projected = self._project(sess.frame_cache, after, sess, refresh_profile, patches, size)
                 if projected is None:
                     raise DesktopError("desktop_frame_unavailable", 409)
                 return projected
@@ -452,7 +482,7 @@ class DesktopController:
         return image.tobytes(), image.width, image.height, image.width * 3, "RGB"
 
 
-    def _project(self, cached, after, sess, refresh_profile, patches=True):
+    def _project(self, cached, after, sess, refresh_profile, patches=True, size=None):
         meta = dict(cached["meta"])
         now = self.clock()
         elapsed = max(0.0, now - sess.last_capture)
@@ -474,6 +504,8 @@ class DesktopController:
             # the wrong pixels, and an empty "unchanged" reply would hide a
             # genuinely different screen. Report back that a capture is needed.
             return None
+        if packet.header["encoding"] == "video":
+            return {"meta": meta, "video": base64.b64encode(packet.payload).decode("ascii")}
         if packet.header["encoding"] != "keyframe" and not patches:
             # A cached delta cannot be decoded by this caller. Capture again:
             # with no patch decoder the same change comes back as a keyframe.

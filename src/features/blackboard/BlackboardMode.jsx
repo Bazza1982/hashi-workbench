@@ -13,6 +13,10 @@ import {
 } from './blackboardPolicy.js';
 import { formatBlackboardText, getBlackboardText } from './blackboardText.js';
 
+// Safety budget: a page is 50 rows, so 200 passes covers 10k boards before we
+// give up and report the sweep as incomplete instead of looping forever.
+const ERASE_ALL_MAX_PASSES = 200;
+
 const NARRATION_DWELL_MIN_MS = 2500;
 const NARRATION_DWELL_PER_CHAR_MS = 90;
 const NARRATION_DWELL_MAX_MS = 9000;
@@ -54,6 +58,10 @@ export default function BlackboardMode({
   const [srcDoc, setSrcDoc] = useState('');
   const [history, setHistory] = useState(null);
   const [historyError, setHistoryError] = useState(false);
+  const [historyDeleteError, setHistoryDeleteError] = useState(false);
+  // True only after a successful read of the bound instance came back empty:
+  // the welcome page must never stand in for a list nobody managed to read.
+  const [historyCleared, setHistoryCleared] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [captionsVisible, setCaptionsVisible] = useState(true);
   const [voice, setVoice] = useState({ index: -1, playing: false, muted: false, degraded: false });
@@ -75,6 +83,10 @@ export default function BlackboardMode({
   // Leaving the mode unmounts this component; a late reply from an action
   // started here must not steer the page any more.
   const aliveRef = useRef(true);
+  // Only the newest list read may describe what is left: two rows deleted in a row
+  // each ask for the list, and the older answer can land last carrying a row the
+  // newer delete already removed.
+  const historySeqRef = useRef(0);
   useEffect(() => {
     aliveRef.current = true;
     return () => {
@@ -87,14 +99,34 @@ export default function BlackboardMode({
     setError({ code, message });
   }, []);
 
+  // A refused delete and a failed list read are different failures: the rows are
+  // still on screen, so the note has to name the deletion, never the load.
   const deleteBoard = useCallback(async (item) => {
     if (!item || !item.blackboardId) return;
+    const rowInstance = String((item && item.instance) || instance || '').trim();
     try {
-      await api.remove(item.blackboardId, { instance: item.instance || instance });
-      setHistoryError(false);
-      setHistory((current) => (current || []).filter((entry) => entry.blackboardId !== item.blackboardId));
-    } catch {
+      await api.remove(item.blackboardId, { instance: rowInstance });
+      setHistoryDeleteError(false);
+      // The delete is authoritative: the row goes now, before any read. Only the
+      // list read below can say what is left, and only if it is still the newest.
+      setHistory((prev) =>
+        (Array.isArray(prev) ? prev : []).filter((entry) => entry.blackboardId !== item.blackboardId),
+      );
+      setHistoryCleared(false);
+      const seq = (historySeqRef.current += 1);
+      const next = await api.list(rowInstance ? { instance: rowInstance } : {}).catch(() => null);
+      if (seq !== historySeqRef.current) return;
+      if (Array.isArray(next)) {
+        setHistory(next);
+        setHistoryCleared(next.length === 0);
+        setHistoryError(false);
+        return;
+      }
+      // The delete succeeded but the list never confirmed what is left: keep the
+      // rows we know and say the list is unconfirmed, never that it emptied.
       setHistoryError(true);
+    } catch {
+      setHistoryDeleteError(true);
     }
   }, [api, instance]);
 
@@ -106,10 +138,93 @@ export default function BlackboardMode({
     try {
       await api.remove(blackboardId, { instance });
       if (aliveRef.current && docKeyRef.current === startedFor) globalThis.location.assign('/blackboard');
-    } catch (error) {
-      setActionError({ key: docKey, message: (error && error.message) || text.eraseFailed });
+    } catch {
+      // The raw HTTP text is debug detail; the reader always gets the
+      // localized reason for the board it is looking at.
+      setActionError({ key: docKey, message: text.eraseFailed });
     }
   }, [api, blackboardId, docKey, instance, text.eraseConfirm, text.eraseFailed]);
+
+  // The list page owns "erase all": one confirm, then every saved board goes
+  // through the same client call the per-row x uses. The read endpoint answers
+  // one page at a time (HASHI caps it at 50 when no limit is asked for), so a
+  // single pass can leave boards behind: after each pass the list is read again
+  // and the sweep continues until the server reports it empty. A refused row is
+  // remembered and never retried, so one stubborn board cannot spin the loop.
+  const eraseAll = useCallback(async () => {
+    const items = Array.isArray(history) ? history : [];
+    if (!items.length) return;
+    const ask = typeof globalThis.confirm === 'function' ? globalThis.confirm(text.eraseAllConfirm) : true;
+    if (!ask) return;
+    // The sweep is pinned to the board owners this page shows: every list read
+    // and every delete names that HASHI instance, and the proxy resolves it to
+    // its own connection. Pinning matters because the proxy re-resolves the
+    // active connection on each request, so a switch mid-sweep would otherwise
+    // reach boards this page never showed.
+    //
+    // The instance prop is a Workbench *connection* name (a configured alias
+    // such as "build-host"), while the rows report the HASHI instance behind it
+    // ("inst-a"). Comparing the two by string refuses every row, so the scope
+    // comes from the rows themselves; the alias is only used when the rows name
+    // no instance at all.
+    const owner = (item) => String((item && item.instance) || '').trim();
+    const named = new Set(items.map(owner).filter(Boolean));
+    const alias = String(instance || '').trim();
+    const confirmed = named.size === 1 ? [...named][0] : (named.size === 0 ? alias : '');
+    setHistoryDeleteError(false);
+    if (!confirmed) {
+      // Without exactly one board owner in hand the scope cannot be proven, so
+      // nothing is deleted and the localized failure notice stays up.
+      setHistoryDeleteError(true);
+      return;
+    }
+    const inScope = (row) => {
+      const ownerName = owner(row);
+      return !ownerName || ownerName === confirmed;
+    };
+    const blocked = new Set();
+    let failed = false;
+    let batch = items.filter(inScope);
+    if (batch.length !== items.length) failed = true;
+    let passes = 0;
+    while (batch.length && passes < ERASE_ALL_MAX_PASSES) {
+      passes += 1;
+      let deleted = 0;
+      for (const item of batch) {
+        const id = item && item.blackboardId;
+        if (!id || blocked.has(id)) continue;
+        try {
+          await api.remove(id, { instance: confirmed });
+          deleted += 1;
+          setHistory((current) => (current || []).filter((entry) => entry.blackboardId !== id));
+        } catch {
+          failed = true;
+          blocked.add(id);
+        }
+      }
+      if (!deleted) break;
+      let next = null;
+      try {
+        next = await api.list({ instance: confirmed });
+      } catch {
+        // The next page never came back: the sweep is unconfirmed, so the
+        // welcome page must not claim the list is empty.
+        failed = true;
+        setHistoryCleared(false);
+        break;
+      }
+      const rows = Array.isArray(next) ? next : [];
+      setHistory(rows);
+      setHistoryCleared(rows.length === 0);
+      batch = rows.filter((row) => inScope(row) && !blocked.has(row.blackboardId));
+      if (rows.some((row) => !inScope(row))) failed = true;
+    }
+    // Rows still on the server (refusals, or the pass budget ran out) mean the
+    // sweep could not be confirmed, so the failure notice stays up.
+    if (batch.length) failed = true;
+    setHistoryError(false);
+    setHistoryDeleteError(failed);
+  }, [api, history, instance, text.eraseAllConfirm]);
 
   // Load the document, then the library sources it asked for. Libraries live in
   // the static directory and are inlined; a missing one is reported, never faked.
@@ -122,6 +237,8 @@ export default function BlackboardMode({
     setDoc(null);
     setActionError(null);
     setHistoryError(false);
+    setHistoryDeleteError(false);
+    setHistoryCleared(false);
 
     (async () => {
       if (!blackboardId) {
@@ -129,11 +246,13 @@ export default function BlackboardMode({
           const recent = await api.list();
           if (cancelled) return;
           setHistory(recent);
+          setHistoryCleared(recent.length === 0);
           setHistoryError(false);
           setStatus('idle');
         } catch {
           if (cancelled) return;
           setHistory([]);
+          setHistoryCleared(false);
           setHistoryError(true);
           setStatus('idle');
         }
@@ -575,8 +694,6 @@ export default function BlackboardMode({
   const bridgeWarning = warnings.filter((entry) => entry.kind === 'bridge');
   const stateWarning = warnings.some((entry) => entry.kind === 'state');
 
-  const openHref = instance && blackboardId ? `/blackboard/${encodeURIComponent(instance)}/${encodeURIComponent(blackboardId)}` : '';
-
   return (
     <main
       className="blackboard-mode"
@@ -599,9 +716,6 @@ export default function BlackboardMode({
           </p>
         </div>
         <div className="blackboard-actions">
-          {openHref ? (
-            <a className="blackboard-open" href={openHref} target="_blank" rel="noreferrer">{text.openExternally}</a>
-          ) : null}
           {doc ? (
             <button
               type="button"
@@ -615,6 +729,17 @@ export default function BlackboardMode({
             </button>
           ) : null}
         </div>
+        {status === 'ready' && doc && doc.html && blackboardId ? (
+          <button
+            type="button"
+            className="blackboard-delete"
+            data-ui-variant="quiet"
+            data-blackboard-action="erase"
+            onClick={() => { void eraseBoard(); }}
+          >
+            {text.deleteAction}
+          </button>
+        ) : null}
       </header>
 
       {libraryWarning.length ? (
@@ -633,13 +758,6 @@ export default function BlackboardMode({
       ) : null}
 
       <div className="blackboard-stage">
-        {status === 'ready' && doc && doc.html && blackboardId ? (
-          <div className="blackboard-erase">
-            <button type="button" data-blackboard-action="erase" onClick={() => { void eraseBoard(); }}>
-              {text.erase}
-            </button>
-          </div>
-        ) : null}
         {status === 'ready' && !(doc && doc.html) ? (
           <div className="blackboard-welcome" data-blackboard-welcome="true">
             <span className="blackboard-welcome-chalk" aria-hidden="true" />
@@ -679,7 +797,7 @@ export default function BlackboardMode({
           </div>
         ) : null}
         {status === 'idle' ? (
-          history !== null && !historyError && history.length === 0 ? (
+          history !== null && !historyError && historyCleared && history.length === 0 ? (
             <div className="blackboard-welcome" data-blackboard-welcome="true">
               <span className="blackboard-welcome-chalk" aria-hidden="true" />
               <h2>{text.welcomeTitle}</h2>
@@ -687,9 +805,28 @@ export default function BlackboardMode({
             </div>
           ) : (
             <div className="blackboard-history" data-blackboard-history="true">
-              <h2>{text.history}</h2>
-              {historyError && history && history.length ? (
-                <p className="blackboard-note" data-blackboard-history-error="true">{text.historyFailed}</p>
+              <div className="blackboard-history-head">
+                <h2>{text.history}</h2>
+                {history && history.length ? (
+                  <button
+                    type="button"
+                    className="blackboard-erase-all"
+                    data-ui-variant="quiet"
+                    data-blackboard-action="erase-all"
+                    onClick={() => { void eraseAll(); }}
+                  >
+                    {text.eraseAll}
+                  </button>
+                ) : null}
+              </div>
+              {(historyError && history && history.length) || historyDeleteError ? (
+                <p
+                  className="blackboard-note"
+                  data-blackboard-history-error="true"
+                  data-blackboard-history-error-kind={historyError ? 'read' : 'delete'}
+                >
+                  {historyError ? text.historyFailed : text.eraseFailed}
+                </p>
               ) : null}
               {history && history.length ? (
                 <ul>
@@ -718,9 +855,15 @@ export default function BlackboardMode({
                   ))}
                 </ul>
               ) : (
-                <p data-blackboard-history-state={historyError ? 'failed' : history === null ? 'loading' : 'empty'}>
-                  {historyError ? text.historyFailed : history === null ? text.loading : text.emptyHistory}
-                </p>
+                historyError ? (
+                  <p data-blackboard-history-state="failed">{text.historyFailed}</p>
+                ) : history === null ? (
+                  <p data-blackboard-history-state="loading">{text.loading}</p>
+                ) : historyDeleteError ? null : historyCleared ? (
+                  <p data-blackboard-history-state="empty">{text.emptyHistory}</p>
+                ) : (
+                  <p data-blackboard-history-state="failed">{text.eraseFailed}</p>
+                )
               )}
               <p className="blackboard-meta">{text.missingEntry}</p>
             </div>

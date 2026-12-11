@@ -76,8 +76,7 @@ export class StandaloneDesktopService {
   }
   async dispatch(body,binding) {
     const operation=body.operation,client=body.client_id;
-    // Only the WebSocket stream decodes patches; every other caller receives
-    // whole keyframes so its existing JPEG path keeps working.
+    // Only clients with a patch decoder may receive source-side deltas.
     const patchCapable=body.patch_capable===true;
     if(!ID.test(client||''))fail('desktop_invalid_client');
     this.prune();
@@ -115,9 +114,13 @@ export class StandaloneDesktopService {
       // each change into a single whole keyframe.
       args={after_frame:String(body.after_frame||'').slice(0,160), patches:patchCapable};
       if(body.refresh_profile)args.refresh_profile=body.refresh_profile;
+      if(body.video)args.video=body.video;
       // The worker owns the capture engine, so the tier has to travel with
       // the frame request; dropping it silently kept Turbo unreachable.
       if(['classic','turbo_tiles','gpu_video'].includes(body.engine_mode))args.engine_mode=body.engine_mode;
+      // A picture preset has to reach the capture itself; forwarding the
+      // frame without it kept the worker at its own default ceiling.
+      if(body.max_width!==undefined||body.max_height!==undefined){args.max_width=body.max_width;args.max_height=body.max_height;}
     } else if(operation==='previews' || operation==='view')args=body.options||{};
     else if(operation==='input')args={lease_id:body.lease_id,event:body.event};
     else if(operation==='control') {
@@ -155,9 +158,17 @@ export class StandaloneDesktopService {
       const headers={'X-Desktop-Meta':raw,'Cache-Control':'no-store'};
       if(result.jpeg!=null) {
         const jpeg=Buffer.from(result.jpeg,'base64');
-        if(jpeg.length>524288 || jpeg[0]!==255 || jpeg[1]!==216)fail('desktop_invalid_frame',502);
+        if(jpeg.length>2097152 || jpeg[0]!==255 || jpeg[1]!==216)fail('desktop_invalid_frame',502);
         headers['Content-Type']='image/jpeg';
         return new Response(jpeg,{status:200,headers});
+      }
+      if(result.video!=null) {
+        const video=Buffer.from(result.video,'base64');
+        if(!video.length || video.length>2097152 || result.meta?.payload_length!==video.length
+            || result.meta.codec!=='h264' || result.meta.keyframe!==true)fail('desktop_invalid_frame',502);
+        headers['Content-Type']='video/h264';
+        headers['X-Desktop-Keyframe']='1';
+        return new Response(video,{status:200,headers});
       }
       if(result.payload!=null) {
         // The capture source already diffed and encoded each patch once, so
@@ -166,7 +177,7 @@ export class StandaloneDesktopService {
         if(!patchCapable)fail('desktop_invalid_frame',502);
         const patches=Buffer.from(result.payload,'base64');
         const declared=Number(result.meta?.payload_length);
-        if(patches.length>524288 || patches.length!==declared)fail('desktop_invalid_frame',502);
+        if(patches.length>2097152 || patches.length!==declared)fail('desktop_invalid_frame',502);
         headers['Content-Type']='application/octet-stream';
         return new Response(patches,{status:200,headers});
       }

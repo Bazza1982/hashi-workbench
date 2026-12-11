@@ -92,6 +92,8 @@ import { writeMessageClipboard, writePlainClipboard } from './messageClipboardPo
 import { MessageResourceScope, ResourceCopy } from './MessageResource.jsx';
 import { applyCopiedResourcePaste, beginClipboardWrite } from './resourceClipboardPolicy.js';
 import { copyableResource, resourceTextParts, preserveMessageResources } from './messageResourcePolicy.js';
+import { linkifyBareBlackboardPaths } from './blackboardAutolink.js';
+import { blackboardTargetFromHref } from '../blackboard/blackboardPolicy.js';
 import {
   chatMessageGroupClass,
   chatMessageGroupPosition,
@@ -229,11 +231,22 @@ function safeMessageUrl(value, key, node) {
 }
 
 function MessageLink({ href, copyTarget = href, copyOnly = false, children, ui, ...props }) {
+  // A blackboard deep link is an in-app route rather than a file to copy or open:
+  // it stays a plain anchor so the document-level interception opens the board on
+  // every viewport, phones included.
+  const blackboard = useMemo(
+    () => blackboardTargetFromHref(copyTarget || href),
+    [copyTarget, href],
+  );
   const [failed, setFailed] = useState(false);
+  // Every hook runs on every render: the board condition decides the output, never
+  // which hooks run. A message updated from a plain link to a board link otherwise
+  // unmounts the transcript with "Rendered fewer hooks than expected".
   const resource = useMemo(
     () => chatResourcePolicy.normalizeResourceRef(copyTarget),
     [copyTarget],
   );
+  if (blackboard) return <a {...props} href={blackboard.href} data-blackboard-link="">{children}</a>;
   if (!resource) return <span>{children}</span>;
   if (copyOnly || !chatResourcePolicy.isLocalResource(resource)) {
     const desktop = copyOnly ? <span>{children}</span>
@@ -318,7 +331,7 @@ function MarkdownMessage({ content, ui }) {
   }), [ui]);
   return (
     <ReactMarkdown
-      remarkPlugins={[remarkGfm, preserveMessageResources, preserveMarkdownLineBreaks]}
+      remarkPlugins={[remarkGfm, preserveMessageResources, preserveMarkdownLineBreaks, linkifyBareBlackboardPaths]}
       urlTransform={safeMessageUrl}
       components={components}
     >

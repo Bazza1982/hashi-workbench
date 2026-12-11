@@ -1,7 +1,8 @@
 import { remoteDesktopSetupText } from './remoteDesktopSetupText.js';
 import { operationFailureMessage } from '../../../shared/operation_failure_contract.js';
 const en = {
-  unknownComputer: 'Current computer', connected: 'Connected', disconnected: 'Not connected', connectionFailed: 'Connection failed',
+  hint: 'View and control your desktop from phone or browser',
+  unknownComputer: 'Current computer', connected: 'Connected', disconnected: 'Not connected', connectionFailed: 'Connection failed', screenLocked: 'Screen locked', engineNeedsStream: 'Turbo Tiles needs the live stream. This connection is polling frames instead, so Classic is the highest tier it can offer.', engineCaptureNoTurbo: 'The capture on this computer does not offer Turbo Tiles, so Classic is the highest tier here.',
   errorCode: 'Diagnostic code', errorLayers: {
     workbench:'Workbench could not complete this desktop request. Reconnect to retry.',
     hashi:'The desktop request could not be completed. Workbench will retry automatically.',
@@ -22,6 +23,7 @@ const en = {
   control: 'Take control', release: 'Release control', disconnect: 'Disconnect',
   speed: 'Refresh', standard: 'Standard · up to 2 FPS', economy: 'Save data · up to 1 FPS', smooth: 'Smooth · up to 20 FPS', ultraSmooth: 'Ultra smooth · up to 30 FPS',
   engine: 'Engine', engineClassic: 'Classic', engineTurbo: 'Turbo Tiles', engineGpu: 'GPU video (H.264/HEVC)', engineReserved: 'Tier {tier} · reserved',
+  resolution: 'Picture', resolutionHelp: 'Caps the size of the picture this connection receives', resolutionAuto: 'Auto · fit window', resolutionFull: 'Sharp · 1920×1080', resolutionHd: 'Balanced · 1280×720', resolutionCompact: 'Compact · 960×540',
   engineHud: 'Measured frames per second, capture latency and bandwidth',
   engineFallback: 'Turbo Tiles is unavailable. The desktop is using Classic.',
   engineEncoderUnavailable: 'The remote video encoder is unavailable. The desktop is using {engine}.',
@@ -81,7 +83,8 @@ const en = {
   },
 };
 const zhCN = {
-  unknownComputer: '当前电脑', connected: '已连接', disconnected: '未连接', connectionFailed: '连接失败',
+  hint: '在电脑或手机上远程查看并操作桌面',
+  unknownComputer: '当前电脑', connected: '已连接', disconnected: '未连接', connectionFailed: '连接失败', screenLocked: '屏幕已锁定', engineNeedsStream: 'Turbo Tiles 需要实时流通道，当前连接在轮询取帧，Classic 是它能提供的最高档位。', engineCaptureNoTurbo: '本机采集不支持 Turbo Tiles，Classic 是此连接的最高档位。',
   errorCode:'诊断代码',errorLayers:{
     workbench:'Workbench 未能完成这次桌面请求，请重新连接。',
     hashi:'桌面请求未能完成，Workbench 正在自动重试。',
@@ -96,7 +99,7 @@ const zhCN = {
   fullscreenUnavailable:'当前浏览器无法进入全屏。',
   title:'远程桌面',back:'返回聊天',refresh:'刷新桌面列表',open:'查看桌面',control:'接管控制',release:'释放控制',disconnect:'断开',
   speed:'刷新',standard:'标准 · 最高每秒 2 帧',economy:'省流量 · 最高每秒 1 帧',smooth:'流畅 · 最高每秒 20 帧',ultraSmooth:'超流畅 · 最高每秒 30 帧',profileFallback:'当前连接不支持所选速度，已切回标准刷新并恢复桌面画面。',fit:'适应窗口',zoom:'缩放',keyboard:'输入文字',send:'发送文字',
-  engine:'引擎',engineClassic:'经典',engineTurbo:'Turbo 分块',engineGpu:'GPU 视频（H.264/HEVC）',engineReserved:'第 {tier} 档 · 预留',engineHud:'实测帧率、采集延迟与带宽',engineFallback:'Turbo 分块暂不可用，桌面已切回经典模式。',
+  engine:'引擎',engineClassic:'经典',engineTurbo:'Turbo 分块',engineGpu:'GPU 视频（H.264/HEVC）',engineReserved:'第 {tier} 档 · 预留',resolution:'画面',resolutionHelp:'限制本连接接收的画面尺寸',resolutionAuto:'自动 · 适配窗口',resolutionFull:'清晰 · 1920×1080',resolutionHd:'均衡 · 1280×720',resolutionCompact:'省流 · 960×540',engineHud:'实测帧率、采集延迟与带宽',engineFallback:'Turbo 分块暂不可用，桌面已切回经典模式。',
   engineEncoderUnavailable:'远端视频编码器暂不可用，桌面已切换至 {engine}。',engineGpuFallback:'GPU 视频暂不可用，桌面已切换至 {engine}。',
   imeMode:'输入方式',imePassThrough:'远程键盘（推荐）',imeLocal:'本机输入法',
   imeHelp:'远程键盘把真实按键送到远端，由目标机的键盘布局和输入法自己组词。本机输入法在隐藏输入框里组词，只把已确认上屏的文字送过去。',
@@ -107,7 +110,8 @@ const zhCN = {
   errors:{desktop_disabled:'桌面访问未启用，请先完成本地配置。',desktop_settings_recovery_required:'桌面设置文件无法读取，为保护您的关闭选择，访问保持停用；请在设置中重新开启以恢复桌面。',desktop_external_disabled:'外网桌面访问未启用，请先配置受保护的入口。',desktop_auth_required:'请配置现有 HASHI Backend API 的管理员令牌。',desktop_control_busy:'其他用户或智能体正在控制此桌面，Workbench 会在控制空闲后自动重试。',desktop_control_expired:'控制已过期，Workbench 正在自动恢复。',desktop_locked:'Windows 已锁定或正在显示受保护的界面。',desktop_platform_unsupported:'首版仅支持 Windows 已登录的交互桌面。',desktop_profile_unsupported:'首版仅支持 personal 部署配置。',desktop_target_changed:'桌面目标已变化，Workbench 正在自动重连。',desktop_display_changed:'显示器布局已变化，Workbench 正在自动重连。',desktop_connection_changed:'所选 HASHI 连接已变化。',desktop_outcome_unknown:'连接中断，Workbench 正在重连；未确认的输入不会自动重放。',desktop_stale_frame:'画面正在同步，输入已暂停；更新后会自动恢复。',desktop_view_changed:'取帧期间桌面视图发生变化，Workbench 正在刷新画面，输入保持暂停。',desktop_session_expired:'桌面会话已过期，Workbench 正在建立新会话并自动恢复控制。',desktop_capture_busy:'桌面仍在生成上一帧，Workbench 会自动重试。',desktop_session_limit:'这台电脑的桌面会话较多，Workbench 已自动替换最旧的会话并继续。',desktop_invalid_frame:'Workbench 拒绝了异常桌面画面，会自动重试；若反复出现请检查服务日志。',desktop_worker_failed:'本机桌面服务遇到暂时性错误，Workbench 正在自动重试。',desktop_capture_unavailable:'当前屏幕暂时无法读取（可能已锁定或受保护），Workbench 正在自动重试。',desktop_capture_failed:'Windows 暂时无法截取屏幕，Workbench 正在自动重试。',desktop_frame_too_large:'该帧过大已被跳过，Workbench 会自动重试。',desktop_unavailable:'桌面请求未能完成，Workbench 正在自动重试。',desktop_input_failed:'Windows 拒绝了输入，管理员窗口可能需要在本机处理。', desktop_text_multiline_unsupported: '这个目标收不到多行草稿，未发送任何内容；请改成逐行发送。',desktop_invalid_refresh_profile:'此刷新设置不可用，请选择其他速度。'},
 };
 const zhTW = {
-  unknownComputer: '目前電腦', connected: '已連線', disconnected: '未連線', connectionFailed: '連線失敗',
+  hint: '在電腦或手機上遠端檢視並操作桌面',
+  unknownComputer: '目前電腦', connected: '已連線', disconnected: '未連線', connectionFailed: '連線失敗', screenLocked: '螢幕已鎖定', engineNeedsStream: 'Turbo Tiles 需要即時串流通道，目前連線是以輪詢取幀，Classic 是它能提供的最高畫質層級。', engineCaptureNoTurbo: '本機擷取不支援 Turbo Tiles，Classic 是此連線的最高層級。',
   errorCode:'診斷代碼',errorLayers:{
     workbench:'Workbench 未能完成這次桌面請求，請重新連線。',
     hashi:'桌面請求未能完成，Workbench 正在自動重試。',
@@ -122,7 +126,7 @@ const zhTW = {
   fullscreenUnavailable:'目前瀏覽器無法進入全螢幕。',
   title:'遠端桌面',back:'返回聊天',refresh:'重新整理桌面清單',open:'檢視桌面',control:'接管控制',release:'釋放控制',disconnect:'中斷連線',
   speed:'更新',standard:'標準 · 最高每秒 2 幀',economy:'節省流量 · 最高每秒 1 幀',smooth:'流暢 · 最高每秒 20 幀',ultraSmooth:'超流暢 · 最高每秒 30 幀',profileFallback:'目前連線不支援所選速度，已切回標準更新並恢復桌面畫面。',fit:'符合視窗',zoom:'縮放',keyboard:'輸入文字',send:'傳送文字',
-  engine:'引擎',engineClassic:'經典',engineTurbo:'Turbo 分塊',engineGpu:'GPU 視訊（H.264/HEVC）',engineReserved:'第 {tier} 檔 · 預留',engineHud:'實測幀率、擷取延遲與頻寬',engineFallback:'Turbo 分塊暫時無法使用，桌面已切回經典模式。',
+  engine:'引擎',engineClassic:'經典',engineTurbo:'Turbo 分塊',engineGpu:'GPU 視訊（H.264/HEVC）',engineReserved:'第 {tier} 檔 · 預留',resolution:'畫面',resolutionHelp:'限制本連線接收的畫面尺寸',resolutionAuto:'自動 · 適應視窗',resolutionFull:'清晰 · 1920×1080',resolutionHd:'均衡 · 1280×720',resolutionCompact:'省流 · 960×540',engineHud:'實測幀率、擷取延遲與頻寬',engineFallback:'Turbo 分塊暫時無法使用，桌面已切回經典模式。',
   engineEncoderUnavailable:'遠端視訊編碼器暫時無法使用，桌面已切換至 {engine}。',engineGpuFallback:'GPU 視訊暫時無法使用，桌面已切換至 {engine}。',
   imeMode:'輸入方式',imePassThrough:'遠端鍵盤（建議）',imeLocal:'本機輸入法',
   imeHelp:'遠端鍵盤會把真實按鍵送到遠端，由目標機的鍵盤配置與輸入法自行組字。本機輸入法在隱藏輸入框中組字，只傳送已確認上屏的文字。',
@@ -133,7 +137,8 @@ const zhTW = {
   errors:{desktop_disabled:'桌面存取尚未啟用，請先完成本機設定。',desktop_settings_recovery_required:'桌面設定檔無法讀取，為保護您的關閉選擇，存取保持停用；請在設定中重新開啟以恢復桌面。',desktop_external_disabled:'外網桌面存取尚未啟用，請先設定受保護的入口。',desktop_auth_required:'請設定現有 HASHI Backend API 的管理員權杖。',desktop_control_busy:'其他使用者或智慧體正在控制此桌面。',desktop_control_expired:'控制已過期，請重新接管。',desktop_locked:'Windows 已鎖定或正在顯示受保護的介面。',desktop_platform_unsupported:'首版僅支援 Windows 已登入的互動桌面。',desktop_profile_unsupported:'首版僅支援 personal 部署設定。',desktop_target_changed:'桌面目標已變更，請重新連線。',desktop_display_changed:'顯示器配置已變更，請重新連線。',desktop_connection_changed:'選取的 HASHI 連線已變更。',desktop_outcome_unknown:'連線中斷，Workbench 正在重新連線；未確認的輸入不會自動重播。',desktop_stale_frame:'畫面正在同步，輸入已暫停；更新後會自動恢復。',desktop_view_changed:'擷取畫面期間桌面檢視發生變化，Workbench 正在重新整理畫面，輸入保持暫停。',desktop_session_expired:'桌面工作階段已過期，Workbench 正在建立新工作階段；如需操作，請重新接管。',desktop_capture_busy:'桌面仍在產生上一幀，Workbench 會自動重試。',desktop_session_limit:'這台電腦的桌面工作階段較多，Workbench 已自動取代最舊的工作階段並繼續。',desktop_invalid_frame:'Workbench 拒絕了異常桌面畫面，會自動重試；若反覆出現請檢查服務日誌。',desktop_worker_failed:'本機桌面服務遇到暫時性錯誤，Workbench 正在自動重試。',desktop_capture_unavailable:'目前螢幕暫時無法讀取（可能已鎖定或受保護），Workbench 正在自動重試。',desktop_capture_failed:'Windows 暫時無法擷取螢幕，Workbench 正在自動重試。',desktop_frame_too_large:'該幀過大已被略過，Workbench 會自動重試。',desktop_unavailable:'桌面請求未能完成，Workbench 正在自動重試。',desktop_input_failed:'Windows 拒絕了輸入，管理員視窗可能需要在本機處理。', desktop_text_multiline_unsupported: '這個目標收不到多行草稿，未傳送任何內容；請改為逐行傳送。',desktop_invalid_refresh_profile:'此更新設定無法使用，請選擇其他速度。'},
 };
 const ja = {
-  unknownComputer: '現在のコンピューター', connected: '接続済み', disconnected: '未接続', connectionFailed: '接続失敗',
+  hint: 'スマートフォンやブラウザーからデスクトップを表示・操作します',
+  unknownComputer: '現在のコンピューター', connected: '接続済み', disconnected: '未接続', connectionFailed: '接続失敗', screenLocked: '画面はロックされています', engineNeedsStream: 'Turbo Tiles は生のストリーム通路が必要です。この接続はポーリングでフレームを取得しているため、Classic が最高のティアです。', engineCaptureNoTurbo: 'このコンピューターのキャプチャは Turbo Tiles に対応していないため、Classic が最高のティアです。',
   errorCode:'診断コード',errorLayers:{
     workbench:'Workbench がデスクトップ要求を完了できませんでした。再接続してください。',
     hashi:'デスクトップ要求を完了できませんでした。Workbench が自動的に再試行します。',
@@ -148,7 +153,7 @@ const ja = {
   fullscreenUnavailable:'このブラウザーでは全画面表示を利用できません。',
   title:'リモートデスクトップ',back:'チャットへ戻る',refresh:'接続先を更新',open:'デスクトップを表示',control:'操作を開始',release:'操作を終了',disconnect:'切断',
   speed:'更新頻度',standard:'標準 · 最大 2 FPS',economy:'通信量を節約 · 最大 1 FPS',smooth:'なめらか · 最大 20 FPS',ultraSmooth:'超なめらか · 最大 30 FPS',profileFallback:'この接続先は選択した速度に対応していません。標準の更新頻度に戻して画面を表示します。',fit:'画面に合わせる',zoom:'拡大',keyboard:'テキスト入力',send:'テキストを送信',
-  engine:'エンジン',engineClassic:'クラシック',engineTurbo:'Turbo タイル',engineGpu:'GPU 映像（H.264/HEVC）',engineReserved:'第 {tier} 段 · 予約',engineHud:'実測フレームレート・取得遅延・帯域',engineFallback:'Turbo タイルを利用できないため、クラシックで表示しています。',
+  engine:'エンジン',engineClassic:'クラシック',engineTurbo:'Turbo タイル',engineGpu:'GPU 映像（H.264/HEVC）',engineReserved:'第 {tier} 段 · 予約',resolution:'画質サイズ',resolutionHelp:'この接続が受け取る画面の上限',resolutionAuto:'自動 · ウィンドウに合わせる',resolutionFull:'シャープ · 1920×1080',resolutionHd:'バランス · 1280×720',resolutionCompact:'軽量 · 960×540',engineHud:'実測フレームレート・取得遅延・帯域',engineFallback:'Turbo タイルを利用できないため、クラシックで表示しています。',
   engineEncoderUnavailable:'接続先の映像エンコーダーを利用できないため、{engine}で表示しています。',engineGpuFallback:'GPU 映像を利用できないため、{engine}で表示しています。',
   imeMode:'キー入力方法',imePassThrough:'リモートキーボード（推奨）',imeLocal:'この端末の入力メソッド',
   imeHelp:'リモートキーボードは実際のキーを送るため、接続先の配列と入力メソッドが変換します。この端末の入力メソッドは隠し入力欄で変換し、確定した文字だけを送ります。',

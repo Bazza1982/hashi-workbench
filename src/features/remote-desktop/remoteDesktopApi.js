@@ -54,9 +54,6 @@ export function createRemoteDesktopApi({
       method: 'POST', credentials: 'same-origin', cache: 'no-store', keepalive,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ operation, connection_id: targetConnection, connection_key: key, client_id: clientId,
-        // This fallback has no patch decoder, so upstream answers every change
-        // with a whole keyframe -- but it keeps its cursor, so an unchanged
-        // screen returns 204 instead of re-sizing and re-sending a JPEG.
         ...(operation === 'frame' ? { ...value, after_frame: String(value.after_frame || '').slice(0, 160) } : value) }),
       signal: abort.signal,
     });
@@ -65,11 +62,11 @@ export function createRemoteDesktopApi({
       // 2a marks the first decodable frame with X-Desktop-Keyframe and the meta
       // body does not carry it, so the decoder waits forever without this header.
       if (meta && response.headers.get('x-desktop-keyframe') === '1') meta.keyframe = true;
-      if (!meta?.frame_id || !meta?.view_revision || !(meta.width > 0 && meta.width <= 1600) || !(meta.height > 0 && meta.height <= 900) || !Number.isFinite(meta.age_ms)) throw new Error('desktop_invalid_frame');
+      if (!meta?.frame_id || !meta?.view_revision || !(meta.width > 0 && meta.width <= 3840) || !(meta.height > 0 && meta.height <= 2160) || !Number.isFinite(meta.age_ms)) throw new Error('desktop_invalid_frame');
       const contentType = response.headers.get('content-type') || '';
       if (isVideoFrameType(contentType)) {
         const bytes = response.status === 200 ? new Uint8Array(await response.arrayBuffer()) : new Uint8Array(0);
-        const decoded = await decodeVideoFrame({ contentType, bytes, meta, decoder: videoDecoder() });
+        const decoded = await decodeVideoFrame({ contentType, bytes, meta, decoder: videoDecoder(), returnCanvas: true });
         return decoded || { meta, blob: null };
       }
       const blob = response.status === 200 ? await response.blob() : null;
@@ -79,13 +76,39 @@ export function createRemoteDesktopApi({
       const bundle = meta.encoding === 'tiles' || meta.encoding === 'keyframe';
       const acceptable = blob && (blob.type.startsWith('image/jpeg')
         || (bundle && blob.type.startsWith('application/octet-stream')));
-      if (blob && (blob.size > 524288 || !acceptable)) throw new Error('desktop_invalid_frame');
+      if (blob && (blob.size > 2097152 || !acceptable)) throw new Error('desktop_invalid_frame');
       // A 204 answer is a static receipt: it keeps the HUD clock honest but is
       // not a displayed frame, exactly like a WebSocket unchanged receipt.
-      // A binary patch package is how #380 answers the Turbo tier; a Classic
-      // capture answers a JPEG even when it labels a whole keyframe. The
-      // content type is therefore the only honest capability evidence.
+      // Older endpoints advertise Turbo with a binary keyframe. The local
+      // Worker separately declares its modes and starts with a regular JPEG.
       const pkg = Boolean(bundle && blob && blob.type.startsWith('application/octet-stream'));
+      const jpegBaseline = value.patch_capable === true && meta.encoding === 'keyframe'
+        && blob?.type.startsWith('image/jpeg');
+      if (pkg || jpegBaseline) {
+        // Draw the full JPEG and subsequent patches on the same polling canvas.
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        const patches = jpegBaseline
+          ? [{ x: 0, y: 0, width: meta.width, height: meta.height, offset: 0, length: bytes.length, mime: 'image/jpeg' }]
+          : meta.patches;
+        const header = {
+          type: 'frame', protocol_version: 1, encoding: meta.encoding,
+          patches, payload_length: jpegBaseline ? bytes.length : meta.payload_length, meta,
+        };
+        try {
+          const decoded = await frameDecoder().decode(header, bytes);
+          return {
+            meta: { ...meta, payload_length: header.payload_length }, blob: null, package: pkg, visible: decoded.visible !== false,
+            frame: decoded.frame, transport: 'http', effectiveProfile: meta.effective_profile,
+          };
+        } catch (error) {
+          // A patch that was encoded against a different baseline cannot be
+          // applied; ask the caller for the next frame from a fresh keyframe.
+          if (error?.message === 'desktop_stream_keyframe_required') {
+            return { meta, blob: null, package: true, visible: false, needsKeyframe: true };
+          }
+          throw error;
+        }
+      }
       return { meta, blob, visible: response.status !== 204, package: pkg };
     }
     if (!(response.headers.get('content-type') || '').includes('application/json')) {
@@ -114,6 +137,11 @@ export function createRemoteDesktopApi({
   };
   let videoInstance = null;
   const videoDecoder = () => (videoInstance ||= videoDecoderFactory());
+  // The polling path needs its own long-lived decoder: patch bundles are
+  // deltas against the canvas it painted last, so the instance must persist
+  // across polls (the live stream keeps its own).
+  let frameInstance = null;
+  const frameDecoder = () => (frameInstance ||= decoderFactory());
   request.videoDecoder = videoDecoder;
   request.capabilities = capabilities;
   request.openStream = async ({ sessionId, refreshProfile = 'auto', engine = 'classic', afterFrame = '', onFrame, onError, onStatus, onEngine }) => {
@@ -127,7 +155,8 @@ export function createRemoteDesktopApi({
     frameDecoder.videoDecoder = videoDecoder();
     const transport = streamFactory({ WebSocketImpl, url: remoteDesktopStreamUrl(location), decoder: frameDecoder });
     await transport.start({ connectionId: targetConnection, connectionKey: key, clientId, sessionId,
-      refreshProfile, engine, afterFrame, onFrame, onError, onStatus, onEngine });
+      refreshProfile, engine, afterFrame, onFrame, onError, onStatus, onEngine,
+      decoders: engine === 'gpu_video' ? await resolveSupportedVideoDecoders() : [] });
     return transport;
   };
   const clipboardFailure = async response => {

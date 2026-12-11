@@ -1,3 +1,4 @@
+import { reapOrphanDesktopAgents } from './standalone_desktop_orphans.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,7 +8,12 @@ import { fileURLToPath } from 'node:url';
 
 const exec = promisify(execFile);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const MAX_LINE = 1024 * 1024;
+// A frame leaves the secure host as base64 inside one JSON line, so the
+// transport bound has to cover the frame cap the proxy and host agree on
+// (2 MiB) plus the expansion and the envelope -- otherwise a full-HD frame
+// is parsed as a broken line and the whole worker is torn down.
+export const MAX_FRAME_BYTES = 2 * 1024 * 1024;
+export const MAX_LINE = Math.ceil(MAX_FRAME_BYTES / 3) * 4 + 64 * 1024;
 const fail = (code, status = 503) => Object.assign(new Error(code), { code, status });
 
 // Pure, platform-independent mapping of a `--probe` failure into a client-facing
@@ -45,7 +51,7 @@ export function parseProbeResult(stdout, runtime) {
 // The runtime generation a digest attests to. Both the digest and the installer
 // payload stamp name it, so a payload built for a different runtime version can
 // never be mistaken for this deployment's installer input.
-const DESKTOP_RUNTIME_TAG = 'python-3.14.10|pillow-13.0.0';
+const DESKTOP_RUNTIME_TAG = 'python-3.14.10|pillow-13.0.0|av-16.1.0';
 
 function sourceDigest(sourceDir) {
   const hash=crypto.createHash('sha256');
@@ -145,7 +151,9 @@ export function desktopPayloadFault(built, digest, sourceDir) {
 // interpreter) is what makes a tree borrowed from an earlier generation
 // provably the runtime this release attests to.
 const PYTHON_TREE = 'python-3.14.10';
-const PILLOW_STAMP = path.join(PYTHON_TREE, 'Lib', 'site-packages', 'pillow-13.0.0.dist-info');
+const DISTRIBUTION_STAMPS = ['pillow-13.0.0.dist-info', 'av-16.1.0.dist-info']
+  .map(name => path.join(PYTHON_TREE, 'Lib', 'site-packages', name));
+const hasRuntimeDistributions = dir => DISTRIBUTION_STAMPS.every(stamp => fs.existsSync(path.join(String(dir), stamp)));
 
 function hasPythonTree(dir) {
   try { return Boolean(dir) && fs.existsSync(path.join(String(dir), PYTHON_TREE, 'python.exe')); }
@@ -162,7 +170,7 @@ export function runtimeTreeFault(dir) {
     try { if (!fs.existsSync(path.join(String(dir), ...parts))) return 'runtime_payload_incomplete'; }
     catch { return 'runtime_payload_incomplete'; }
   }
-  try { if (!fs.existsSync(path.join(String(dir), PILLOW_STAMP))) return 'runtime_version_mismatch'; }
+  try { if (!hasRuntimeDistributions(dir)) return 'runtime_version_mismatch'; }
   catch { return 'runtime_version_mismatch'; }
   return '';
 }
@@ -205,7 +213,7 @@ export function publishedRuntimeStructuralFault(dir) {
     if (!present) return 'runtime_incomplete';
   }
   let versioned = false;
-  try { versioned = fs.existsSync(path.join(String(dir), PILLOW_STAMP)); } catch { versioned = false; }
+  try { versioned = hasRuntimeDistributions(dir); } catch { versioned = false; }
   return versioned ? '' : 'runtime_version_mismatch';
 }
 
@@ -569,6 +577,10 @@ export class StandaloneDesktopWorker {
   }
   async launch(selection) {
     await this.close();
+    // A supervisor that died without shutting its session-1 agent down leaves
+    // `host.exe --agent` blocked on a pipe nobody serves. Reap those before a new
+    // supervisor starts; the reaper never throws into the desktop start path.
+    if(!this.reaped) { this.reaped=true; try { await reapOrphanDesktopAgents(); } catch {} }
     const { runtime }=selection;
     this.epoch += 1;
     const pipe='workbench-desktop-'+crypto.randomBytes(16).toString('hex');

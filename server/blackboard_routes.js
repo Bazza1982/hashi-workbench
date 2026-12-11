@@ -166,7 +166,16 @@ function instanceMatches(connection, wanted) {
     return res.status(200).json(payload);
   };
 
-  router.get('/', (req, res) => {
+  // A list that names an instance is answered by *that* instance, exactly like
+  // every other Blackboard request. Without a name the old behaviour stands and
+  // the active connection answers.
+  function bindInstanceIfAsked(req, res, next) {
+    const raw = req.query && req.query.instance;
+    if (!String(raw || '').trim()) return next();
+    return bindInstance(req, res, next);
+  }
+
+  router.get('/', bindInstanceIfAsked, (req, res) => {
     const query = new URLSearchParams();
     const agent = String(req.query.agent || '');
     const sessionId = String(req.query.session_id || '');

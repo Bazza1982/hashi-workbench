@@ -141,8 +141,12 @@ def text_input_units(text):
     return units
 
 
-def fit_size(width, height, small=False):
-    maximum = (1280, 720) if small else (1600, 900)
+def fit_size(width, height, small=False, maximum=None):
+    # A caller may name the ceiling it wants (a resolution preset). It is
+    # clamped by the native capture limit, so a bad value cannot ask for more
+    # pixels than the adapter can produce.
+    maximum = maximum or ((1280, 720) if small else (3840, 2160))
+    maximum = (min(3840, max(320, maximum[0])), min(2160, max(240, maximum[1])))
     scale = min(1, maximum[0] / width, maximum[1] / height)
     return max(1, round(width * scale)), max(1, round(height * scale))
 
@@ -166,7 +170,9 @@ def jpeg_bytes(image, max_bytes=MAX_FRAME_BYTES):
             if out.tell() <= max_bytes:
                 return out.getvalue()
         raise DesktopError("desktop_frame_too_large", 413)
-    for quality in (75, 60, 45):
+    # Screen text lives in the luma plane; the ladder starts high so a
+    # desktop frame keeps its edges instead of turning into mush.
+    for quality in (85, 72, 60):
         out = io.BytesIO()
         image.save(out, format="JPEG", quality=quality, subsampling=0, optimize=False)
         data = out.getvalue()
@@ -325,7 +331,7 @@ class NativeDesktop:
         diff can run on the capture buffer itself.
         """
         width, height = size
-        if not 0 < width <= 1600 or not 0 < height <= 900:
+        if not 0 < width <= 3840 or not 0 < height <= 2160:
             raise DesktopError("desktop_invalid_size")
         self.available()
         with self.scratch_lock:

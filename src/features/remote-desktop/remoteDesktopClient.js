@@ -44,9 +44,18 @@ const detailFor = (error, operation) => ({
 
 /** A disposable projection, not a second desktop authority. */
 export class RemoteDesktopClient {
-  constructor(api, onState, { small = false, autoControl = false, onProfileUnsupported = () => {}, onLifecycle = () => {},
+  constructor(api, onState, { small = false, autoControl = false, maxSizeMode = null, local = false, onProfileUnsupported = () => {}, onLifecycle = () => {},
     selectDisplays = displays => [(displays.find(row => row.primary) || displays[0])?.id].filter(Boolean), onDisplaySelection = () => {} } = {}) {
-    this.api = api; this.onState = onState; this.small = small; this.autoControl = autoControl;
+    this.api = api; this.onState = onState; this.small = small; this.autoControl = autoControl; this.local = local === true;
+    // Auto is the shipped default: the picture follows the window instead of
+    // waiting for someone to open the preset menu and pick it back.
+    this.maxSizeMode = maxSizeMode || (this.local ? "auto" : null);
+    this.onViewportResize = () => {
+      if (!this.local || this.maxSizeMode !== "auto" || this.disposed) return;
+      clearTimeout(this.resizeTimer);
+      this.resizeTimer = setTimeout(() => this.refreshSizeCap(), 160);
+    };
+    if (typeof globalThis.addEventListener === "function") globalThis.addEventListener("resize", this.onViewportResize);
     this.onProfileUnsupported = onProfileUnsupported; this.onLifecycle = onLifecycle;
     this.selectDisplays = selectDisplays; this.onDisplaySelection = onDisplaySelection;
     this.state = { targets: [], session: null, meta: null, blob: null, frame: null, transport: 'http', effectiveProfile: 'standard', selectedDisplayIds: [], requestedDisplayIds: [], viewError: '', controlling: false, inputPaused: false, busy: false, error: '', errorDetail:null, receivedAt: 0 };
@@ -151,12 +160,13 @@ export class RemoteDesktopClient {
   }
   /** Persist the selected tier; the stream is told when it is live. */
   setEngine(engine) {
-    // Only the live WebSocket stream decodes source-side patches, so the tier
-    // actually in force cannot exceed what that transport renders. Asking for
-    // Turbo without it would paint a single dirty-rect patch over the picture.
+    // Both transports compose the source-side deltas now: the live stream draws
+    // them as they arrive and the polling path applies them on its own canvas.
+    // The tier is therefore limited by what the capture supports, not by which
+    // transport is carrying the picture.
     const next = normalizeEngine(engine, {
-      turboTiles: this.engineSupport.turboTiles && Boolean(this.stream),
-      gpuVideo: this.engineSupport.gpuVideo === true && Boolean(this.stream),
+      turboTiles: this.engineSupport.turboTiles === true,
+      gpuVideo: this.engineSupport.gpuVideo === true,
     });
     // Ask for Turbo on a transport without the delta decoder and the answer is
     // Classic plus the existing fallback hint, never a tier that cannot render.
@@ -174,7 +184,7 @@ export class RemoteDesktopClient {
     this.engine = next;
     this.engineNotice = fellBack && this.engineSupport.turboTiles === true;
     this.metrics.reset();
-    this.stream?.configureEngine(next);
+    if (next !== ENGINE_GPU_VIDEO) this.stream?.configureEngine(next);
     this.update({ engine: next, engineNotice: this.engineNotice, gpuFallbackReason: null });
     return next;
   }
@@ -182,10 +192,14 @@ export class RemoteDesktopClient {
   pollArgs(requestedProfile = this.refreshProfile) {
     return {
       session_id: this.state.session?.session_id,
-      after_frame: this.state.meta?.frame_id || '',
-      // The HTTP fallback has no incremental decoder, so it always asks for a
-      // whole frame. Sending the tier here handed one dirty-rect patch to an
-      // <img> and it was painted as if it were the entire picture.
+      // Patches are only requested once this client can paint them; the
+      // capture source answers a caller without the flag with a whole keyframe.
+      after_frame: this.forceKeyframe ? '' : (this.state.meta?.frame_id || ''),
+      patch_capable: true,
+      // The capture source only produces source-side patches for the tier it is
+      // asked for; dropping it here kept every poll on the Classic re-encoder.
+      ...(this.engine && this.engine !== 'classic' ? { engine_mode: this.engine } : {}),
+      ...this.maxSizeOptions(),
       ...(fastProfile(requestedProfile) ? { refresh_profile: requestedProfile } : {}),
     };
   }
@@ -238,7 +252,7 @@ export class RemoteDesktopClient {
       if (delay) await new Promise(resolve => setTimeout(resolve, delay));
       if (this.disposed || epoch !== this.epoch || this.state.session?.session_id !== sessionId) return null;
       try {
-        const frame = await this.api('frame', { session_id: sessionId, after_frame: '', engine_mode: 'turbo_tiles' });
+        const frame = await this.api('frame', { session_id: sessionId, after_frame: '', engine_mode: 'turbo_tiles', patch_capable: true });
         // HASHI answers an empty cursor with a binary keyframe. Classic can
         // also label a keyframe but sends a JPEG.
         const encoding = frame?.meta?.encoding;
@@ -255,7 +269,9 @@ export class RemoteDesktopClient {
   async refreshEngineSupport() {
     const epoch = this.epoch;
     const sessionId = this.state.session?.session_id;
-    const turboTiles = await this.probeTurboTier();
+    const modes = this.state.session?.engine_modes;
+    const declared = Array.isArray(modes);
+    const turboTiles = declared ? modes.includes(ENGINE_TURBO_TILES) : await this.probeTurboTier();
     // Transient failures and replies from a closed session leave capability unchanged.
     if (turboTiles === null || this.disposed || epoch !== this.epoch || this.state.session?.session_id !== sessionId) return null;
     // The GPU tier has to be reachable from a normal session: report what this
@@ -266,8 +282,11 @@ export class RemoteDesktopClient {
     // capture workers refuse every engine_mode), so the browser's decoder list
     // alone must never offer it.
     let gpuVideo = false;
-    if (turboTiles) {
-      try { gpuVideo = (await resolveSupportedVideoDecoders()).length > 0; } catch { gpuVideo = false; }
+    if (turboTiles && (!declared || modes.includes(ENGINE_GPU_VIDEO))) {
+      try {
+        const decoders = await resolveSupportedVideoDecoders();
+        gpuVideo = declared ? decoders.some(codec => codec.startsWith('avc1.')) : decoders.length > 0;
+      } catch { gpuVideo = false; }
     }
     if (this.disposed || epoch !== this.epoch || this.state.session?.session_id !== sessionId) return null;
     this.engineSupport = { turboTiles, gpuVideo };
@@ -312,6 +331,9 @@ export class RemoteDesktopClient {
   }
   async acceptFrame(r, epoch, started = performance.now()) {
     if (this.disposed || epoch !== this.epoch || !r?.meta) return null;
+    // A patch encoded against a baseline this client no longer holds cannot be
+    // applied; the next poll restarts from a keyframe without blanking the view.
+    if (r.needsKeyframe) { this.forceKeyframe = true; return false; }
     const requested = this.viewRequest;
     if (requested) {
       if (!requested.acknowledged) return false;
@@ -380,6 +402,7 @@ export class RemoteDesktopClient {
       ...(r.frame ? { frame: r.frame, blob: null } : r.blob ? { blob: r.blob, frame: null } : {}),
       ...(!this.controlFailure ? { error: '', errorDetail: null } : {}),
     });
+    this.forceKeyframe = false;
     this.scheduleAutoControl(0);
     return true;
   }
@@ -494,7 +517,7 @@ export class RemoteDesktopClient {
     }
   }
   useHttpFallback() {
-    if (this.engine !== ENGINE_CLASSIC) {
+    if (this.engine !== ENGINE_CLASSIC && !this.state.session?.engine_modes?.includes(this.engine)) {
       this.engine = ENGINE_CLASSIC;
       this.engineNotice = true;
       this.metrics.reset();
@@ -620,6 +643,44 @@ export class RemoteDesktopClient {
       if (this.frameAbort === frameAbort) this.frameAbort = null;
     }
   }
+  // A resolution preset caps the picture the capture sends. "auto" follows
+  // the window, so a small window never pays for pixels it cannot show and a
+  // large one asks for the sharpest capture the adapter offers.
+  maxSizeOptions() {
+    // Only the local capture answers this; a remote binding has its own contract.
+    if (!this.local) return {};
+    const mode = this.maxSizeMode;
+    if (!mode) return {};
+    if (mode === "full") return { max_width: 1920, max_height: 1080 };
+    if (mode === "hd") return { max_width: 1280, max_height: 720 };
+    if (mode === "compact") return { max_width: 960, max_height: 540 };
+    // Auto follows the window at its true pixel density: a laptop reports a
+    // 1440-wide window but captures 2880 pixels across, and asking for the
+    // CSS width alone would hand back a picture half that size and stretch it.
+    const density = Math.min(2, Math.max(1, Number(globalThis.devicePixelRatio) || 1));
+    const width = Math.round((Number(globalThis.innerWidth) || 1280) * density);
+    const height = Math.round((Number(globalThis.innerHeight) || 720) * density);
+    return { max_width: Math.min(3840, Math.max(320, width)), max_height: Math.min(2160, Math.max(240, height)) };
+  }
+
+  /** Auto follows the window; a resize has to reach the capture, not just the UI. */
+  refreshSizeCap() {
+    if (this.maxSizeMode === "auto") this.applySizeToView();
+  }
+
+  applySizeToView() {
+    if (!this.local || this.disposed || !this.state.session) return;
+    const ids = this.viewRequest?.ids || this.state.selectedDisplayIds;
+    if (ids.length) void this.view(ids);
+  }
+
+  setMaxSize(mode) {
+    const next = ["auto", "full", "hd", "compact"].includes(mode) ? mode : null;
+    if (next === this.maxSizeMode) return;
+    this.maxSizeMode = next;
+    this.applySizeToView();
+  }
+
   async view(selection, { initial = false } = {}) {
     const session = this.state.session;
     if (!session) return;
@@ -648,7 +709,7 @@ export class RemoteDesktopClient {
       // Switching displays keeps control: only the picture changes.
       this.update({ inputPaused:true });
       const apply = displayIds => this.api('view', { session_id:request.sessionId,
-        options:{...viewOptionsForDisplayIds(displayIds),small:this.small,
+        options:{...viewOptionsForDisplayIds(displayIds),small:this.small,...this.maxSizeOptions(),
           ...(session.view_sequence_supported === true ? {sequence:request.sequence} : {})} });
       try {
         try { await apply(request.ids); }
@@ -894,7 +955,13 @@ export class RemoteDesktopClient {
     await this.disconnect({ intentional:false, reason:'manual_reconnect' });
     if (!this.disposed) await this.discover(true);
   }
-  dispose() { this.connectionWanted = false; void this.disconnect({ intentional:false, reason:'component_disposed' }); this.disposed = true; }
+  dispose() {
+    this.connectionWanted = false;
+    clearTimeout(this.resizeTimer);
+    if (typeof globalThis.removeEventListener === "function") globalThis.removeEventListener("resize", this.onViewportResize);
+    void this.disconnect({ intentional:false, reason:'component_disposed' });
+    this.disposed = true;
+  }
 }
 
 /** @deprecated Use RemoteDesktopClient. */

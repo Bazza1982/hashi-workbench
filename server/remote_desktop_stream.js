@@ -9,7 +9,7 @@ const PROFILES = new Set(['auto', 'economy', 'standard', 'smooth', 'ultra_smooth
 // listed in the UI but there is no protocol behind them yet.
 const ENGINES = new Set(['classic', 'turbo_tiles', 'gpu_video']);
 const STREAM_PATH = '/api/remotedesktop/stream';
-const MAX_BUFFERED_BYTES = 512 * 1024;
+const MAX_BUFFERED_BYTES = 2 * 1024 * 1024;
 const MAX_IN_FLIGHT_PAYLOADS = 2;
 const IN_FLIGHT_WAIT_MS = 500;
 const MAX_STALL_MS = 15000;
@@ -127,6 +127,11 @@ function videoSourceFrame(result) {
       payload_length: payload.length },
     payload,
   };
+}
+
+function videoDecoders(engine, decoders) {
+  return engine === 'gpu_video' && Array.isArray(decoders)
+    ? decoders.filter(codec => typeof codec === 'string' && /^[A-Za-z0-9.]{1,40}$/.test(codec)).slice(0, 8) : [];
 }
 
 function validStart(message) {
@@ -342,6 +347,7 @@ export function attachRemoteDesktopStream({ server, proxy, enabled = true, delta
           client_id: message.client_id, session_id: message.session_id };
         requestedProfile = message.refresh_profile || 'auto';
         engine = message.engine || 'classic';
+        decoders = videoDecoders(engine, message.decoders);
         // Every new transport begins with a keyframe. Reusing the HTTP cursor
         // here could produce a 204 before the delta decoder has a baseline.
         afterFrame = '';
@@ -358,8 +364,7 @@ export function attachRemoteDesktopStream({ server, proxy, enabled = true, delta
         // Switching engine keeps the same socket and session; the next frame
         // is a keyframe because the classic/tiles baselines are not shared.
         if (message.engine !== engine) { engine = message.engine; sourceSide = false; encoder.reset(); afterFrame = ''; }
-        decoders = engine === 'gpu_video' && Array.isArray(message.decoders)
-          ? message.decoders.filter(d => typeof d === 'string').slice(0, 8) : [];
+        decoders = videoDecoders(engine, message.decoders);
         return;
       }
       if (message.type === 'ack' && Number.isInteger(message.sequence)) {

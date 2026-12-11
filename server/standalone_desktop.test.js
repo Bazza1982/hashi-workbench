@@ -72,6 +72,13 @@ test('Workbench desktop serves its own session with no HASHI or Agent, and pins 
   const gpuTier=await send({...common,operation:'frame',engine_mode:'gpu_video'});
   assert.equal(gpuTier.status,200);
   assert.equal(worker.calls.filter(call=>call.operation==='desktop_frame').pop().args.engine_mode,'gpu_video');
+  // A picture preset has to reach the capture; dropping the two bounds kept
+  // every preset at the worker's own ceiling.
+  const sized=await send({...common,operation:'frame',max_width:1920,max_height:1080});
+  assert.equal(sized.status,200);
+  const sizedCall=worker.calls.filter(call=>call.operation==='desktop_frame').pop();
+  assert.equal(sizedCall.args.max_width,1920);
+  assert.equal(sizedCall.args.max_height,1080);
   const unknownTier=await send({...common,operation:'frame',engine_mode:'turbo_tiles_v2'});
   assert.equal(unknownTier.status,400);
   assert.equal((await unknownTier.json()).error_code,'desktop_invalid_request');

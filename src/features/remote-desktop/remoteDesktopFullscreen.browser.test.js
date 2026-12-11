@@ -1055,3 +1055,27 @@ test('a shortcut whose receipt is lost says it may have run instead of asking fo
     await page.close();
   }
 });
+
+
+test('a locked screen is named as locked and the tier limit is explained', async t => {
+  const page = await browser.newPage({ viewport: { width: 1100, height: 850 } });
+  t.after(() => page.close());
+  await page.goto(address);
+  await page.locator('.vd-surface img').waitFor();
+  const statusLine = page.locator('.vd-connection > span');
+  await page.waitForFunction(() => document.querySelector('.vd-connection > span')?.textContent.trim() === 'Connected');
+  await page.evaluate(() => window.desktopTest.setFrameLocked(true));
+  await page.waitForFunction(() => document.querySelector('.vd-connection > span')?.textContent.trim() === 'Screen locked');
+  assert.equal((await statusLine.innerText()).trim(), 'Screen locked',
+    'a 423 must read as the screen being locked, never as a failed connection');
+  await showMoreControls(page);
+  const reason = page.locator('[data-engine-reason="turbo-unavailable"]');
+  await reason.waitFor({ state: 'visible' });
+  assert.match((await reason.innerText()).trim(), /Turbo Tiles/,
+    'the selector must say why the higher tier cannot be offered');
+  if (process.env.HASHI_DESKTOP_LOCKED_SCREENSHOT) {
+    await page.screenshot({ path: process.env.HASHI_DESKTOP_LOCKED_SCREENSHOT });
+  }
+  await page.evaluate(() => window.desktopTest.setFrameLocked(false));
+  await page.waitForFunction(() => document.querySelector('.vd-connection > span')?.textContent.trim() === 'Connected');
+});

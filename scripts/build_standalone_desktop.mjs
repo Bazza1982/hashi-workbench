@@ -22,6 +22,9 @@ const artifacts=[
   {name:'pillow-13.0.0-cp314-cp314-win_amd64.whl',
     url:'https://files.pythonhosted.org/packages/50/e2/7ad17747517e4c813dca78257d6bb593466f8231baf1384bc98d92745edb/pillow-13.0.0-cp314-cp314-win_amd64.whl',
     sha:'f7cbb7a64e7ec664775195e4f81923bc8a93d9451b963f844e59118f63147a7a'},
+  {name:'av-16.1.0-cp314-cp314-win_amd64.whl',
+    url:'https://files.pythonhosted.org/packages/1c/cf/d32bc6bbbcf60b65f6510c54690ed3ae1c4ca5d9fafbce835b6056858686/av-16.1.0-cp314-cp314-win_amd64.whl',
+    sha:'53585986fd431cd436f290fba662cfb44d9494fbc2949a183de00acc5b33fa88'},
 ];
 const digest=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 async function obtain(item){
@@ -49,10 +52,12 @@ async function extract(data,destination,accept=()=>true){
     await fs.writeFile(target,await entry.async('nodebuffer'));
   }
 }
-const [pythonZip,pillowWheel]=await Promise.all(artifacts.map(obtain));
+const [pythonZip,pillowWheel,avWheel]=await Promise.all(artifacts.map(obtain));
 await extract(pythonZip,python);
 await extract(pillowWheel,path.join(python,'Lib','site-packages'),
   name=>name.startsWith('PIL/') || name.startsWith('pillow-13.0.0.dist-info/'));
+await extract(avWheel,path.join(python,'Lib','site-packages'),
+  name=>['av/', 'av.libs/', 'av-16.1.0.dist-info/'].some(prefix=>name.startsWith(prefix)));
 await fs.writeFile(path.join(python,'python314._pth'),'python314.zip\r\n.\r\nLib\\site-packages\r\n');
 const compiler=path.join(process.env.WINDIR || 'C:\\Windows','Microsoft.NET','Framework64','v4.0.30319','csc.exe');
 execFileSync(compiler,['/nologo','/target:exe','/r:System.Drawing.dll','/r:System.Web.Extensions.dll',

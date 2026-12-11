@@ -82,10 +82,13 @@ export function createBlackboardClient({
       return call(`${basePath}/${encodeURIComponent(id)}${suffix}`, { method: 'DELETE', headers: { Accept: 'application/json' } });
     },
 
-    async list({ agent = '', sessionId = '' } = {}) {
+    async list({ agent = '', sessionId = '', instance = '' } = {}) {
       const query = new URLSearchParams();
       if (agent) query.set('agent', agent);
       if (sessionId) query.set('session_id', sessionId);
+      // A sweep names the instance it was confirmed on; the proxy re-resolves
+      // the active connection per request, so the name is what keeps it honest.
+      if (instance) query.set('instance', instance);
       const suffix = query.toString() ? `?${query.toString()}` : '';
       const body = await call(`${basePath}${suffix}`, { method: 'GET', headers: { Accept: 'application/json' } });
       const list = body && Array.isArray(body.blackboards) ? body.blackboards : [];

@@ -29,6 +29,7 @@ function liveTree() {
   fs.writeFileSync(path.join(built, 'python-3.14.10', 'python.exe'), 'python');
   fs.writeFileSync(path.join(built, 'python-3.14.10', 'python314.dll'), 'dll');
   fs.mkdirSync(path.join(built, 'python-3.14.10', 'Lib', 'site-packages', 'pillow-13.0.0.dist-info'), { recursive: true });
+  fs.mkdirSync(path.join(built, 'python-3.14.10', 'Lib', 'site-packages', 'av-16.1.0.dist-info'));
   fs.writeFileSync(path.join(built, 'python314._pth'), '.\n');
   return { root, source, built, digest: desktopRuntimePaths(root, '').digest };
 }
@@ -40,6 +41,7 @@ function stagingClone() {
   fs.writeFileSync(path.join(payload, 'python-3.14.10', 'python.exe'), 'staged-python');
   fs.writeFileSync(path.join(payload, 'python-3.14.10', 'python314.dll'), 'dll');
   fs.mkdirSync(path.join(payload, 'python-3.14.10', 'Lib', 'site-packages', 'pillow-13.0.0.dist-info'), { recursive: true });
+  fs.mkdirSync(path.join(payload, 'python-3.14.10', 'Lib', 'site-packages', 'av-16.1.0.dist-info'));
   fs.writeFileSync(path.join(payload, 'python314._pth'), '.\n');
   fs.writeFileSync(path.join(payload, 'host.exe'), 'staged-host');
   fs.mkdirSync(path.join(staging, 'standalone_desktop'));

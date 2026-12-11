@@ -28,11 +28,11 @@ after(async () => {
   await fixture?.close();
 });
 
-async function openConsole(viewport) {
+async function openConsole(viewport, lang = 'en') {
   // Each test measures the calls its own page made.
   fixture.calls.length = 0;
   const page = await browser.newPage({ viewport });
-  await page.goto(`${fixture.base}/?lang=en&theme=dark`);
+  await page.goto(`${fixture.base}/?lang=${lang}&theme=dark`);
   await page.waitForSelector('[data-minato-console="operations"]');
   await page.waitForSelector('.minato-canvas');
   return page;
@@ -579,6 +579,78 @@ test('an issue the workbench never recorded comes back with the reason', async (
       'a dismissal the workbench did not record must not look like it worked');
   } finally {
     fixture.state.dismissStatus = 200;
+    await page.close();
+  }
+});
+
+
+test('announcements sit in their own full-width panel, clear of the issues panel', async () => {
+  fixture.state.announcements = ['Bridge notice one', 'Bridge notice two'];
+  fixture.state.issues = [];
+  const page = await openConsole({ width: 1280, height: 800 });
+  try {
+    const announcements = page.locator('[data-minato-panel="announcements"]');
+    await announcements.waitFor();
+    assert.equal(await announcements.locator('h2').innerText(), 'Announcements');
+    assert.equal(await announcements.locator('.minato-panel-count').innerText(), '2');
+    assert.deepEqual(
+      await announcements.locator('li').allInnerTexts(),
+      ['Bridge notice one', 'Bridge notice two'],
+    );
+
+    const issues = page.locator('[data-minato-panel="issues"]');
+    assert.equal(await issues.locator('.minato-announcement-list').count(), 0);
+    assert.equal(await issues.locator('li').count(), 0);
+    assert.equal(await issues.locator('.minato-panel-count').innerText(), '0');
+    assert.match(await issues.innerText(), /No open issues\./);
+    assert.doesNotMatch(await issues.innerText(), /Bridge notice/);
+
+    const [top, bottom] = [await announcements.boundingBox(), await issues.boundingBox()];
+    assert.ok(top.y + top.height <= bottom.y + 1, 'the announcements end before the issues begin');
+    assert.ok(Math.abs(top.width - bottom.width) <= 1, 'both panels share the console row width');
+    assert.ok(top.x + top.width <= 1281, 'the panel stays inside the viewport');
+  } finally {
+    fixture.state.announcements = [];
+    fixture.state.issues = null;
+    await page.close();
+  }
+});
+
+test('a phone shows the announcements separately, in the console language', async () => {
+  fixture.state.announcements = ['桥接公告'];
+  fixture.state.issues = [];
+  const page = await openConsole({ width: 390, height: 844 }, 'zh-CN');
+  try {
+    const announcements = page.locator('[data-minato-panel="announcements"]');
+    await announcements.waitFor();
+    assert.equal(await announcements.locator('h2').innerText(), '公告');
+    assert.equal(await announcements.locator('.minato-panel-count').innerText(), '1');
+    assert.equal(await announcements.locator('li').first().innerText(), '桥接公告');
+
+    const issues = page.locator('[data-minato-panel="issues"]');
+    assert.doesNotMatch(await issues.innerText(), /桥接公告/);
+
+    const [top, bottom] = [await announcements.boundingBox(), await issues.boundingBox()];
+    assert.ok(top.y + top.height <= bottom.y + 1);
+    assert.ok(top.x >= 0 && top.x + top.width <= 391, 'the panel fits the phone width');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflow <= 1, `no sideways scroll on a phone (overflow ${overflow}px)`);
+  } finally {
+    fixture.state.announcements = [];
+    fixture.state.issues = null;
+    await page.close();
+  }
+});
+
+test('a console with no announcements renders no announcements panel at all', async () => {
+  fixture.state.announcements = [];
+  fixture.state.issues = [];
+  const page = await openConsole({ width: 1280, height: 800 });
+  try {
+    assert.equal(await page.locator('[data-minato-panel="announcements"]').count(), 0);
+    assert.equal(await page.locator('[data-minato-panel="issues"]').count(), 1);
+  } finally {
+    fixture.state.issues = null;
     await page.close();
   }
 });

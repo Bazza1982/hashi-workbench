@@ -261,6 +261,26 @@
   min-width: 0;
 }
 
+/* A phone cannot hold the agent identity and five action icons on one line:
+   the name was squeezed to "An…" while empty space sat below. Below the phone
+   breakpoint the identity owns the first line and the actions take their own
+   line; the desktop header stays a single row. */
+@media (max-width: 768px) {
+  .panel-heading-row {
+    flex-wrap: wrap;
+    row-gap: var(--ui-space-2);
+  }
+
+  .panel-heading-row > .title {
+    flex: 1 0 100%;
+  }
+
+  .panel-heading-row > .call-entry-buttons,
+  .panel-heading-row > .chat-agent-more-button {
+    margin-inline-start: 0;
+  }
+}
+
 .chat-agent-more-button {
   display: inline-flex;
   width: var(--ui-target-size-minimum);

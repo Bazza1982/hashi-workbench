@@ -91,10 +91,12 @@ export default function RemoteDesktopMode({ connectionId, connectionScope, langu
   const [state, setState] = useState({ targets: [], busy: true });
   const [diagnostics, setDiagnostics] = useState(null);
   const [refreshProfile, setRefreshProfile] = useState('auto'), [profileNotice, setProfileNotice] = useState(false);
+const [resolution, setResolution] = useState('auto');
   const displayPreferenceKey = binding => desktopDisplayPreferenceKey(connectionId, connectionScope, binding);
   const controlPlacementKey = desktopControlPlacementKey(connectionId, connectionScope, state.session?.binding);
   const client = useMemo(() => new RemoteDesktopClient(createRemoteDesktopApi({ connectionId }), setState, {
     small: mobile,
+    local: connectionId === LOCAL_DESKTOP,
     autoControl: true,
     selectDisplays: (displays, binding) => readDisplaySelection(localStorageOrNull(), displayPreferenceKey(binding), displays),
     onDisplaySelection: (displayIds, binding) => writeDisplaySelection(localStorageOrNull(), displayPreferenceKey(binding), displayIds),
@@ -170,6 +172,7 @@ export default function RemoteDesktopMode({ connectionId, connectionScope, langu
     : '';
   const computerName = (state.targets?.length === 1 && state.targets[0].instance_id) || connectionId || text.unknownComputer;
   const connectionStatus = readOnly || !connectionId ? text.disconnected
+    : state.error === 'desktop_locked' ? text.screenLocked
     : state.error && state.session && state.inputPaused ? text.reconnecting
       : state.error && !state.inputPaused ? text.connectionFailed
         : state.busy || (state.session && !state.blob && !state.frame) ? text.busy
@@ -349,22 +352,27 @@ export default function RemoteDesktopMode({ connectionId, connectionScope, langu
       <option value={IME_PASSTHROUGH}>{text.imePassThrough}</option>
       <option value={IME_LOCAL} disabled={imeLocked}>{text.imeLocal}</option>
     </select></label>
+    <label>{text.resolution}<select aria-label={text.resolution} value={resolution} title={text.resolutionHelp}
+      onChange={e => { setResolution(e.target.value); client?.setMaxSize(e.target.value); }}>
+      <option value="auto">{text.resolutionAuto}</option><option value="full">{text.resolutionFull}</option>
+      <option value="hd">{text.resolutionHd}</option><option value="compact">{text.resolutionCompact}</option>
+    </select></label>
     <label>{text.speed}<select value={refreshProfile} onChange={e => { setProfileNotice(false); setRefreshProfile(e.target.value); client.setRefreshProfile(e.target.value); }}>
       <option value="auto">{text.auto}</option><option value="economy">{text.economy}</option><option value="standard">{text.standard}</option><option value="smooth">{text.smooth}</option><option value="ultra_smooth">{text.ultraSmooth}</option>
     </select></label>
-    {/* Engine tiers: Classic and Turbo Tiles are real, tiers 2 and 3 are
-        reserved placeholders. A tier the connection cannot run stays in the
-        list but cannot be picked, so the selector never lies. */}
+    {/* Offer the capture tiers negotiated for this session. */}
     <label>{text.engine}<select value={state.engine || 'classic'} onChange={e => client.setEngine(e.target.value)}>
       {engineTiers({
-        turboTiles: state.transport === 'websocket' && state.engineSupport?.turboTiles === true,
-        gpuVideo: state.transport === 'websocket' && gpuVideoReady === true && state.engineSupport?.gpuVideo === true,
+        turboTiles: state.engineSupport?.turboTiles === true,
+        gpuVideo: gpuVideoReady === true && state.engineSupport?.gpuVideo === true
+          && (state.transport === 'websocket' || state.session?.engine_modes?.includes('gpu_video')),
       }).map(tier => (
         <option key={tier.id} value={tier.id} disabled={!tier.available}>
           {tier.reserved ? text.engineReserved.replace('{tier}', String(tier.reserved)) : text[tier.label]}
         </option>
       ))}
     </select></label>
+    {!state.engineSupport?.turboTiles ? <span className="vd-hint" role="status" data-engine-reason="turbo-unavailable">{text.engineCaptureNoTurbo}</span> : null}
     <span className="vd-hud" role="status" aria-live="off" title={text.engineHud}>
       {hudText(state.hud)}
     </span>
@@ -555,7 +563,7 @@ export default function RemoteDesktopMode({ connectionId, connectionScope, langu
           storage={localStorageOrNull()}
           fullscreen={fullscreen}
           dragActive={dragging}
-          tone={state.error || state.viewError ? 'error' : state.inputPaused ? 'idle' : state.controlling ? 'live' : 'ok'}
+          tone={state.error && state.error !== 'desktop_locked' || state.viewError ? 'error' : state.inputPaused ? 'idle' : state.controlling ? 'live' : 'ok'}
           onExit={toggleDesktopFullscreen} onCollapse={() => { setTyping(false); setDisplayPickerOpen(false); }}
           onInteract={() => { client.input({kind:'reset'}); setDragging(false); }} />
       </div>

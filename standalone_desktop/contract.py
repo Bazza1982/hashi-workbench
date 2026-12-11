@@ -16,7 +16,7 @@ PREVIEW_MAX_BYTES = 40 * 1024
 PREVIEW_INTERVAL = 2.0
 PREVIEW_TTL_MS = 4000
 PIN_FIELDS = ("instance_id", "capability_id", "device_id", "user_session_id", "worker_generation")
-MAX_FRAME_BYTES = 512 * 1024
+MAX_FRAME_BYTES = 2 * 1024 * 1024
 ULTRA_FRAME_BYTES = 256 * 1024
 ULTRA_BYTES_PER_SECOND = 4 * 1024 * 1024
 MAX_TEXT = 4096
@@ -93,7 +93,7 @@ def preview_options(value) -> dict:
 
 
 def view_options(value) -> dict:
-    v = fields(value, {"display_id", "display_ids", "small", "crop", "sequence"})
+    v = fields(value, {"display_id", "display_ids", "small", "crop", "sequence", "max_width", "max_height"})
     single, multiple = "display_id" in v, "display_ids" in v
     if single == multiple:
         raise DesktopError("desktop_invalid_display")
@@ -114,13 +114,21 @@ def view_options(value) -> dict:
         selection = {"display_ids": sorted(display_ids)}
     if "small" in v and not isinstance(v["small"], bool):
         raise DesktopError("desktop_invalid_size")
+    # A caller may cap the picture it receives. Both bounds travel together:
+    # one without the other would silently stretch the frame.
+    bounds = None
+    if "max_width" in v or "max_height" in v:
+        if "max_width" not in v or "max_height" not in v:
+            raise DesktopError("desktop_invalid_size")
+        bounds = (integer(v["max_width"], 320, 3840), integer(v["max_height"], 240, 2160))
     crop = v.get("crop") or {"x": 0, "y": 0, "width": 1, "height": 1}
     crop = fields(crop, {"x", "y", "width", "height"}, {"x", "y", "width", "height"})
     crop = {k: unit(n) for k, n in crop.items()}
     if crop["width"] < .05 or crop["height"] < .05 or crop["x"] + crop["width"] > 1.000001 or crop["y"] + crop["height"] > 1.000001:
         raise DesktopError("desktop_invalid_crop")
     sequence = {"sequence": integer(v["sequence"], 1, 2**53 - 1)} if "sequence" in v else {}
-    return {**selection, "small": v.get("small", False), "crop": crop, **sequence}
+    size = {"max_width": bounds[0], "max_height": bounds[1]} if bounds else {}
+    return {**selection, "small": v.get("small", False), "crop": crop, **size, **sequence}
 
 
 def validate_input(value) -> dict:

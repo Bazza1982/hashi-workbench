@@ -108,3 +108,27 @@ test('a legacy string report also reconfigures the existing stream', async () =>
   assert.equal(client.state.engine, 'turbo_tiles');
   assert.deepEqual(asked, ['turbo_tiles']);
 });
+
+test('the picker ceiling reaches a local capture and never a remote binding', () => {
+  const make = (options) => new RemoteDesktopClient(async () => ({ meta: {} }), () => {}, options);
+  const local = make({ local: true, maxSizeMode: 'full' });
+  // The native adapter answers 1080p now, so the top preset asks for it.
+  assert.deepEqual(local.maxSizeOptions(), { max_width: 1920, max_height: 1080 });
+  local.maxSizeMode = 'compact';
+  assert.deepEqual(local.maxSizeOptions(), { max_width: 960, max_height: 540 });
+  // A remote binding has its own contract; sending an unknown view field there
+  // would be rejected by the peer.
+  const remote = make({ local: false, maxSizeMode: 'full' });
+  assert.deepEqual(remote.maxSizeOptions(), {}, 'a remote profile never sees the local ceiling');
+  const previous = { width: globalThis.innerWidth, height: globalThis.innerHeight };
+  globalThis.innerWidth = 1000;
+  globalThis.innerHeight = 700;
+  try {
+    const auto = make({ local: true });
+    auto.maxSizeMode = 'auto';
+    assert.deepEqual(auto.maxSizeOptions(), { max_width: 1000, max_height: 700 });
+  } finally {
+    globalThis.innerWidth = previous.width;
+    globalThis.innerHeight = previous.height;
+  }
+});

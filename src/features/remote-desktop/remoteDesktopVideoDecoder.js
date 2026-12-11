@@ -13,6 +13,7 @@ export function isVideoFrameType(type) {
 
 export function videoCodecOf(contentType, meta = {}) {
   const named = String(meta.codec || '').toLowerCase();
+  if (named === 'h264' && /^avc1\.[0-9a-f]{6}$/i.test(meta.codec_string || '')) return meta.codec_string;
   if (CODECS[named]) return CODECS[named];
   const type = String(contentType || '').split(';')[0].trim().toLowerCase();
   if (type === 'video/h264') return CODECS.h264;
@@ -89,26 +90,30 @@ export class RemoteDesktopVideoDecoder {
 
   paint(frame) {
     const canvas = this.canvas || (this.canvas = this.canvasFactory());
-    canvas.width = frame.displayWidth || frame.codedWidth;
-    canvas.height = frame.displayHeight || frame.codedHeight;
+    const width = frame.displayWidth || frame.codedWidth;
+    const height = frame.displayHeight || frame.codedHeight;
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
     const context = canvas.getContext('2d');
-    if (!context) { this.reason = 'decode_failed'; this.fail(); return; }
-    context.drawImage(frame, 0, 0, canvas.width, canvas.height);
-    if (typeof frame.close === 'function') frame.close();
+    try {
+      if (!context) { this.reason = 'decode_failed'; this.fail(); return; }
+      context.drawImage(frame, 0, 0, width, height);
+    } finally { frame.close?.(); }
+    if (this.pending?.returnCanvas) { this.resolve({ canvas }); return; }
     this.toBlob(canvas, blob => { blob ? this.resolve(blob) : (this.reason = 'decode_failed', this.fail()); });
   }
 
   resolve(blob) { const pending = this.pending; this.pending = null; if (pending) pending.resolve(blob); }
   fail() { const pending = this.pending; this.pending = null; if (pending) pending.resolve(null); }
 
-  async decode(bytes, { codec, keyframe = false } = {}) {
+  async decode(bytes, { codec, keyframe = false, returnCanvas = false } = {}) {
     this.reason = '';
     if (!this.supported || !codec || !bytes || !bytes.length || bytes.length > MAX_VIDEO_BYTES) { this.reason = 'client_cannot_decode'; return null; }
     if (!keyframe && this.codec !== codec) { this.reason = 'awaiting_keyframe'; return null; }
     const Chunk = globalThis.EncodedVideoChunk;
     if (typeof Chunk !== 'function') { this.reason = 'client_cannot_decode'; return null; }
     try { this.configure(codec); } catch { this.reason = 'client_cannot_decode'; return null; }
-    const result = new Promise(resolve => { this.pending = { resolve }; });
+    const result = new Promise(resolve => { this.pending = { resolve, returnCanvas }; });
     try {
       this.decoder.decode(new Chunk({ type: keyframe ? 'key' : 'delta', timestamp: this.timestamp++, data: bytes }));
     } catch { this.reason = 'decode_failed'; this.fail(); return null; }
@@ -118,13 +123,14 @@ export class RemoteDesktopVideoDecoder {
   }
 }
 
-export async function decodeVideoFrame({ contentType, bytes, meta, decoder }) {
+export async function decodeVideoFrame({ contentType, bytes, meta, decoder, returnCanvas = false }) {
   if (!isVideoFrameType(contentType)) return null;
   const codec = videoCodecOf(contentType, meta);
   const payload = bytes && bytes.length && bytes.length <= MAX_VIDEO_BYTES ? bytes : null;
   if (!payload || !codec || !decoder) return { meta: degrade(meta, 'client_cannot_decode'), blob: null };
-  let blob = null;
-  try { blob = await decoder.decode(payload, { codec, keyframe: meta?.keyframe === true }); } catch { blob = null; }
-  if (blob) return { meta, blob };
+  let decoded = null;
+  try { decoded = await decoder.decode(payload, { codec, keyframe: meta?.keyframe === true, ...(returnCanvas ? { returnCanvas } : {}) }); } catch {}
+  if (decoded?.canvas) return { meta, frame: decoded, blob: null };
+  if (decoded) return { meta, blob: decoded };
   return { meta: degrade(meta, decoder.reason || 'decode_failed'), blob: null };
 }

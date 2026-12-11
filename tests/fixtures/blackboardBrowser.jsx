@@ -11,6 +11,14 @@ import { getBlackboardText } from '../../src/features/blackboard/blackboardText.
 // the Blackboard mode that replaces it when an entry is active. The mode itself
 // is the real component with its real client and real bridge.
 function Harness() {
+  // The harness renders the real component; the reader language comes from the
+  // page URL so a test can prove the chrome is fully localised.
+  const params = new URLSearchParams(window.location.search);
+  const language = params.get('language') || 'en';
+  // The phone entry hands the mode a Workbench connection name, not the HASHI
+  // instance behind it; this lets a test drive that exact prop value.
+  const connectionAlias = params.get('instance') || '';
+  const text = getBlackboardText(language);
   const { entry, exit } = useBlackboardEntry();
   useEffect(() => installBlackboardLinkInterception(), []);
 
@@ -33,11 +41,11 @@ function Harness() {
         </section>
       ) : null}
       {open ? (
-        <BlackboardBoundary text={getBlackboardText('en')} onExit={close}>
+        <BlackboardBoundary text={text} onExit={close}>
           <BlackboardMode
-            instance={entry ? entry.instance : ''}
+            instance={connectionAlias || (entry ? entry.instance : '')}
             blackboardId={entry ? entry.blackboardId : ''}
-            language="en"
+            language={language}
             onExit={close}
           />
         </BlackboardBoundary>

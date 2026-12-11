@@ -1,6 +1,8 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium, expect } from '@playwright/test';
@@ -8,11 +10,13 @@ import express from 'express';
 import sharp from 'sharp';
 import { createRemoteDesktopProxy } from '../../../server/remote_desktop_proxy.js';
 import { attachRemoteDesktopStream } from '../../../server/remote_desktop_stream.js';
+import { StandaloneDesktopService } from '../../../server/standalone_desktop.js';
 
 let browser;
 let server;
 let address;
 let liveStream;
+let hardwareDesktop;
 const turboProbeFailures = [];
 const gatewayFrames = [];
 // Frames this machine's own desktop served, and the tiers its worker can
@@ -39,11 +43,14 @@ async function configureLiveDesktop(app) {
     { headers: { 'Content-Type': 'application/json' } });
 
   let remoteSessions = 0;
+  const standalone = () => localEngines === 'standalone';
   function operation(body, remote) {
     if (operationStatus) return Response.json({ ok: false, error_code: 'desktop_unavailable', retryable: true }, { status: operationStatus });
     if (body.operation === 'targets') return json({ targets: [target] });
     if (body.operation === 'open') return json({ session_id: remote ? `remote-session-${++remoteSessions}` : 'local-session',
-      binding: target, displays: displayRows(), display_revision: 'layout-a' });
+      binding: target, displays: displayRows(), display_revision: 'layout-a',
+      ...(!remote && standalone() ? { engine_modes: ['classic', 'turbo_tiles'] } : {}),
+    });
     if (body.operation === 'view') return json({ view_revision: 'view-a' });
     if (body.operation === 'control') return json({ controlling: body.mode !== 'release', lease_id: 'lease-a' });
     if (body.operation !== 'frame') return json({ closed: true });
@@ -64,7 +71,10 @@ async function configureLiveDesktop(app) {
       const { status, error_code, retryable } = turboProbeFailures.shift();
       return Response.json({ ok: false, error_code, retryable }, { status });
     }
-    const delta = turbo && !gpuFallback && Boolean(body.after_frame);
+    const standalonePath = !remote && standalone();
+    const delta = turbo && !gpuFallback && (standalonePath
+      ? ['turbo-frame', 'turbo-patch'].includes(body.after_frame)
+      : Boolean(body.after_frame));
     const frameId = gpuFallback ? 'gpu-fallback-frame' : !turbo ? 'classic-frame' : delta ? 'turbo-patch' : 'turbo-frame';
     const unchanged = body.after_frame === frameId;
     const payload = gpuFallback ? gpuFallbackFrame : delta ? patch : classic;
@@ -73,14 +83,14 @@ async function configureLiveDesktop(app) {
     if (gpuFallback) {
       metadata.engine = { requested: 'gpu_video', engine: 'turbo_tiles', fallback_reason: 'encoder_side_not_ready' };
     }
-    if (turbo) {
+    if (turbo || standalonePath) {
       metadata.encoding = unchanged ? 'unchanged' : delta ? 'tiles' : 'keyframe';
       metadata.payload_length = unchanged ? 0 : payload.length;
       metadata.patches = unchanged ? [] : [{ x: delta ? 32 : 0, y: delta ? 32 : 0,
         width: delta ? 32 : size, height: delta ? 32 : size, offset: 0, length: payload.length, mime: 'image/jpeg' }];
     }
     return new Response(unchanged ? null : payload, { status: unchanged ? 204 : 200,
-      headers: { 'Content-Type': turbo ? 'application/octet-stream' : 'image/jpeg',
+      headers: { 'Content-Type': turbo && (!standalonePath || delta) ? 'application/octet-stream' : 'image/jpeg',
         'X-Desktop-Meta': JSON.stringify(metadata) } });
   }
 
@@ -92,7 +102,8 @@ async function configureLiveDesktop(app) {
     } },
     connectionKeyFor: () => 'a'.repeat(64),
     installation: { key: 'b'.repeat(64), resolve: async () => ({ connection: local, target }) },
-    localBackend: { request: async (body) => operation(body, false) },
+    localBackend: { request: async (body, binding) => hardwareDesktop
+      ? hardwareDesktop.request(body, binding) : operation(body, false) },
     enabled: true,
   });
   app.get('/api/remotedesktop/capabilities', (_req, res) => (capabilitiesStatus === 200
@@ -196,16 +207,33 @@ test('a stale tier value cannot be forced on and the HUD states its own units', 
   assert.deepEqual(pageErrors, []);
 });
 
-test('HTTP can probe a supported endpoint and keeps the Turbo option disabled', async t => {
-  const { page, pageErrors } = await openToolbar(t, '?turbo');
-  const select = engineSelect(page);
-  await select.waitFor({ state: 'visible', timeout: 5000 });
-  // The tower stays Classic until someone asks for Turbo.
-  assert.equal(await select.inputValue(), 'classic');
-  await page.waitForFunction(() => window.desktopTest.calls.some((call) => call.engine_mode === 'turbo_tiles'));
-  assert.equal(await select.locator('option[value="turbo_tiles"]').evaluate((option) => option.disabled), true);
-  assert.equal(await select.inputValue(), 'classic');
-  assert.deepEqual(pageErrors, []);
+test('local HTTP selects Turbo and paints its tile over the JPEG baseline', async t => {
+  localEngines = 'standalone';
+  capabilitiesStatus = 503;
+  localFrames.length = 0;
+  try {
+    const { page, pageErrors } = await openToolbar(t, '?live');
+    const select = engineSelect(page);
+    await expect.poll(() => select.locator('option[value="turbo_tiles"]').evaluate(option => option.disabled)).toBe(false);
+    assert.equal(await select.locator('option[value="gpu_video"]').evaluate(option => option.disabled), true);
+    await select.selectOption('turbo_tiles');
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector('.vd-surface canvas');
+      if (!canvas || canvas.width !== 64) return false;
+      const ctx = canvas.getContext('2d');
+      const untouched = ctx.getImageData(4, 4, 1, 1).data;
+      const updated = ctx.getImageData(48, 48, 1, 1).data;
+      return untouched[0] > 30 && untouched[0] < 70 && updated[0] > 175 && updated[1] < 40;
+    });
+    assert.equal(await select.inputValue(), 'turbo_tiles');
+    assert.ok(localFrames.some(frame => frame.engine_mode === 'turbo_tiles'
+      && frame.patch_capable && frame.after_frame === 'turbo-frame'));
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    capabilitiesStatus = 200;
+    localEngines = 'classic';
+    localFrames.length = 0;
+  }
 });
 
 test('an older endpoint keeps Turbo disabled and never reports a fallback', async t => {
@@ -362,3 +390,109 @@ test('a display switch keeps the tier the binding settled on', async t => {
     localFrames.length = 0;
   }
 });
+
+test('the picture preset is offered next to the speed picker and remembers the choice', async t => {
+  const { page } = await openToolbar(t);
+  const select = page.locator('select:has(option[value="compact"])');
+  await select.waitFor({ state: 'visible', timeout: 5000 });
+  const options = await select.locator('option').evaluateAll(nodes => nodes.map(node => ({ value: node.value, label: node.textContent })));
+  assert.deepEqual(options.map(option => option.value), ['auto', 'full', 'hd', 'compact']);
+  assert.equal(options[0].label, 'Auto · fit window');
+  assert.equal(options[1].label, 'Sharp · 1920×1080');
+  for (const value of ['full', 'compact', 'auto']) {
+    await select.selectOption(value);
+    assert.equal(await select.inputValue(), value);
+  }
+});
+
+
+function startHardwareDesktop(t, executable) {
+  const fixture = fileURLToPath(new URL('../../../tests/fixtures/standalone_desktop_gpu_bridge.py', import.meta.url));
+  const child = spawn(executable, ['-B', '-u', fixture], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  const pending = new Map();
+  const lines = createInterface({ input: child.stdout });
+  let diagnostics = '';
+  let sequence = 0;
+  let alive = true;
+  const frames = [];
+  child.stderr.on('data', bytes => { diagnostics = (diagnostics + bytes).slice(-4000); });
+  function fail(error) {
+    alive = false;
+    for (const { reject } of pending.values()) reject(error);
+    pending.clear();
+  }
+  child.on('error', fail);
+  child.on('exit', code => fail(new Error('GPU fixture exited ' + code + ': ' + diagnostics)));
+  lines.on('line', line => {
+    const { id, result, error, status } = JSON.parse(line);
+    const waiter = pending.get(id);
+    pending.delete(id);
+    if (result?.meta) {
+      frames.push([result.meta.frame_id, result.meta.width, result.meta.height, result.meta.engine]);
+      if (frames.length > 100) frames.shift();
+    }
+    if (error) waiter?.reject(Object.assign(new Error(error), { code: error, status }));
+    else waiter?.resolve(result);
+  });
+  t.after(() => { lines.close(); child.stdin.end(); child.kill(); });
+  return {
+    frames,
+    epoch: 1,
+    start: async () => {},
+    isAlive: () => alive,
+    invoke: async (_selection, operation, args, actor, session_id) => {
+      assert.ok(alive, diagnostics);
+      const id = ++sequence;
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+        child.stdin.write(JSON.stringify({ id, operation, args, actor, session_id }) + '\n');
+      });
+    },
+  };
+}
+
+for (const transport of ['http', 'websocket']) {
+  test('local ' + transport + ' decodes the hardware H.264 frame and follows picture sizing', {
+    skip: !process.env.WB_GPU_TEST_PYTHON,
+  }, async t => {
+    const worker = startHardwareDesktop(t, process.env.WB_GPU_TEST_PYTHON);
+    hardwareDesktop = new StandaloneDesktopService({ installation: {}, worker });
+    capabilitiesStatus = transport === 'http' ? 503 : 200;
+    try {
+      const { page, pageErrors, sockets } = await openToolbar(t, '?live');
+      const engine = engineSelect(page);
+      await expect.poll(() => engine.locator('option[value="gpu_video"]').evaluate(option => option.disabled)).toBe(false);
+      await engine.selectOption('gpu_video');
+      const canvas = page.locator('.vd-surface canvas');
+      const samples = () => canvas.evaluate(node => {
+        const context = node.getContext('2d');
+        const red = context.getImageData(8, 8, 1, 1).data;
+        const green = context.getImageData(node.width - 8, node.height - 8, 1, 1).data;
+        return { width: node.width, height: node.height, colors: red[0] > 150 && red[1] < 95 && green[1] > 150 && green[0] < 95 };
+      });
+      const receivedGpu = width => worker.frames.some(frame => frame[1] === width && frame[3]?.engine === 'gpu_video');
+      await expect.poll(() => receivedGpu(1280)).toBe(true);
+      await expect.poll(samples).toEqual({ width: 1280, height: 720, colors: true });
+      const picture = page.getByRole('combobox', { name: 'Picture' });
+      await picture.selectOption('compact');
+      await expect.poll(() => receivedGpu(960)).toBe(true);
+      await expect.poll(samples).toEqual({ width: 960, height: 540, colors: true });
+      await picture.selectOption('full');
+      await expect.poll(() => receivedGpu(1920)).toBe(true);
+      await expect.poll(samples).toEqual({ width: 1920, height: 1080, colors: true });
+      await picture.selectOption('auto');
+      await page.setViewportSize({ width: 1600, height: 1000 });
+      await expect.poll(() => receivedGpu(1600)).toBe(true);
+      await expect.poll(samples).toEqual({ width: 1600, height: 900, colors: true });
+      await page.setViewportSize({ width: 3840, height: 2160 });
+      await expect.poll(() => receivedGpu(3840)).toBe(true);
+      await expect.poll(samples).toEqual({ width: 3840, height: 2160, colors: true });
+      assert.equal(await engine.inputValue(), 'gpu_video', JSON.stringify(worker.frames.slice(-20)));
+      assert.equal(sockets.length > 0, transport === 'websocket');
+      assert.deepEqual(pageErrors, []);
+    } finally {
+      hardwareDesktop = null;
+      capabilitiesStatus = 200;
+    }
+  });
+}

@@ -18,3 +18,24 @@ errors remain visible and cannot be reported as successful connection/frame
 delivery. Screen/input ownership and permission checks are unchanged. The
 label-only frontend refusal and native admission regression are qualified
 separately from physical Windows screen acceptance.
+
+The local Worker declares the capture modes in its open response. Turbo Tiles
+can use HTTP polling as well as the stream. For an HTTP viewer that declares
+patch support, the full JPEG keyframe establishes the canvas for subsequent
+tiles. A delta for a different view triggers a fresh keyframe. The local
+Worker advertises the modes it can actually encode.
+
+GPU Video is available when the local Worker's H.264 hardware probe succeeds
+and the browser supports AVC. The Worker encodes independent Annex B
+keyframes with the first usable NVIDIA, AMD or Intel encoder. The browser
+draws decoded frames directly. A missing encoder or decoder falls back to
+Turbo Tiles. The Windows build packages the pinned PyAV wheel and the
+upstream notices carried in it. Picture presets and Auto apply to both
+transports without opening a new desktop session. Auto follows the viewport
+and device pixel ratio within the local 3840x2160 capture ceiling.
+
+The hardware browser acceptance uses the packaged interpreter and isolated
+synthetic capture so it can exercise the hardware encoder without capturing
+a user's desktop. Set the test process's WB_GPU_TEST_PYTHON to that interpreter
+and run the remoteDesktopEngine browser suite. Physical monitor acceptance
+requires the target installation and its actual displays.

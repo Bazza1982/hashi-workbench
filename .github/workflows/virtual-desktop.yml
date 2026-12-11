@@ -25,7 +25,7 @@ jobs:
       env:
         HASHI_WORKBENCH_DESKTOP_TEST_BROWSER: webkit
     - run: node --test server/operation_failure_details.test.js
-    - run: node --test src/layoutPolicy.test.js src/features/mobile-workbench/mobileLayoutPolicy.test.js src/features/ui-experience/pwaPolicy.test.js tests/workbench_mobile_recovery.test.mjs
+    - run: node --test src/layoutPolicy.test.js src/features/mobile-workbench/mobileLayoutPolicy.test.js src/features/ui-experience/pwaPolicy.test.js tests/workbench_mobile_recovery.test.mjs tests/mobile_settings_entries.test.mjs
     - run: npm run build
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
