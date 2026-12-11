@@ -73,6 +73,7 @@ root.render(location.search.includes('strict=1') ? <StrictMode>{app}</StrictMode
 const bundle = await build({
   stdin: { contents: entry, loader: 'jsx', resolveDir: root },
   bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
+  loader: { '.css': 'empty' },
   define: { 'process.env.NODE_ENV': '"development"' },
 });
 const css = (await Promise.all([
