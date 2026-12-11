@@ -5,6 +5,7 @@ import {fileLibraryText,fileLibraryFailureText} from './fileLibraryText.js';
 import {LibraryFilters,LibrarySettings,LibraryDetails} from './FileLibraryControls.jsx';
 import {FileLibraryPreviewPane} from './FileLibraryPreview.jsx';
 import {FileLibraryPlayer,FileLibrarySource} from './FileLibraryMedia.jsx';
+import {saveBlob,fetchSave} from './fileLibraryDownload.js';
 import {shareRequest,shareMutation} from './fileShareClient.js';
 import {allLibraryFiles,resumeLibraryUpload,runLibraryBatch} from './fileLibraryClient.js';
 import {deviceFileCopies,saveDeviceFileCopy,removeDeviceFileCopy,releaseFileShareDeviceContent,updateDeviceFilePosition} from './fileLibraryOffline.js';
@@ -24,19 +25,7 @@ function useLibraryNarrowView(){const [narrow,setNarrow]=useState(()=>window.mat
 const defaults={view:'all',q:'',sort:'newest',offset:0,limit:60};
 function viewPreferences(){try{const raw=JSON.parse(sessionStorage.getItem('workbench.file-library-view.v1')||'{}');return raw&&typeof raw==='object'?raw:{};}catch{return {};}}
 const fieldName={kind:'type',agent_identity:'agent',connection_id:'source',content_status:'content',min_size:'sizeFrom',max_size:'sizeTo',min_duration:'durationFrom',max_duration:'durationTo'};
-/** Hands a fetched body to the browser as a file. */
-function saveBlob(blob,name) {
- const url=URL.createObjectURL(blob),link=document.createElement('a');
- link.href=url;link.download=name||'download';document.body.append(link);link.click();link.remove();
- setTimeout(()=>URL.revokeObjectURL(url),60000);
-}
-/** Fetches first and only then saves: a refusal must be reported in place, never by navigating the page to
- *  it, because an installed (PWA) window has no way back from a bare JSON body. */
-async function fetchSave(url,name,init) {
- const response=await fetch(url,{credentials:'same-origin',...(init||{})});
- if(!response.ok){let detail='';try{const data=await response.json();detail=data?.message||data?.error||'';}catch{}throw new Error(detail||'download_failed');}
- saveBlob(await response.blob(),name);
-}
+
 export function FileLibraryMode({initialLibrary,language='en',agents=[],connectionId,onBack,onSendToAgent,onSendToCanvas}) {
  const baseText=fileShareText(language),text=fileLibraryText(language),narrow=useLibraryNarrowView();
  const [expanded,setExpanded]=useState(false);

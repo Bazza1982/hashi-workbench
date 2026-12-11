@@ -331,6 +331,9 @@ test('a document trashed while its preview is still parsing is not published', a
   release.gate = new Promise(resolve => { release.open = resolve; });
   const calls = [];
   const gateway = {
+    // The origin has to be nameable for its bytes to be served at all, so this stand-in answers like the
+    // real gateway does instead of leaving the identity unknown.
+    async verifiedInstanceId() { return origin.instance_id; },
     async request(apiPath, init = {}, connectionId) {
       calls.push({ apiPath, connectionId });
       await release.gate;
@@ -548,14 +551,33 @@ test('an origin that reports another instance is still refused', async t => {
   assert.equal((await response.json()).error_code, 'fileshare_source_unavailable');
 });
 
-test('a gateway that cannot name the instance does not turn a good file into a refusal', async t => {
+test('an origin that cannot be verified is refused with a retryable status on every entry', async t => {
   const { store, registry, origin } = fixture(t);
-  const { gateway } = fakeGateway(t, { instance: null });
+  const { gateway, calls } = fakeGateway(t, { instance: null });
   const base = await serve(t, { store, registry, gateway });
   const indexed = store.indexOrigin(origin);
-  const response = await fetch(base + '/files/' + indexed.file_id + '/content');
-  assert.equal(response.status, 200);
-  await response.arrayBuffer();
+  // Pinning the row's configuration binding is not the same as knowing which instance answered: without a
+  // verified identity every door has to stay shut, with a status the caller may retry.
+  for (const suffix of ['/content', '/content?download=1', '/preview']) {
+    const response = await fetch(base + '/files/' + indexed.file_id + suffix);
+    assert.equal(response.status, 503, suffix + ' must not be served while the origin is unverified');
+    const body = await response.json();
+    assert.equal(body.error_code, 'fileshare_source_unverified', suffix);
+  }
+  // A matching validator cannot shortcut the check either: a 304 would answer from metadata alone.
+  const conditional = await fetch(base + '/files/' + indexed.file_id + '/content',
+    { headers: { 'if-none-match': '"whatever"' } });
+  assert.equal(conditional.status, 503, 'a conditional read must not answer 304 on an unverified origin');
+  await conditional.arrayBuffer();
+  assert.equal(calls.length, 0, 'nothing may be asked of an origin we cannot name');
+  // A thumbnail is a private derivative, so it is refused as well rather than replaced by a stand-in.
+  const picture = Object.assign({}, origin, {
+    source_key: 'hashi4:haruka:m-1:a-9', attachment_id: 'a-9', filename: 'shot.png', size_bytes: 68,
+  });
+  const indexedPicture = store.indexOrigin(picture);
+  const tileResponse = await fetch(base + '/files/' + indexedPicture.file_id + '/thumbnail');
+  assert.equal(tileResponse.status, 503, 'a thumbnail must not be derived from an unverified origin');
+  assert.equal((await tileResponse.json()).error_code, 'fileshare_source_unverified');
 });
 
 test('an indexed image is thumbnailed from its real bytes, not a placeholder', async t => {
@@ -584,10 +606,17 @@ test('an indexed image is thumbnailed from its real bytes, not a placeholder', a
   const body = Buffer.from(await response.arrayBuffer());
   assert.ok(body.length > 0);
   assert.notEqual(body.length, 0);
+  // A private derivative of a private file: revalidate every time, never a public day-long cache.
+  assert.match(response.headers.get('cache-control') || '', /^private, no-cache/);
+  assert.ok(response.headers.get('etag'), 'a real tile carries a validator');
+  const revalidated = await fetch(base + '/files/' + indexed.file_id + '/thumbnail',
+    { headers: { 'if-none-match': response.headers.get('etag') } });
+  assert.equal(revalidated.status, 304);
+  await revalidated.arrayBuffer();
   void root;
 });
 
-test('a thumbnail whose bytes cannot be read falls back to the generic tile', async t => {
+test('the stand-in tile is not cached as if it were the real picture', async t => {
   const { store, registry } = fixture(t);
   const origin = {
     source_key: 'hashi4:haruka:m-1:a-3',

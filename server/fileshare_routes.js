@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import express from 'express';
 import JSZip from 'jszip';
@@ -244,13 +245,31 @@ export function createFileShareRouter({ store = new FileLibraryStore(), env = pr
           tile = await sharp(bytes, { limitInputPixels: 40_000_000 }).rotate()
             .resize(240, 160, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 75 }).toBuffer();
         }
-      } catch { tile = null; }
+      } catch (error) {
+        // An origin nobody can name is refused here too; only a readable-but-unusable body falls back to
+        // the stand-in tile (that one carries no private bytes and is revalidated).
+        if (error?.code === 'fileshare_source_unverified') return errorResponse(res, error);
+        tile = null;
+      }
       if (tile) {
-        res.set('X-Content-Type-Options','nosniff').set('Cache-Control','public, max-age=86400').type('image/webp')
-          .set('Content-Length',String(tile.length)).end(tile);
+        // A tile shrunk from the origin's bytes is a private derivative of a private file: it revalidates on
+        // every use exactly like the local thumbnail, so a revoked or rebound origin stops being served.
+        const etag = '"' + crypto.createHash('sha256')
+          .update(JSON.stringify(['remote-thumbnail-webp-240x160-q75-v1', remote.file_id,
+            remote.content_revision ?? remote.revision ?? remote.activity_revision ?? 0, remote.size || 0]))
+          .digest('base64url').slice(0, 27) + '"';
+        res.set('Cache-Control','private, no-cache, max-age=0, must-revalidate').set('ETag',etag);
+        if (fileShareNotModified(req, etag)) { res.status(304).end(); return; }
+        res.set('X-Content-Type-Options','nosniff').type('image/webp').set('Content-Length',String(tile.length)).end(tile);
         return;
       }
-      res.set('X-Content-Type-Options','nosniff').set('Cache-Control','public, max-age=86400').type('image/svg+xml')
+      // The generic tile stands in while the origin cannot be read, so it must not be cached as if it were
+      // the real picture: revalidate every time and answer 304 while the entry is unchanged.
+      const fallbackEtag = '"' + crypto.createHash('sha256')
+        .update(JSON.stringify(['indexed-placeholder-240x160-v1', remote.file_id])).digest('base64url').slice(0, 27) + '"';
+      res.set('Cache-Control','private, no-cache, max-age=0, must-revalidate').set('ETag',fallbackEtag);
+      if (fileShareNotModified(req, fallbackEtag)) { res.status(304).end(); return; }
+      res.set('X-Content-Type-Options','nosniff').type('image/svg+xml')
         .set('Content-Length',String(INDEXED_THUMBNAIL.length)).end(INDEXED_THUMBNAIL);
       return;
     }

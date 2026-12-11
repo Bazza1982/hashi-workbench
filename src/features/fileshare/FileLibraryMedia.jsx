@@ -4,9 +4,13 @@ import {FileShareDialog} from './FileShareViews.jsx';
 import {HistoryBody} from '../chat-search/SearchHistory.jsx';
 import {searchText} from '../chat-search/searchText.js';
 import {shareRequest} from './fileShareClient.js';
+import {fetchSave} from './fileLibraryDownload.js';
 export function FileLibraryPlayer({request,text,baseText={},onPosition,onClose,onEnded,video=false}) {
  const node=useRef(null),lastSaved=useRef(0),[error,setError]=useState(''),[playing,setPlaying]=useState(false),[elapsed,setElapsed]=useState(0),[duration,setDuration]=useState(0);
  const time=value=>{const seconds=Math.max(0,Math.floor(Number(value)||0));return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');};
+ const [saveError,setSaveError]=useState('');
+ // The notice offers a download, and it has to fail the same way the rows do: fetch first, report in place.
+ const downloadNow=()=>{setSaveError('');void fetchSave(fileShareContentUrl(file.file_id,true),file.name).catch(reason=>setSaveError(reason?.message||text.playError||'download_failed'));};
  const {file,start=0,play=false}=request;
  useEffect(()=>{setError('');lastSaved.current=0;if(node.current?.readyState>=1)ready();else if(play)void node.current?.play().catch(()=>setError(text.playError));},[file.file_id,start,play]);
  const save=force=>{const current=node.current;if(current&&(force||Date.now()-lastSaved.current>5000)){lastSaved.current=Date.now();onPosition?.(file,current.currentTime);}};
@@ -26,7 +30,7 @@ export function FileLibraryPlayer({request,text,baseText={},onPosition,onClose,o
     {[0.5,0.75,1,1.25,1.5,2].map(value=><option key={value}>{value}</option>)}
    </select></label>
    {onClose?<button type="button" onClick={()=>{save(true);node.current?.pause();onClose();}}>{text.stop}</button>:null}
-  </div>}{error?<div className="file-library-player-notice"><p role="status">{error}</p><a href={fileShareContentUrl(file.file_id,true)} download={file.name}>{baseText.download||text.download||text.playError}</a>{onClose?<button type="button" onClick={()=>{node.current?.pause();onClose();}}>{text.stop}</button>:null}</div>:null}
+  </div>}{error?<div className="file-library-player-notice"><p role="status">{saveError?<span role="alert" data-testid="file-library-player-download-error">{saveError}</span>:error}</p><button type="button" data-testid="file-library-player-download" onClick={downloadNow}>{baseText.download||text.playError}</button>{onClose?<button type="button" onClick={()=>{node.current?.pause();onClose();}}>{text.stop}</button>:null}</div>:null}
  </section>;
 }
 export function FileLibrarySource({file,origin,text,baseText,language,onClose}) {

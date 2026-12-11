@@ -113,11 +113,23 @@ test('an unplayable recording collapses to a short notice with a download instea
   const page = await open({width: 1200, height: 800}, '&mode=player', '.file-library-player');
   const notice = page.locator('.file-library-player-notice');
   await notice.waitFor({timeout: 15000});
-  assert.equal(await notice.locator('a[download]').count(), 1, 'the download stays reachable');
+  assert.equal(await notice.locator('a[download]').count(), 0, 'the notice offers no bare link to navigate to');
+  const download = notice.locator('[data-testid="file-library-player-download"]');
+  assert.equal(await download.count(), 1, 'the download stays reachable');
   const audio = await page.locator('.file-library-player audio').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
   assert.ok(audio.every((height) => height === 0), 'the dead player is collapsed: ' + audio.join(','));
   const player = await page.locator('.file-library-player').boundingBox();
   assert.ok(player.height <= 90, 'the failed player is compact, got ' + player.height);
+  // The same guard as the rows: fetch first, report in place, never navigate an installed window to JSON.
+  await page.route('**/content**', (route) => route.fulfill({ status: 409, contentType: 'application/json',
+    body: JSON.stringify({ ok: false, error_code: 'fileshare_source_conflict', error: 'changed' }) }));
+  const before = page.url();
+  await download.click();
+  const refusal = page.locator('[data-testid="file-library-player-download-error"]');
+  await refusal.waitFor({ timeout: 10000 });
+  assert.equal(page.url(), before, 'a refused download never navigates the player away');
+  // Either the origin refused with a message or the entry has no content URL at all: both stay in place.
+  assert.match(await refusal.innerText(), /changed|download_failed/);
   await page.close();
 });
 

@@ -48,7 +48,14 @@ export function createRemoteSource({ registry, gateway } = {}) {
     // so comparing the origin against connection.instance compared it against '' and refused every remote
     // file. Ask the instance itself instead, and use a record-supplied name only as a fallback.
     const expected = await verifiedInstanceOf(connection);
-    if (expected && String(origin.instance_id || '').toLowerCase() !== String(expected).toLowerCase()) {
+    // The connection binding only proves which configuration row was used: it cannot say which instance
+    // answered. Serving bytes without that proof would keep handing out a file after the origin was
+    // rebound, so an unverifiable origin is refused with a retryable status instead of being waved through.
+    if (!expected) {
+      throw new FileShareError('fileshare_source_unverified',
+        'The instance that holds this file could not be confirmed yet. Try again shortly.', 503);
+    }
+    if (String(origin.instance_id || '').toLowerCase() !== String(expected).toLowerCase()) {
       throw unavailable(409, 'The instance that holds this file has changed.');
     }
     return { origin, connection };

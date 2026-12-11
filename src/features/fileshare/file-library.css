@@ -110,6 +110,11 @@
 .file-library-audio-controls {display:flex;align-items:center;gap:10px;flex:1 1 300px;min-width:0;}
 .file-library-audio-controls input[type=range] {flex:1;min-width:40px;max-width:100%;}
 .file-library-player-tools {display:flex;flex-wrap:wrap;align-items:center;gap:8px;}
+/* The notice stays a line of text with a link-like action, so a dead player never grows into a bar. */
+.file-library-player-notice {display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:1 1 100%;}
+.file-library-player-notice p {margin:0;}
+.file-library-player-notice button {background:none;border:0;padding:2px 4px;color:inherit;font:inherit;
+  text-decoration:underline;cursor:pointer;}
 .file-library-player-tools label {display:flex;align-items:center;gap:6px;}
 .file-library-player.is-video {position:static;max-height:90vh;overflow:auto;}
 .file-library-player video {width:100%;max-height:65vh;}
