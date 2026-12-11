@@ -230,7 +230,9 @@ async function environment({
       observe: (value) => { current = value; } }))));
   const pointer = async (type, extra = {}) => {
     const button = container.querySelector('.voice-recorder-button'); assert.ok(button, 'composer has microphone');
-    const event = new dom.window.Event(type, { bubbles: true, cancelable: true });
+    // The microphone is click-to-record now, so down and up are both clicks:
+    // one click starts the recording and the next one finishes it.
+    const event = new dom.window.Event('click', { bubbles: true, cancelable: true });
     Object.assign(event, { button: 0, isPrimary: true, pointerId: 1, clientX: 200, ...extra });
     await act(async () => button.dispatchEvent(event)); await settle(); return event;
   };
@@ -830,7 +832,7 @@ test('the attachment menu starts recording on the first selection and preserves 
     assert.equal(composer.value, 'Keep this draft');
     page.advance(700);
     const finish = [...page.container.querySelectorAll('.voice-recorder-status button')]
-      .find(button => button.textContent === 'Finish recording');
+      .find(button => button.textContent === 'Send recording');
     assert.ok(finish);
     await page.click(finish);
     assert.equal(page.uploads.length, 1);
@@ -867,7 +869,7 @@ test('holding the composer microphone records when only the press task may ask f
     guard.closeWindow();
     await page.pointer('pointerdown');
     assert.equal(page.container.querySelector('.voice-recorder-button').getAttribute('aria-pressed'), 'true');
-    assert.equal(page.recorders.length, 1, 'the press itself opens the microphone');
+    assert.equal(page.recorders.length, 1, 'the click itself opens the microphone');
     assert.equal(page.recorders[0].state, 'recording');
     page.advance(700);
     await page.pointer('pointerup');
@@ -1165,13 +1167,13 @@ test('keyboard recording stays available when focus moves to the finish control'
     assert.equal(page.recorders[0].state, 'recording');
     page.advance(700);
     const finish = [...page.container.querySelectorAll('.voice-recorder-status button')]
-      .find(item => item.textContent === 'Finish recording');
+      .find(item => item.textContent === 'Send recording');
     await page.click(finish);
     assert.equal(page.uploads.length, 1);
   } finally { await page.close(); }
 });
 
-test('React keyboard start/finish suppresses repeats and browser default clicks; Esc and pointercancel never send', async () => {
+test('React keyboard start/finish suppresses repeats and browser default clicks; Esc never sends and a second click does', async () => {
   const page = await environment();
   try {
         assert.equal((await page.key('keydown', ' ')).defaultPrevented, true);
@@ -1181,15 +1183,9 @@ test('React keyboard start/finish suppresses repeats and browser default clicks;
     assert.equal((await page.key('keyup', ' ')).defaultPrevented, true);
     page.advance(700); await page.key('keydown', 'Escape');
     assert.equal(page.tracks[0].stopped, 1); assert.equal(page.uploads.length, 0);
-    await page.start(); page.advance(700); await page.pointer('pointercancel'); assert.equal(page.uploads.length, 0);
-    // F25: a cancelled pointer keeps the audio; the user explicitly deletes it
-    // before recording again instead of losing it silently.
-    const deleteRetained = [...page.container.querySelectorAll('.voice-recorder-status button')]
-      .find(button => /Delete recording/i.test(button.textContent));
-    assert.ok(deleteRetained, 'the interrupted recording stays available');
-    await page.click(deleteRetained);
-    assert.equal(page.uploads.length, 0);
-    await page.key('keydown', 'Enter'); page.advance(700); await page.key('keyup', 'Enter'); await page.key('keydown', 'Enter');
+    await page.start(); page.advance(700); await page.pointer('click');
+    // A second click on the microphone finishes the recording and dispatches
+    // it through the same chain the keyboard toggle uses.
     assert.equal(page.uploads.length, 1);
   } finally { await page.close(); }
 });
@@ -1846,3 +1842,72 @@ for (const attachmentOnly of [false, true]) {
     } finally { await page.close(); }
   });
 }
+
+// A real pointer click, unlike page.click(), carries detail: 1. The old
+// hold-to-record button only reacted to synthesized clicks, so the difference
+// is what proves the plain click now starts the recording.
+const realClick = async (element) => {
+  const view = element.ownerDocument.defaultView;
+  await act(async () => element.dispatchEvent(new view.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })));
+  await settle();
+};
+
+test('the microphone records on one click and sends on the next, exactly like Start recording', async () => {
+  const page = await environment();
+  try {
+    const button = page.container.querySelector('.voice-recorder-button');
+    assert.equal(button.getAttribute('aria-pressed'), 'false');
+    await realClick(button);
+    assert.equal(button.getAttribute('aria-pressed'), 'true', 'one click starts recording');
+    assert.equal(page.recorders.length, 1, 'the click itself opens the microphone');
+    assert.equal(page.recorders[0].state, 'recording');
+    page.advance(700);
+    await realClick(button);
+    assert.equal(page.uploads.length, 1, 'the second click finishes and sends');
+    assert.equal(page.recorders[0].state, 'inactive');
+  } finally { await page.close(); }
+});
+
+test('the recording status offers Send and Cancel, and Cancel never sends', async () => {
+  const page = await environment();
+  try {
+    await realClick(page.container.querySelector('.voice-recorder-button'));
+    page.advance(500);
+    const status = page.container.querySelector('.voice-recorder-status');
+    assert.ok(status, 'the recording status is visible');
+    const send = [...status.querySelectorAll('button')].find(button => button.textContent === 'Send recording');
+    const cancel = [...status.querySelectorAll('button')].find(button => button.textContent === 'Cancel recording');
+    assert.ok(send, 'Send is offered while recording');
+    assert.ok(cancel, 'Cancel is offered while recording');
+    assert.equal(status.textContent.includes('Hold'), false, 'no hold-to-record wording is left');
+    await page.click(cancel);
+    assert.equal(page.uploads.length, 0, 'Cancel discards instead of sending');
+    assert.equal(page.tracks[0].stopped, 1);
+  } finally { await page.close(); }
+});
+
+test('Safe Voice still confirms a click-to-record Send before the conversation receives it', async () => {
+  const page = await environment({ upload: (options, count) => (count === 1
+    ? json({ ok: true, accepted: false, confirmation_required: true,
+      voice_confirmation: { version: 1, state: 'pending_confirmation', pending_id: 'voice-click',
+        transcript: 'Click Send please', session_id: 'session-agent-a', context_generation: 1 } })
+    : json({ ok: true, accepted: true, transcript: 'Click Send please', message_id: 'voice-click-1' })) });
+  try {
+    await realClick(page.container.querySelector('.voice-recorder-button'));
+    page.advance(700);
+    const send = [...page.container.querySelectorAll('.voice-recorder-status button')]
+      .find(button => button.textContent === 'Send recording');
+    await page.click(send);
+    await settle();
+    const confirmation = page.container.querySelector('.voice-confirmation');
+    assert.ok(confirmation, 'Safe Voice asks the person before the transcript reaches the conversation');
+    assert.equal(confirmation.textContent.includes('Click Send please'), true);
+    assert.equal(page.decisions.length, 0, 'nothing is decided without the person');
+    const confirm = [...confirmation.querySelectorAll('button')]
+      .find(button => button.textContent === 'Confirm and send');
+    assert.ok(confirm, 'the confirmation can be accepted');
+    await page.click(confirm);
+    await settle();
+    assert.equal(page.decisions.length, 1, 'the confirmed transcript goes through the Safe Voice decision route');
+  } finally { await page.close(); }
+});

@@ -1,9 +1,8 @@
 const en = {
   voice_not_supported: 'Recording is not enabled for this HASHI instance. Use text or attachments.',
-  microphone: 'Hold to record. Space starts or finishes; Esc cancels.', recording: 'Recording',
-  startRecording: 'Start recording', finish: 'Finish recording', toggleHint: 'Finish to send · Esc to cancel',
-  permission_pending: 'Waiting for microphone permission. You can cancel.', microphone_ready: 'Microphone ready. Hold again to record.',
-  cancelHint: 'Release to send · slide left or Esc to cancel', cancelArmed: 'Release to discard',
+  microphone: 'Click to record. Space starts or finishes; Esc cancels.', recording: 'Recording',
+  startRecording: 'Start recording', toggleHint: 'Click the microphone or Send to finish · Esc to cancel',
+  permission_pending: 'Waiting for microphone permission. You can cancel.', microphone_ready: 'Microphone ready. Click again to record.',
   stopping: 'Finishing recording…', uploading: 'Sending recording…', cancelled: 'Recording discarded.',
   too_short: 'Recording too short. Hold a little longer.', too_large: 'Recording exceeded the upload limit. It was not sent; download it instead.',
   limit_reached: 'Recording limit reached. This recording has not been sent.', interrupted: 'Recording interrupted. Nothing was sent automatically.',
@@ -24,10 +23,9 @@ const en = {
 };
 const ja = {
   voice_not_supported: 'この HASHI インスタンスでは録音が有効になっていません。文字や添付をご利用ください。',
-  microphone: '長押しで録音。スペースで開始・終了、Esc で中止。', recording: '録音中',
-  startRecording: '録音を開始', finish: '録音を終了', toggleHint: '終了して送信 · Esc で中止',
-  permission_pending: 'マイクの許可を待っています。中止できます。', microphone_ready: 'マイクの準備ができました。もう一度長押ししてください。',
-  cancelHint: '離すと送信 · 左にスライドまたは Esc で中止', cancelArmed: '離すと破棄',
+  microphone: 'クリックで録音。スペースで開始・終了、Esc で中止。', recording: '録音中',
+  startRecording: '録音を開始', toggleHint: 'マイクか送信ボタンで終了 · Esc で中止',
+  permission_pending: 'マイクの許可を待っています。中止できます。', microphone_ready: 'マイクの準備ができました。もう一度クリックしてください。',
   stopping: '録音を終了中…', uploading: '録音を送信中…', cancelled: '録音を破棄しました。',
   too_short: '録音が短すぎます。もう少し長く押してください。', too_large: '録音がアップロード上限を超えました。送信していないため、代わりにダウンロードできます。',
   limit_reached: '録音の上限に達しました。まだ送信していません。', interrupted: '録音が中断しました。自動送信していません。',
@@ -48,10 +46,9 @@ const ja = {
 };
 const zhCN = {
   voice_not_supported: '当前实例尚未启用录音，请使用文字或附件。',
-  microphone: '按住录音。空格开始或结束，Esc 取消。', recording: '正在录音',
-  startRecording: '开始录音', finish: '完成录音', toggleHint: '完成后发送 · Esc 取消',
-  permission_pending: '正在等待麦克风授权，可随时取消。', microphone_ready: '麦克风已就绪，再次按住开始。',
-  cancelHint: '松开发送 · 左滑或 Esc 取消', cancelArmed: '松开即可丢弃',
+  microphone: '点击开始录音。空格开始或结束，Esc 取消。', recording: '正在录音',
+  startRecording: '开始录音', toggleHint: '再次点击麦克风或发送即可结束 · Esc 取消',
+  permission_pending: '正在等待麦克风授权，可随时取消。', microphone_ready: '麦克风已就绪，再次点击开始。',
   stopping: '正在完成录音…', uploading: '正在发送录音…', cancelled: '录音已丢弃。',
   too_short: '录音太短，请再按住一会儿。', too_large: '录音超出上传限制，尚未发送，可改为下载。',
   limit_reached: '已达到录音上限，尚未发送。', interrupted: '录音已中断，没有自动发送。',
@@ -72,10 +69,9 @@ const zhCN = {
 };
 const zhTW = {
   voice_not_supported: '目前實例尚未啟用錄音，請使用文字或附件。',
-  microphone: '按住錄音。空格開始或結束，Esc 取消。', recording: '正在錄音',
-  startRecording: '開始錄音', finish: '完成錄音', toggleHint: '完成後傳送 · Esc 取消',
-  permission_pending: '正在等待麥克風授權，可隨時取消。', microphone_ready: '麥克風已就緒，再次按住開始。',
-  cancelHint: '鬆開傳送 · 左滑或 Esc 取消', cancelArmed: '鬆開即可捨棄',
+  microphone: '點擊開始錄音。空格開始或結束，Esc 取消。', recording: '正在錄音',
+  startRecording: '開始錄音', toggleHint: '再次點擊麥克風或傳送即可結束 · Esc 取消',
+  permission_pending: '正在等待麥克風授權，可隨時取消。', microphone_ready: '麥克風已就緒，再次點擊開始。',
   stopping: '正在完成錄音…', uploading: '正在傳送錄音…', cancelled: '錄音已捨棄。',
   too_short: '錄音太短，請再按住一會兒。', too_large: '錄音超出上傳限制，尚未傳送，可改為下載。',
   limit_reached: '已達到錄音上限，尚未傳送。', interrupted: '錄音已中斷，沒有自動傳送。',

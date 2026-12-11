@@ -128,25 +128,6 @@ export function useVoiceRecorder({ scopeKey, agentId, sessionId, connectionId, c
   }, [enabled]);
 
   const buttonProps = useMemo(() => ({
-    onPointerDown(event) {
-      if (event.button !== 0 || event.isPrimary === false) return;
-      event.preventDefault();
-      event.currentTarget.setPointerCapture?.(event.pointerId);
-      void machineRef.current?.begin({ pointerId: event.pointerId, clientX: event.clientX });
-    },
-    onPointerMove(event) { machineRef.current?.move(event.pointerId, event.clientX); },
-    onPointerUp(event) {
-      machineRef.current?.release(event.pointerId);
-      if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-    },
-    // F25: a pointer taken over by the browser or an unexpected capture loss is
-    // not the user asking to discard; keep the audio and let them decide.
-    onPointerCancel() {
-      if (['permission_pending', 'recording'].includes(machineRef.current?.getState().phase)) machineRef.current.interrupt('interrupted');
-    },
-    onLostPointerCapture() {
-      if (['permission_pending', 'recording'].includes(machineRef.current?.getState().phase)) machineRef.current.interrupt('interrupted');
-    },
     onKeyDown(event) {
       if ([' ', 'Enter'].includes(event.key)) {
         event.preventDefault();
@@ -160,8 +141,15 @@ export function useVoiceRecorder({ scopeKey, agentId, sessionId, connectionId, c
         machineRef.current.interrupt('interrupted');
       }
     },
-    // A synthesized accessibility click has no preceding pointer or key event.
-    onClick(event) { if (event.detail === 0) machineRef.current?.keyboardToggle(); },
+    // The microphone is a click-to-record toggle: one click begins, the next click
+    // finishes through the existing SafeVoice chain. A synthesized accessibility
+    // click lands here too, so pointer and keyboard share one handler.
+    onClick() {
+      const phase = machineRef.current?.getState()?.phase;
+      if (['permission_pending', 'recording'].includes(phase)) { machineRef.current?.finish(); return; }
+      if (['stopping', 'uploading', 'retained', 'failed', 'confirmation', 'confirming', 'discarding', 'cancelled'].includes(phase)) return;
+      void machineRef.current?.begin({ keyboard: true });
+    },
     onContextMenu(event) { event.preventDefault(); },
   }), []);
   return { state, availability: availability.scopeKey === scopeKey ? availability : null,

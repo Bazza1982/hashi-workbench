@@ -20,7 +20,7 @@ export function VoiceRecorderButton({ voice, locale, disabled = false }) {
 
 export function VoiceRecorderStatus({ voice, locale }) {
   const ui = getVoiceText(locale);
-  const { phase, notice, elapsedMs = 0, cancelArmed, recording, confirmation, uncertain, mode } = voice.state;
+  const { phase, notice, elapsedMs = 0, recording, confirmation, uncertain } = voice.state;
   if (phase === 'idle' && !notice) return null;
   if (confirmation && ['confirmation', 'confirming', 'discarding'].includes(phase)) {
     const outcome = notice && notice !== 'voice_confirmation_required' ? ui[notice] || ui.voice_confirmation_outcome_unknown : '';
@@ -40,7 +40,7 @@ export function VoiceRecorderStatus({ voice, locale }) {
   }
   const seconds = Math.floor(elapsedMs / 1000);
   const duration = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-  const text = phase === 'recording' ? `${ui.recording} ${duration} · ${mode === 'toggle' ? ui.toggleHint : cancelArmed ? ui.cancelArmed : ui.cancelHint}`
+  const text = phase === 'recording' ? `${ui.recording} ${duration} · ${ui.toggleHint}`
     : phase === 'failed' && uncertain ? ui.voice_outcome_unknown
       : ui[notice] || ui[phase] || ui.voice_upload_failed;
   // F63: an oversized recording cannot be sent, so offer a plain Blob download
@@ -59,9 +59,9 @@ export function VoiceRecorderStatus({ voice, locale }) {
     anchor.remove();
     window.setTimeout(() => URL.revokeObjectURL?.(href), 1000);
   };
-  return <div className={`voice-recorder-status ${cancelArmed ? 'cancel-armed' : ''}`}>
+  return <div className="voice-recorder-status">
     <span role="status" aria-live={phase === 'recording' ? 'off' : 'polite'}>{text}</span>
-    {phase === 'recording' && mode === 'toggle' ? <button type="button" data-ui-variant="primary" onClick={voice.finish}>{ui.finish}</button> : null}
+    {phase === 'recording' ? <button type="button" data-ui-variant="primary" onClick={voice.finish}>{ui.send}</button> : null}
     {['permission_pending', 'recording', 'stopping'].includes(phase)
       ? <button type="button" data-ui-variant="quiet" onClick={voice.cancel}>{ui.cancel}</button> : null}
     {recording && ['retained', 'failed'].includes(phase) ? <>

@@ -68,6 +68,7 @@
     "test:e2e:settings-panel": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/settings_panel_uniformity_browser.test.mjs tests/settings_auto_window_browser.test.mjs",
     "test:e2e:input-latency": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/input_latency_browser.test.mjs",
     "test:e2e:voice-status": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/voice_status_mobile_layout_browser.test.mjs",
+    "test:e2e:voice-mic-click": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/voice_mic_click_browser.test.mjs",
     "test:e2e:archived-receipt": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/archived_receipt_line_browser.test.mjs",
     "test:e2e:chat-panel-layout": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/chat_panel_layout_browser.test.mjs",
     "test:e2e:getfile-toast": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/getfile_toast_browser.test.mjs",
