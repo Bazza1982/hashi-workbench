@@ -106,9 +106,10 @@ async function environment({ selectConnection, agentsByConnection, systemByConne
     if (url.pathname === '/api/chat/ingress-confirmations') {
       const sessionId = url.searchParams.get('session_id') || '';
       ingressConfirmationCalls.push(sessionId);
-      return json(ingressConfirmationHandler
-        ? await ingressConfirmationHandler(sessionId, activeConnection)
-        : { ok: true, session_id: sessionId, confirmations: [] });
+      const result = ingressConfirmationHandler
+        ? await ingressConfirmationHandler(sessionId, activeConnection, options)
+        : { ok: true, session_id: sessionId, confirmations: [] };
+      return result instanceof Response ? result : json(result);
     }
     if (/^\/api\/agents\/[^/]+\/requests\/[^/]+\/cancel$/u.test(url.pathname) && cancelHandler) {
       return cancelHandler(url, options, activeConnection);
@@ -310,6 +311,10 @@ async function environment({ selectConnection, agentsByConnection, systemByConne
     selectCalls,
     storage: dom.window.localStorage,
     sessionStorage: dom.window.sessionStorage,
+    setServerActiveConnection(id) {
+      activeConnection = id;
+      connectionEpoch += 1;
+    },
     async close() {
       await act(async () => root.unmount());
       dom.window.close();
@@ -912,6 +917,111 @@ test('switching to a conversation immediately discovers a confirmation created i
     'foreground activation must bypass the 60/180-second background interval');
     assert.ok((page.controller.stateMap['agent-b']?.ingressConfirmations || [])
       .some(item => item.id === 'external-confirmation'));
+  } finally {
+    await page.close();
+  }
+});
+
+test('ingress-confirmations 409 halts stale polling, triggers one connection resync, and resumes on the new scope', async () => {
+  const requests = [];
+  const page = await environment({
+    refreshMode: 'high',
+    presentActive: true,
+    initialPresentedId: 'agent',
+    transcriptHandler: async (_url, activeConnection) => ({
+      messages: [],
+      offset: 0,
+      session_id: `session-${activeConnection}-agent`,
+      context_generation: 1,
+      requests: [],
+      activity_replay_complete: true,
+    }),
+    ingressConfirmationHandler: async (sessionId, activeConnection, options) => {
+      const requestedConnection = new Headers(options?.headers).get('x-workbench-connection-id') || '';
+      const status = requestedConnection && requestedConnection !== activeConnection ? 409 : 200;
+      requests.push({ sessionId, requestedConnection, activeConnection, status });
+      if (status === 409) {
+        return json({ ok: false, error_code: 'hashi_connection_changed' }, 409);
+      }
+      return json({ ok: true, session_id: sessionId, confirmations: [] }, 200);
+    },
+  });
+  try {
+    for (let index = 0; index < 80
+        && !requests.some(item => item.requestedConnection === 'a' && item.status === 200); index += 1) {
+      await act(async () => tick());
+    }
+    assert.ok(requests.some(item => item.requestedConnection === 'a' && item.status === 200),
+      'initial ingress-confirmations poll succeeds on connection a');
+
+    const configCallsBeforeSwitch = page.configCalls;
+    page.setServerActiveConnection('b');
+    await act(async () => {
+      globalThis.dispatchEvent(new globalThis.window.Event('online'));
+      await tick();
+    });
+
+    for (let index = 0; index < 120
+        && !requests.some(item => item.requestedConnection === 'b' && item.status === 200); index += 1) {
+      await act(async () => tick());
+    }
+
+    const conflictRequests = requests.filter(item => item.status === 409);
+    assert.equal(conflictRequests.length, 1,
+      'stale connection polling must stop after a single 409 instead of looping');
+    assert.ok(page.configCalls > configCallsBeforeSwitch,
+      '409 must trigger connection/scope resync via /api/config');
+    assert.equal(page.controller.hashi.active_connection, 'b',
+      'controller must adopt the resynced active connection');
+    assert.ok(requests.some(item => item.requestedConnection === 'b' && item.sessionId === 'session-b-agent' && item.status === 200),
+      'ingress-confirmations polling must resume cleanly on the new valid connection');
+  } finally {
+    await page.close();
+  }
+});
+
+test('persistent ingress-confirmations 409 stays halted and deduplicates scope resync without looping', async () => {
+  const requests = [];
+  const page = await environment({
+    refreshMode: 'high',
+    presentActive: true,
+    initialPresentedId: 'agent',
+    transcriptHandler: async (_url, activeConnection) => ({
+      messages: [],
+      offset: 0,
+      session_id: `session-${activeConnection}-agent`,
+      context_generation: 1,
+      requests: [],
+      activity_replay_complete: true,
+    }),
+    ingressConfirmationHandler: async (sessionId, activeConnection, options) => {
+      const requestedConnection = new Headers(options?.headers).get('x-workbench-connection-id') || '';
+      requests.push({ sessionId, requestedConnection, activeConnection, status: 409 });
+      return json({ ok: false, error_code: 'hashi_connection_changed' }, 409);
+    },
+  });
+  try {
+    for (let index = 0; index < 80 && requests.length === 0; index += 1) {
+      await act(async () => tick());
+    }
+    assert.equal(requests.length, 1, 'initial poll observes the 409 mismatch');
+    for (let index = 0; index < 40 && page.configCalls < 2; index += 1) {
+      await act(async () => tick());
+    }
+    const configCallsAfterResync = page.configCalls;
+    assert.equal(configCallsAfterResync, 2,
+      'a 409 mismatch triggers exactly one deduplicated /api/config resync');
+
+    await act(async () => {
+      globalThis.dispatchEvent(new globalThis.window.Event('online'));
+      globalThis.dispatchEvent(new globalThis.window.Event('online'));
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    });
+
+    assert.equal(requests.length, 1,
+      'halted poller must never hammer 409 on reconnect or subsequent ticks');
+    assert.equal(page.configCalls, configCallsAfterResync,
+      'unresolved 409 must not trigger a /api/config resync storm');
   } finally {
     await page.close();
   }
