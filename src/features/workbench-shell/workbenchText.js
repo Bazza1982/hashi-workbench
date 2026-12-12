@@ -1411,7 +1411,6 @@ const SYSTEM_RESTART_TEXT = Object.freeze({
 
 const HASHI_CONNECTION_TEXT = Object.freeze({
   en: Object.freeze({
-    workbenchEdition: 'Workbench',
     hashiConnectionLabel: 'Instance',
     hashiConnectionTitle: 'Select an instance',
     hashiOffline: 'Offline design',
@@ -1519,7 +1518,6 @@ const HASHI_CONNECTION_TEXT = Object.freeze({
     connectionSwitchReturn: 'Return to {previous}',
   }),
   ja: Object.freeze({
-    workbenchEdition: 'Workbench',
     hashiConnectionLabel: 'インスタンス',
     hashiConnectionTitle: 'インスタンスを選択',
     hashiOffline: 'オフライン設計',
@@ -1657,7 +1655,6 @@ const HASHI_CONNECTION_TEXT = Object.freeze({
     connectionSwitchReturn: '{previous} に戻る',
   }),
   zh: Object.freeze({
-    workbenchEdition: 'Workbench',
     hashiConnectionLabel: '实例',
     hashiConnectionTitle: '选择实例',
     hashiOffline: '离线设计',
@@ -1793,7 +1790,6 @@ const HASHI_CONNECTION_TEXT = Object.freeze({
     connectionSwitchReturn: '返回 {previous}',
   }),
   'zh-tw': Object.freeze({
-    workbenchEdition: 'Workbench',
     hashiConnectionLabel: '實例',
     hashiConnectionTitle: '選擇實例',
     hashiOffline: '離線設計',
@@ -1932,6 +1928,26 @@ const HASHI_CONNECTION_TEXT = Object.freeze({
   }),
 });
 
+/**
+ * The wordmark is "HASHI" (locale-independent) followed by this product name.
+ * `.edition-mark` uppercases Latin scripts, so English still reads WORKBENCH.
+ *
+ * The retired Japanese tagline and the 「ハシ 橋」 kanji pair were removed: they
+ * spent a whole header line on copy that never followed the language setting,
+ * and the kanji pair crowded the wordmark on a phone.
+ */
+const WORKBENCH_EDITION_TEXT = Object.freeze({
+  ar: 'مساحة العمل',
+  de: 'Workbench',
+  en: 'Workbench',
+  fr: 'Workbench',
+  ja: 'ワークベンチ',
+  ko: '워크벤치',
+  ru: 'Workbench',
+  zh: '工作台',
+  'zh-tw': '工作台',
+});
+
 function extendedWorkbenchText(locale) {
   return Object.freeze({
     ...LEGACY_WORKBENCH_UI_TEXT.en,
@@ -1958,6 +1974,8 @@ function extendedWorkbenchText(locale) {
     // inherited HASHI catalog values above for compatibility, but never
     // expose them as the standalone Workbench brand.
     brandName: 'HASHI Workbench',
+    // One source of truth for the wordmark suffix in every locale.
+    workbenchEdition: WORKBENCH_EDITION_TEXT[locale] || WORKBENCH_EDITION_TEXT.en,
   });
 }
 

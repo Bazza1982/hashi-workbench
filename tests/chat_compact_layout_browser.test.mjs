@@ -99,7 +99,7 @@ test('a short window folds the shell chrome into one thin row that opens on dema
       return node ? getComputedStyle(node).display : 'missing';
     });
     assert.equal(await foldDisplay(), 'none', 'toolbar folded away');
-    assert.equal(await page.locator('header.wb-head .tagline-jp').isVisible(), false, 'tagline folded away');
+    assert.equal(await page.locator('header.wb-head .tagline-jp').count(), 0, 'the retired tagline is gone');
 
     await toggle.click();
     await page.waitForFunction(() => document.querySelector('header.wb-head')?.dataset.details === 'open');
