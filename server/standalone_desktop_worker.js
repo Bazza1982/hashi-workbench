@@ -374,7 +374,7 @@ const PROTECTED_RUNTIME_VERIFY_SCRIPT = `
     $trusted = @('S-1-5-18','S-1-5-32-544')
     foreach ($item in @((Split-Path -Parent $path), $path)) {
       if (([IO.File]::GetAttributes($item) -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'reparse' }
-      $acl = Get-Acl -LiteralPath $item
+      $acl = [IO.DirectoryInfo]::new($item).GetAccessControl()
       if (-not $acl.AreAccessRulesProtected) { throw 'inherited' }
       $owner = ([Security.Principal.NTAccount]::new($acl.Owner)).Translate([Security.Principal.SecurityIdentifier]).Value
       if ($owner -notin $trusted) { throw 'owner' }
@@ -407,7 +407,7 @@ function powershellExecutable() {
 export async function verifyProtectedRuntime(base, digest, execute=exec) {
   try {
     await execute(powershellExecutable(),protectedRuntimeVerificationArgs(base,digest),
-      {timeout:10000,windowsHide:true,env:protectedRuntimeVerificationEnv(base,digest)});
+      {timeout:30000,windowsHide:true,env:protectedRuntimeVerificationEnv(base,digest)});
   } catch { throw fail('desktop_runtime_unavailable'); }
 }
 
