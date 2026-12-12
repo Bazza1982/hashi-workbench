@@ -5,6 +5,7 @@ export const WORKBENCH_DEFAULT_THEME = 'dark';
 export const WORKBENCH_THEME_STORAGE_KEY = 'workbench-theme';
 
 const THEME_ALIASES = Object.freeze({
+  light: 'bright',
   apple: 'apple2',
   appleii: 'apple2',
   retro: 'cli',
@@ -14,12 +15,50 @@ const THEME_ALIASES = Object.freeze({
   windows: 'win32',
 });
 
-export function normalizeWorkbenchTheme(value) {
+export function resolveWorkbenchTheme(value) {
   const normalized = String(value || '').trim().toLowerCase();
+  if (!normalized) return null;
   const resolved = THEME_ALIASES[normalized] || normalized;
-  return WORKBENCH_THEME_IDS.includes(resolved)
-    ? resolved
-    : WORKBENCH_DEFAULT_THEME;
+  return WORKBENCH_THEME_IDS.includes(resolved) ? resolved : null;
+}
+
+export function normalizeWorkbenchTheme(value) {
+  return resolveWorkbenchTheme(value) || WORKBENCH_DEFAULT_THEME;
+}
+
+/**
+ * Honors an explicit `?theme=` handoff query parameter (e.g. from HASHI Hub
+ * portal) by immediately updating `workbench-theme` in storage before React
+ * mounts and stripping the one-shot query parameter from the URL.
+ */
+export function applyUrlThemeOverride({
+  search = globalThis.location?.search ?? '',
+  storage = globalThis.localStorage,
+  history = globalThis.history,
+  location = globalThis.location,
+  storageKey = WORKBENCH_THEME_STORAGE_KEY,
+} = {}) {
+  try {
+    const params = new URLSearchParams(String(search || ''));
+    const raw = params.get('theme');
+    if (!raw || !raw.trim()) return null;
+    const theme = resolveWorkbenchTheme(raw);
+    if (!theme) return null;
+    try {
+      storage?.setItem?.(storageKey, theme);
+    } catch {
+      // private mode / storage blocked — URL handoff must not block boot
+    }
+    if (history?.replaceState && location?.pathname) {
+      params.delete('theme');
+      const nextSearch = params.toString();
+      const nextUrl = `${location.pathname}${nextSearch ? `?${nextSearch}` : ''}${location.hash || ''}`;
+      history.replaceState(null, '', nextUrl);
+    }
+    return theme;
+  } catch {
+    return null;
+  }
 }
 
 function resolveStorage(storage) {

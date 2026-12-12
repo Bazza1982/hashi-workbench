@@ -5,9 +5,11 @@ import {
   WORKBENCH_DEFAULT_THEME,
   WORKBENCH_THEME_IDS,
   WORKBENCH_THEME_STORAGE_KEY,
+  applyUrlThemeOverride,
   normalizeWorkbenchTheme,
   persistWorkbenchTheme,
   readWorkbenchTheme,
+  resolveWorkbenchTheme,
 } from './themePreference.js';
 import {
   canvasColorModeForTheme,
@@ -55,7 +57,10 @@ test('Workbench theme identity and Dark default remain stable', () => {
   assert.equal(normalizeWorkbenchTheme('famicom'), 'nintendo');
   assert.equal(normalizeWorkbenchTheme('win'), 'win32');
   assert.equal(normalizeWorkbenchTheme('ATM'), 'atm');
+  assert.equal(normalizeWorkbenchTheme('light'), 'bright');
   assert.equal(normalizeWorkbenchTheme('unknown'), 'dark');
+  assert.equal(resolveWorkbenchTheme('light'), 'bright');
+  assert.equal(resolveWorkbenchTheme('unknown'), null);
 });
 
 test('one frozen catalog owns selector order, Canvas mode and browser metadata', () => {
@@ -125,4 +130,64 @@ test('theme persistence reports success and failure without changing identity', 
     { theme: 'cli', persisted: false },
   );
   assert.ok(blocked.logs.some(([level]) => level === 'error'));
+});
+
+test('URL ?theme= override updates stored Workbench theme, accepts light alias, ignores invalid values and strips query param', () => {
+  const values = new Map([[WORKBENCH_THEME_STORAGE_KEY, 'dark']]);
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  };
+  const replaced = [];
+  const history = { replaceState: (_state, _title, url) => replaced.push(url) };
+
+  assert.equal(
+    applyUrlThemeOverride({
+      search: '?theme=telegram&tab=chat',
+      storage,
+      history,
+      location: { pathname: '/', hash: '#panel' },
+    }),
+    'telegram',
+  );
+  assert.equal(values.get(WORKBENCH_THEME_STORAGE_KEY), 'telegram');
+  assert.deepEqual(replaced, ['/?tab=chat#panel']);
+
+  assert.equal(
+    applyUrlThemeOverride({
+      search: '?theme=light',
+      storage,
+      history,
+      location: { pathname: '/', hash: '' },
+    }),
+    'bright',
+  );
+  assert.equal(values.get(WORKBENCH_THEME_STORAGE_KEY), 'bright');
+  assert.equal(replaced.at(-1), '/');
+
+  // Invalid or empty theme param is safely ignored without mutating storage or URL.
+  const replacedCount = replaced.length;
+  assert.equal(
+    applyUrlThemeOverride({
+      search: '?theme=nonexistent-theme',
+      storage,
+      history,
+      location: { pathname: '/', hash: '' },
+    }),
+    null,
+  );
+  assert.equal(values.get(WORKBENCH_THEME_STORAGE_KEY), 'bright');
+  assert.equal(replaced.length, replacedCount);
+
+  assert.equal(
+    applyUrlThemeOverride({
+      search: '?other=1',
+      storage,
+      history,
+      location: { pathname: '/', hash: '' },
+    }),
+    null,
+  );
+  assert.equal(values.get(WORKBENCH_THEME_STORAGE_KEY), 'bright');
+  assert.equal(replaced.length, replacedCount);
 });
