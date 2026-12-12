@@ -118,12 +118,15 @@ export async function createSupervisionBrowserFixture() {
       role: 'administrator',
       level: 'standard',
       generated_at: '2026-12-12T00:00:00Z',
-      event_counts: { heartbeat: 6, state_modified: 2 },
-      event_count: 8,
+      // Ordinary activity rides along in the same counters, exactly as HASHI
+      // reports it: the alert entry has to leave these out.
+      event_counts: { heartbeat: 6, state_modified: 2, 'task.completed': 9, 'agent.started': 2, 'task.failed': 1 },
+      event_count: 20,
       queued: { count: 1 },
       managed_instances: 1,
       received: { 'inst-a': 3 },
       received_window_seconds: Number(window || 86400),
+      received_coverage: { counted: 3, window_seconds: Number(window || 86400), oldest_epoch: 1796428800 },
     });
   });
 

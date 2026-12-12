@@ -170,6 +170,35 @@ test('a summary becomes report counts and only the policy kinds worth a look', (
   assert.deepEqual(report.violations.map((row) => row.kind).sort(), ['clock_skew', 'state_modified']);
 });
 
+// HASHI mixes ordinary activity into event_counts: task.failed is a task that
+// failed, not a policy deviation, and must never reach the alert entry.
+test('ordinary activity is never reported as a policy alert', () => {
+  const report = summariseReport({
+    event_counts: {
+      'task.completed': 12,
+      'agent.started': 4,
+      'task.failed': 3,
+      'instance.online': 1,
+      state_modified: 2,
+    },
+  }, 86400);
+  assert.deepEqual(report.violations.map((row) => row.kind), ['state_modified']);
+});
+
+test('the receipt coverage the summary reports is carried through', () => {
+  const report = summariseReport({
+    received: { a: 2, b: 1 },
+    received_window_seconds: 604800,
+    received_coverage: { counted: 3, window_seconds: 604800, oldest_epoch: 1796428800 },
+  }, 86400);
+  assert.deepEqual(report.receivedCoverage, { counted: 3, windowSeconds: 604800, oldestEpoch: 1796428800 });
+});
+
+test('a summary without coverage reports an empty one, never a made-up number', () => {
+  const report = summariseReport({ received: { a: 1 } }, 604800);
+  assert.deepEqual(report.receivedCoverage, { counted: 0, windowSeconds: 604800, oldestEpoch: null });
+});
+
 test('a summary with routine kinds only reports no policy events', () => {
   const report = summariseReport({ event_counts: { heartbeat: 5, receipt: 1 } }, 86400);
   assert.deepEqual(report.violations, []);
@@ -182,7 +211,7 @@ test('a body that is not a summary is reported as unread rather than as zero ris
   assert.deepEqual(report.violations, []);
 });
 
-test('a policy kind is cut to a label, never to free text', () => {
-  const report = summariseReport({ event_counts: { ['x'.repeat(80)]: 1 } }, 86400);
-  assert.equal(report.violations[0].kind.length, 32);
+test('an unrecognised kind never becomes a policy alert', () => {
+  const report = summariseReport({ event_counts: { ['x'.repeat(80)]: 1, heartbeat: 2 } }, 86400);
+  assert.deepEqual(report.violations, []);
 });

@@ -334,7 +334,7 @@ test('a phone reads a report from the summary and never scrolls sideways', async
     assert.equal((await page.textContent('[data-report="daily"] .supervision-row-title')).trim(), '日报（24 小时）');
     await page.click('[data-report-open="daily"]');
     await page.waitForSelector('[data-report-state="ready"]');
-    assert.equal((await page.textContent('[data-report-fact="events"]')).trim(), '8');
+    assert.equal((await page.textContent('[data-report-fact="events"]')).trim(), '20');
     assert.equal((await page.textContent('[data-report-fact="queued"]')).trim(), '1');
     const kinds = await page.$$eval('[data-violation-kind]', (nodes) => nodes.map((node) => node.getAttribute('data-violation-kind')));
     assert.deepEqual(kinds, ['state_modified']);
@@ -359,6 +359,62 @@ test('an instance that refuses reports says so instead of showing zeros', async 
     const shown = await page.textContent('[data-report-state="unauthorised"]');
     assert.ok(shown.includes('不允许'), shown);
     assert.equal(await page.locator('[data-report-fact]').count(), 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+// The summary carries ordinary activity beside policy deviations, so the alert
+// entry has to name the source it draws from and leave task traffic out. The
+// weekly report has to show the receipt coverage HASHI reports, and both must
+// follow the instance the console is bound to.
+test('the alert entry names its policy source and never lists ordinary activity', async () => {
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  try {
+    await ready(page);
+    await page.locator('[role="tab"]', { hasText: '活动' }).click();
+    await page.waitForSelector('[data-supervision-panel="activity"]');
+    await page.click('[data-report-open="violations"]');
+    await page.waitForSelector('[data-report-state="ready"]');
+
+    const source = (await page.textContent('[data-report-policy-source]')).trim();
+    assert.ok(source.includes('state_modified'), source);
+    assert.ok(source.includes('clock_skew'), source);
+
+    const kinds = await page.$$eval('[data-violation-kind]', (nodes) => nodes.map((node) => node.getAttribute('data-violation-kind')));
+    assert.deepEqual(kinds, ['state_modified']);
+
+    const body = await page.textContent('[data-report-state="ready"]');
+    for (const ordinary of ['task.completed', 'agent.started', 'task.failed', 'instance.online']) {
+      assert.ok(!body.includes(ordinary), ordinary + ' must never be listed as a policy alert');
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('the weekly report shows the receipt coverage and follows the instance', async () => {
+  const { context, page, errors } = await open({ width: 1280, height: 800 });
+  try {
+    await ready(page);
+    await page.locator('[role="tab"]', { hasText: '活动' }).click();
+    await page.click('[data-report-open="weekly"]');
+    await page.waitForSelector('[data-report-coverage]');
+    assert.equal(fixture.summaries.at(-1).window, '604800');
+    assert.equal((await page.textContent('[data-coverage="counted"]')).trim(), '3');
+    assert.equal((await page.textContent('[data-coverage="window"]')).trim(), '最近 7 天');
+    const oldest = (await page.textContent('[data-coverage="oldest"]')).trim();
+    assert.ok(oldest.includes('2026'), 'the earliest received event must be dated, got ' + oldest);
+
+    // B refuses reports: the coverage must not survive the switch.
+    await switchTo(page, 'B');
+    await ready(page);
+    await page.locator('[role="tab"]', { hasText: '活动' }).click();
+    await page.click('[data-report-open="weekly"]');
+    await page.waitForSelector('[data-report-state="unauthorised"]');
+    assert.equal(await page.locator('[data-report-coverage]').count(), 0);
     assert.deepEqual(errors, []);
   } finally {
     await context.close();

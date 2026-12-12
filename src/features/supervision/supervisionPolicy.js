@@ -177,9 +177,11 @@ export function isSupervisionPath(path) {
   return value === '/supervision' || value.startsWith('/supervision?');
 }
 
-// Routine kinds say nothing about policy: what is left after taking them out is
-// worth a second look, and only its kind and count ever reach the screen.
-const ROUTINE_EVENT_KINDS = Object.freeze(['heartbeat', 'receipt', 'hello', 'event']);
+// HASHI's event_counts mixes ordinary activity with policy deviations, so "every
+// kind that is not routine" is not an alert: that reads task.failed beside real
+// policy events. Only the kinds that report a deviation count, and the surface
+// names them as its source (supervision.py EVENT_KINDS -> these two).
+export const POLICY_EVENT_KINDS = Object.freeze(['clock_skew', 'state_modified']);
 
 export const SUPERVISION_REPORTS = Object.freeze([
   { id: 'daily', windowSeconds: 86400, titleKey: 'reportDaily' },
@@ -204,15 +206,17 @@ export function summariseReport(raw, windowSeconds = 86400) {
     queuedCount: 0,
     managedInstances: 0,
     receivedTotal: 0,
+    receivedCoverage: { counted: 0, windowSeconds, oldestEpoch: null },
     violations: [],
   };
   if (!raw || typeof raw !== 'object') return empty;
   const counts = raw.event_counts && typeof raw.event_counts === 'object' ? raw.event_counts : {};
-  const violations = Object.keys(counts)
-    .map((kind) => ({ kind: text(kind, 32), count: countOf(counts[kind]) }))
-    .filter((row) => row.kind && row.count > 0 && !ROUTINE_EVENT_KINDS.includes(row.kind))
-    .sort((left, right) => right.count - left.count || left.kind.localeCompare(right.kind))
-    .slice(0, 20);
+  const coverage = raw.received_coverage && typeof raw.received_coverage === 'object' ? raw.received_coverage : {};
+  const oldestEpoch = Number(coverage.oldest_epoch);
+  const violations = POLICY_EVENT_KINDS
+    .map((kind) => ({ kind, count: countOf(counts[kind]) }))
+    .filter((row) => row.count > 0)
+    .sort((left, right) => right.count - left.count || left.kind.localeCompare(right.kind));
   const received = raw.received && typeof raw.received === 'object' ? Object.values(raw.received) : [];
   return {
     ok: true,
@@ -223,6 +227,11 @@ export function summariseReport(raw, windowSeconds = 86400) {
     queuedCount: countOf((raw.queued || {}).count),
     managedInstances: countOf(raw.managed_instances),
     receivedTotal: received.reduce((sum, value) => sum + countOf(value), 0),
+    receivedCoverage: {
+      counted: countOf(coverage.counted),
+      windowSeconds: countOf(coverage.window_seconds) || windowSeconds,
+      oldestEpoch: Number.isFinite(oldestEpoch) && oldestEpoch > 0 ? Math.floor(oldestEpoch) : null,
+    },
     violations,
   };
 }

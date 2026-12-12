@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { getSupervisionText } from './supervisionText.js';
-import { SUPERVISION_REPORTS, summariseReport } from './supervisionPolicy.js';
+import { POLICY_EVENT_KINDS, SUPERVISION_REPORTS, summariseReport } from './supervisionPolicy.js';
 import { readSupervisionSummary } from './supervisionClient.js';
 
 function windowLabel(t, seconds) {
@@ -9,7 +9,7 @@ function windowLabel(t, seconds) {
   return t.reportWindowHours.replace('{n}', String(Math.round(seconds / 3600)));
 }
 
-function reportBody(t, state) {
+function reportBody(t, state, entryId = '') {
   if (state.status === 'loading') {
     return <p className="supervision-hint" data-report-state="loading">{t.reportLoading}</p>;
   }
@@ -31,6 +31,22 @@ function reportBody(t, state) {
         <div><dt>{t.reportManaged}</dt><dd data-report-fact="managed">{report.managedInstances}</dd></div>
         <div><dt>{t.reportReceived}</dt><dd data-report-fact="received">{report.receivedTotal}</dd></div>
       </dl>
+      {report.receivedCoverage.counted ? (
+        <p className="supervision-hint" data-report-coverage={report.receivedCoverage.counted}>
+          <span data-coverage="label">{t.reportCoverage}</span>{' '}
+          <span data-coverage="counted">{report.receivedCoverage.counted}</span>
+          {' · '}
+          <span data-coverage="window">{windowLabel(t, report.receivedCoverage.windowSeconds)}</span>
+          {report.receivedCoverage.oldestEpoch ? (
+            <>{' · '}<span data-coverage="oldest">{t.reportCoverageEarliest} {new Date(report.receivedCoverage.oldestEpoch * 1000).toLocaleString()}</span></>
+          ) : null}
+        </p>
+      ) : null}
+      {entryId === 'violations' ? (
+        <p className="supervision-hint" data-report-policy-source>
+          {t.reportPolicySource.replace('{kinds}', POLICY_EVENT_KINDS.join(' · '))}
+        </p>
+      ) : null}
       {report.violations.length ? (
         <ul className="supervision-report-violations" data-report-violations="some">
           {report.violations.map((row) => (
@@ -103,7 +119,7 @@ export default function SupervisionReports({ instance, language = 'en', onUnauth
           </li>
         ))}
       </ul>
-      {open ? reportBody(t, state) : null}
+      {open ? reportBody(t, state, open) : null}
     </div>
   );
 }
