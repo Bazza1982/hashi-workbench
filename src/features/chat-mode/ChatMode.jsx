@@ -14,6 +14,7 @@ import {
   conversationLoadLabel, conversationRows, isConversationAgentWorking,
   visibleConversationRows,
 } from './conversationPolicy.js';
+import { modelDisplayName } from '../chat-panel/modelCataloguePolicy.js';
 import { useConversationListAnchor } from '../chat-panel/useConversationScroll.js';
 import { emitDebugUiEvent } from '../../uiObservability.js';
 import AgentLifecycleMenu from './AgentLifecycleMenu.jsx';
@@ -556,6 +557,9 @@ export default function ChatMode({
             revealAgentId={activeAgentId} revealRequest={conversationOpenRequest}>
           {rows.map(({ agent, preview, timestamp, hasDraft, draftText }) => {
             const agentSession = sessions[agent.id];
+            const model = agentSession?.model || agent.model;
+            const modelLabel = modelDisplayName(model);
+            const modelSummary = modelLabel !== model ? modelLabel : [agent.engine, model || ui.unknownModel].filter(Boolean).join(' | ');
             const chatState = stateMap[agent.id];
             const loadLabel = conversationLoadLabel(chatState, ui, Boolean(preview));
             const isCurrent = activeAgentId === agent.id;
@@ -588,7 +592,7 @@ export default function ChatMode({
                         <span className="telegram-chat-state-label">{statusText[state]}</span>
                       </span>
                     </div>
-                    <div className="telegram-chat-meta">{agent.engine} | {agentSession?.model || agent.model || ui.unknownModel}</div>
+                    <div className="telegram-chat-meta">{modelSummary}</div>
                     <div className="telegram-chat-preview-row">
                       <div className={`telegram-chat-preview${isWorking ? ' telegram-chat-working' : ''}`} dir="auto">
                         {isWorking ? <><span className="typing-dots" aria-hidden="true"><span /><span /><span /></span>

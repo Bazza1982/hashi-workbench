@@ -22,6 +22,8 @@ import {
   normalizeCreationBackendCatalogue,
   preferredModelForBackend,
   providerModelChoicesForBackend,
+  managedModelDisplay,
+  modelDisplayName,
 } from './modelCataloguePolicy.js';
 
 test('HASHI backend catalogue exposes account models and per-model effort', () => {
@@ -410,3 +412,17 @@ test('Agent model choices inherit the catalogue unless HASHI supplies an explici
     [{ ...backend, available_models: [] }], 'codex-cli', 'existing'), []);
 });
 
+
+test('a single managed Hub model is shown once with a short name and no model switch', () => {
+  const model = 'hashi-deepseek-flash';
+  const option = { provider: 'OpenAI-compatible', model };
+  assert.equal(managedModelDisplay(model, [option]), 'DeepSeek Flash');
+  assert.equal(managedModelDisplay(model, []), 'DeepSeek Flash');
+  assert.equal(modelDisplayName(model), 'DeepSeek Flash');
+  assert.equal(managedModelDisplay(model, [{ ...option, model: 'a-different-model' }]), null);
+  assert.equal(managedModelDisplay(model, [option, { ...option, provider: 'another-provider' }]), null);
+  assert.equal(managedModelDisplay('other-model', []), null);
+  assert.equal(modelDisplayName('other-model'), 'other-model');
+  assert.deepEqual(decodeModelChoice(encodeModelChoice('her-v3', model, option.provider)),
+    { engine: 'her-v3', model, provider: option.provider });
+});

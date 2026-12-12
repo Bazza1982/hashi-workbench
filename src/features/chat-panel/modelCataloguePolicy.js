@@ -280,6 +280,20 @@ export function creationProviderOptions(catalogue, engine) {
     .filter((row) => row.models.length > 0);
 }
 
+const managedFlashModel = 'hashi-deepseek-flash';
+
+export function modelDisplayName(model) {
+  return model === managedFlashModel ? 'DeepSeek Flash' : model;
+}
+
+// A single managed model is a display value. Keep a menu when a different
+// provider or model is actually available; it still uses canonical identifiers.
+export function managedModelDisplay(model, choices) {
+  if (model !== managedFlashModel || choices.length > 1 ||
+      (choices.length === 1 && choices[0].model !== model)) return null;
+  return modelDisplayName(model);
+}
+
 export function providerModelChoicesForBackend(catalogue, engine) {
   return creationProviderOptions(catalogue, engine).flatMap(provider => provider.models.map(model => ({
     engine, provider: provider.id, model, label: `${provider.label || provider.id} · ${model}`,

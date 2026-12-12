@@ -58,6 +58,7 @@ import {
   isHerV3Backend,
   modelChoicesForAgent,
   providerModelChoicesForBackend,
+  managedModelDisplay,
   preferredModelForBackend,
 } from './modelCataloguePolicy.js';
 import { runtimeConfigurationFromAgent } from '../workbench-runtime/runtimeSelectionPolicy.js';
@@ -2733,6 +2734,7 @@ export function AgentPanel({
         )),
     [activeBackendKey, agent.allowedBackends, agentBackendCatalogue, backendCatalogue, isHerSelection, isHerV3Selection, selectedModel, supportsBackend],
   );
+  const managedModel = isHerV3Selection ? managedModelDisplay(selectedModel, modelChoices) : null;
   const effortOptions = effortOptionsForModel(
     agentBackendCatalogue,
     activeBackendKey,
@@ -2881,7 +2883,7 @@ export function AgentPanel({
 
         {!historyReadOnly && (showBackend || supportsModel || supportsEffort) && (
           <div className="runtime-controls">
-            {showBackend && (
+            {showBackend && (!managedModel || backendOptions.length > 1) && (
               <div className="runtime-control">
                 <label>{ui.backend}</label>
                 <select
@@ -2899,7 +2901,9 @@ export function AgentPanel({
             {supportsModel && (
               <div className="runtime-control">
                 <label>{ui.model}</label>
-                {isHerV3Selection ? (
+                {managedModel ? (
+                  <span className="runtime-model-name">{managedModel}</span>
+                ) : isHerV3Selection ? (
                   <select
                     value={encodeModelChoice('her-v3', selectedModel, selectedProvider)}
                     disabled={isApplying || modelChoices.length === 0}

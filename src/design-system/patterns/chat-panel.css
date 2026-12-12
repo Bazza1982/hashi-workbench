@@ -100,6 +100,8 @@
   line-height: var(--ui-line-height-label);
 }
 
+.runtime-model-name { font-weight: 600; }
+
 .runtime-control select,
 .runtime-static-value {
   min-height: var(--ui-control-height-compact);

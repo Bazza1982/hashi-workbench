@@ -1070,6 +1070,10 @@ client owns these controls; HASHI still owns configuration validation,
 persistence and runtime adoption. No HASHI source or instance reboot is part
 of this change.
 
+A Hub session with only its managed model shows **DeepSeek Flash** as a
+read-only model label. Any actual model choices retain their provider and
+model identifiers for selection.
+
 Selecting HERV3 submits the bare `/backend her-v3` command. Its Model menu
 projects available Provider/model pairs from the existing HASHI catalogue,
 displayed as `Provider · Model`. Equal model names on different Providers retain

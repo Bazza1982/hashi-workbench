@@ -762,6 +762,30 @@ test('runtime selectors preserve FC backend, provider routing, model and effort 
   }
 });
 
+test('a Hub member sees one read-only DeepSeek Flash label in the actual chat panel', async () => {
+  const model = 'hashi-deepseek-flash';
+  const page = await environment({
+    agents: [{
+      id: 'agent-a', name: 'agent-a', online: true, is_active: true, type: 'flex',
+      active_backend: 'her-v3', model, provider: 'openai-compatible',
+      allowed_backends: [{ engine: 'her-v3', providers: {
+        hosted: { available: true, label: 'OpenAI-compatible', models: [model] },
+      } }],
+    }],
+    sessions: { 'agent-a': { engine: 'her-v3', provider: 'openai-compatible', model } },
+  });
+  try {
+    await page.refresh();
+    const controls = page.container.querySelector('.runtime-controls');
+    assert.ok(controls);
+    assert.deepEqual([...controls.querySelectorAll('.runtime-model-name')].map(node => node.textContent), ['DeepSeek Flash']);
+    assert.equal(controls.querySelectorAll('select').length, 0);
+    assert.doesNotMatch(controls.textContent, /hashi-deepseek-flash|openai-compatible|her-v3/i);
+  } finally {
+    await page.close();
+  }
+});
+
 test('Workbench /say stays local and renders a playable voice reply', async () => {
   const page = await environment();
   try {
