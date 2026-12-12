@@ -91,7 +91,6 @@ export default function WorkbenchHeader({
       <div className="header-brand">
         <div className="header-logo">
           <span className="logo-text">HASHI</span>
-          <span className="logo-kanji">ハシ 橋</span>
           <span className="edition-mark" aria-label={ui.brandName}>{ui.workbenchEdition}</span>
           <span className="brand-bridge-status" role="status"
             aria-label={bridgeOnline ? ui.bridgeOnline : ui.bridgeOffline}
@@ -108,9 +107,6 @@ export default function WorkbenchHeader({
           aria-label={detailsOpen ? ui.collapseMessage : ui.expandMessage}
           onClick={() => setDetailsOpen((open) => !open)}
         >{detailsOpen ? '⌃' : '⌄'}</button>
-        <div className="tagline-jp">
-          「橋」は「知」を繋ぎ、「知」は<span className="highlight">未来</span>を拓く。
-        </div>
       </div>
       {mobile ? (
         <button

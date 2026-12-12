@@ -41,24 +41,11 @@
   line-height: var(--ui-line-height-page-title);
 }
 
-.logo-kanji {
-  color: var(--ui-text-secondary);
-  font-size: var(--ui-font-size-section-title);
-  font-weight: var(--ui-font-weight-compact-body);
-  line-height: var(--ui-line-height-section-title);
-}
-
-.tagline-jp,
 .tagline-en,
 .subtitle {
   color: var(--ui-text-secondary);
   font-size: var(--ui-font-size-label);
   line-height: var(--ui-line-height-label);
-}
-
-.tagline-jp .highlight {
-  color: var(--ui-status-warning);
-  font-weight: var(--ui-font-weight-label);
 }
 
 .tagline-en {
@@ -392,22 +379,19 @@
   /* Specificity: `.app > header` (0,2,1) outranks `header.wb-head` (0,1,1), so the
      thin padding has to repeat that relationship or it silently loses. */
   .app > header.wb-head { padding-block: 4px; margin-bottom: var(--ui-space-2); }
-  /* The brand column stacks logo / toggle / tagline: that toggle row alone is the
-     difference between a thin bar and a fat one, so fold the brand into one line. */
+  /* The brand column stacks the wordmark and the fold toggle: that toggle row
+     alone is the difference between a thin bar and a fat one, so fold the brand
+     into one line. */
   header.wb-head .header-brand {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
     gap: var(--ui-space-3);
   }
-  header.wb-head[data-details="open"] .header-brand { flex-wrap: wrap; }
-  header.wb-head[data-details="open"] .tagline-jp { flex: 1 0 100%; }
-  header.wb-head .tagline-jp { display: none; }
   /* Real sizing, not transform: a scaled logo keeps its layout box, so the bar
      stayed at 85px while the wordmark merely looked smaller. */
   header.wb-head .header-logo { gap: var(--ui-space-2); }
   header.wb-head .logo-text { font-size: 18px; line-height: 1.25; }
-  header.wb-head .logo-kanji { font-size: 12px; line-height: 1.25; }
   header.wb-head .header-details-toggle {
     display: inline-flex;
     align-items: center;
@@ -420,5 +404,4 @@
     line-height: 1;
   }
   header.wb-head[data-details="closed"] .header-right { display: none; }
-  header.wb-head[data-details="open"] .tagline-jp { display: block; }
 }
