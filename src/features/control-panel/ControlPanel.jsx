@@ -16,6 +16,7 @@ import { announcementText } from '../announcements/announcementText.js';
 import { getRosterText } from '../roster/rosterText.js';
 import AgentAvatar from '../agent-avatar/AgentAvatar.jsx';
 import { agentRegistryStatus } from '../agent-registry/agentRegistryPolicy.js';
+import { getAgentRegistryText } from '../agent-registry/agentRegistryText.js';
 import {
   CONTROL_PANEL_ARRANGEMENTS,
   CONTROL_PANEL_DENSITIES,
@@ -54,7 +55,7 @@ function initialSort() {
 
 function statusTone(status) {
   if (status === 'active') return 'green';
-  if (status === 'degraded') return 'yellow';
+  if (status === 'no_internet' || status === 'degraded' || status === 'starting') return 'yellow';
   return 'red';
 }
 
@@ -88,9 +89,9 @@ function ControlPanelDrawer({ title, text, onClose, children }) {
 }
 
 function AgentCard({
-  agent, connectionId, connectionScope, density, groupLabel, language, state, text, unread, onDetails,
+  agent, connectionId, connectionScope, density, groupLabel, internetReachable = true, language, state, statusText, text, unread, onDetails,
 }) {
-  const status = agentRegistryStatus(agent);
+  const status = agentRegistryStatus(agent, { internetReachable });
   const preview = controlPanelPreview(state);
   const name = agent.displayName || agent.display_name || agent.name || agent.id;
   return <button type="button" className="control-panel-agent-card" data-agent-id={agent.id}
@@ -98,7 +99,7 @@ function AgentCard({
     <span className="control-panel-agent-avatar">
       <AgentAvatar agent={agent} connectionId={connectionId} connectionScope={connectionScope}
         fallbackLabel={name} />
-      <span className={'status-dot ' + statusTone(status)} />
+      <span className={'status-dot ' + statusTone(status)} title={statusText?.[status]} />
     </span>
     <span className="control-panel-agent-copy">
       <span className="control-panel-agent-title">
@@ -202,8 +203,10 @@ export default function ControlPanel({
   showInactiveAgents = true,
   onShowInactiveAgentsChange,
   showInactiveAgentsLabel = '',
+  internetReachable = true,
 }) {
   const text = getControlPanelText(language);
+  const statusText = getAgentRegistryText(language);
   const announcementCopy = announcementText(language);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
@@ -230,8 +233,9 @@ export default function ControlPanel({
       query,
       status,
       sort: arrangement === 'grouped' ? 'manual' : sort,
+      internetReachable,
     }),
-    [agents, stateMap, query, status, sort, arrangement],
+    [agents, stateMap, query, status, sort, arrangement, internetReachable],
   );
   const sections = useMemo(
     () => arrangement === 'sorted'
@@ -478,7 +482,8 @@ export default function ControlPanel({
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={moveAgent}>
         {sections.map((section) => <AgentSection key={section.id}
           section={section} adjustingGroups={adjustingGroups} dragDisabled={dragDisabled}
-          groupLabels={groupLabels} text={text}
+          groupLabels={groupLabels} text={text} statusText={statusText}
+          internetReachable={internetReachable}
           connectionId={connectionId} connectionScope={connectionScope}
           density={density} language={language}
           onDetails={(selected) => setDrawer({ kind: 'identity', agentId: selected.id })}

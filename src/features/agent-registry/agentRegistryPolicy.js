@@ -3,9 +3,10 @@ export const AGENT_REGISTRY_PAGE_SIZE = 12;
 const STATUS_RANK = Object.freeze({
   active: 0,
   starting: 1,
-  degraded: 2,
-  stopped: 3,
-  inactive: 4,
+  no_internet: 2,
+  degraded: 3,
+  stopped: 4,
+  inactive: 5,
 });
 
 // "Not usable yet" is not "broken". HASHI reports status "starting" while a
@@ -14,13 +15,54 @@ const STATUS_RANK = Object.freeze({
 // keep those two apart instead of folding both into "needs attention".
 const STARTING_STATUSES = new Set(['starting', 'booting', 'activating']);
 
-export function agentRegistryStatus(agent) {
+const LOCAL_INFERENCE_ENGINES = new Set([
+  'ollama-api',
+  'ollama',
+  'hli-api',
+  'hli',
+  'shadow',
+]);
+
+const HER_ENGINES = new Set(['her-v3', 'her-v2']);
+const LOCAL_HER_PROVIDERS = new Set(['ollama', 'ollama-api', 'hli', 'hli-api']);
+
+function normalizeLower(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+function currentHerProvider(agent, backend) {
+  const direct = normalizeLower(
+    agent?.active_provider || agent?.activeProvider || agent?.provider,
+  );
+  if (direct) return direct;
+  const allowed = agent?.allowedBackends || agent?.allowed_backends;
+  if (!Array.isArray(allowed)) return '';
+  const match = allowed.find((entry) => normalizeLower(entry?.engine) === backend);
+  if (!match) return '';
+  return normalizeLower(match.active_provider || match.activeProvider || match.provider);
+}
+
+export function agentRequiresInternet(agent) {
+  const backend = normalizeLower(
+    agent?.activeBackend || agent?.active_backend || agent?.engine,
+  );
+  if (LOCAL_INFERENCE_ENGINES.has(backend)) return false;
+  if (HER_ENGINES.has(backend)) {
+    const provider = currentHerProvider(agent, backend);
+    return !LOCAL_HER_PROVIDERS.has(provider);
+  }
+  return true;
+}
+
+export function agentRegistryStatus(agent, { internetReachable = true } = {}) {
   if (!agent?.isActive) return 'inactive';
   const status = String(agent.status || '').trim().toLowerCase();
   if (status === 'stopped') return 'stopped';
   if (STARTING_STATUSES.has(status)) return 'starting';
   if (status === 'failed') return 'degraded';
-  return agent.online ? 'active' : 'degraded';
+  if (!agent.online) return 'degraded';
+  if (internetReachable === false && agentRequiresInternet(agent)) return 'no_internet';
+  return 'active';
 }
 
 export function normalizeAgentRegistryQuery(value) {
@@ -60,13 +102,14 @@ function searchableAgentText(agent) {
 
 export function selectRegistryAgents(
   agents,
-  { query = '', status = 'all', selected = [], expanded = false } = {},
+  { query = '', status = 'all', selected = [], expanded = false, internetReachable = true } = {},
 ) {
   const normalizedQuery = normalizeAgentRegistryQuery(query);
   const selectedIds = new Set(selected);
+  const statusOptions = { internetReachable };
   const matching = [...(agents || [])]
     .filter((agent) => {
-      const agentStatus = agentRegistryStatus(agent);
+      const agentStatus = agentRegistryStatus(agent, statusOptions);
       const matchesStatus = status === 'all'
         || (status === 'active' && agent.isActive && agentStatus !== 'stopped')
         || (status === 'inactive' && agentStatus === 'stopped')
@@ -78,7 +121,8 @@ export function selectRegistryAgents(
     .sort((left, right) => {
       const selectedDelta = Number(selectedIds.has(right.id)) - Number(selectedIds.has(left.id));
       if (selectedDelta) return selectedDelta;
-      const statusDelta = STATUS_RANK[agentRegistryStatus(left)] - STATUS_RANK[agentRegistryStatus(right)];
+      const statusDelta = STATUS_RANK[agentRegistryStatus(left, statusOptions)]
+        - STATUS_RANK[agentRegistryStatus(right, statusOptions)];
       if (statusDelta) return statusDelta;
       const leftName = left.displayName || left.name || left.id || '';
       const rightName = right.displayName || right.name || right.id || '';

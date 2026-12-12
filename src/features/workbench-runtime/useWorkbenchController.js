@@ -386,6 +386,7 @@ export function useWorkbenchController() {
   ));
   const [sessions, setSessions] = useState({});
   const [system, setSystem] = useState(null);
+  const [internetReachable, setInternetReachable] = useState(true);
   const [hashi, setHashi] = useState({
     mode: 'offline',
     active_connection: null,
@@ -1456,6 +1457,9 @@ export function useWorkbenchController() {
         );
       });
       hydrateAgents(incomingAgents);
+      if (typeof cfg.internet_reachable === 'boolean') {
+        setInternetReachable(cfg.internet_reachable);
+      }
       void hydrateSystem();
       void hydrateSessions();
       setHashi(cfg.hashi || {
@@ -2153,6 +2157,9 @@ export function useWorkbenchController() {
           return;
         }
         hydrateRuntimeAgents(summaries);
+        if (typeof cfg.internet_reachable === 'boolean') {
+          setInternetReachable(cfg.internet_reachable);
+        }
         setSystem(previous => retainEqualJson(previous, sys));
         setSessions(previous => retainEqualJson(previous, sess.sessions || {}));
         setHashi((previous) => {
@@ -4836,6 +4843,7 @@ export function useWorkbenchController() {
     resumeRestartObservation,
     hashi,
     hashiSelecting,
+    internetReachable,
     language,
     layout,
     refreshMode,

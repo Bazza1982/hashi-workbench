@@ -137,6 +137,7 @@ export default function AgentRegistry({
   presentation = 'default',
   initialAgentId = '',
   initialAction = 'manage',
+  internetReachable = true,
 }) {
   const text = getAgentRegistryText(language);
   const drawerPresentation = presentation === 'drawer';
@@ -833,8 +834,8 @@ export default function AgentRegistry({
     }
   };
   const registry = useMemo(
-    () => selectRegistryAgents(agents, { query, status, selected, expanded }, roster?.layout),
-    [agents, expanded, query, selected, status, roster?.layout],
+    () => selectRegistryAgents(agents, { query, status, selected, expanded, internetReachable }, roster?.layout),
+    [agents, expanded, internetReachable, query, selected, status, roster?.layout],
   );
   const deleteWillRemove = agentDeletionPreviewFacts(deletePreview, 'will_delete');
   const deleteWillRetain = agentDeletionPreviewFacts(deletePreview, 'will_retain');
@@ -1110,7 +1111,7 @@ export default function AgentRegistry({
           const checked = selected.includes(agent.id);
           const name = agent.displayName || agent.name || agent.id;
           const usable = isAgentActive(agent);
-          const state = agentRegistryStatus(agent);
+          const state = agentRegistryStatus(agent, { internetReachable });
           const stateLabel = text[state];
           // A failure is only actionable with its reason: HASHI sends
           // status_reason with status "failed", and the registry shows it
@@ -1136,7 +1137,7 @@ export default function AgentRegistry({
                 </span>
               </div>
               <span className="agent-registry-state">
-                <span className={`status-dot ${state === 'active' ? 'green' : state === 'degraded' || state === 'starting' ? 'yellow' : 'red'}`} />
+                <span className={`status-dot ${state === 'active' ? 'green' : state === 'no_internet' || state === 'degraded' || state === 'starting' ? 'yellow' : 'red'}`} />
                 <span className="agent-state-label">{stateLabel}</span>
                 {stateDetail ? <span className="agent-state-detail" dir="auto">{stateDetail}</span> : null}
               </span>

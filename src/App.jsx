@@ -70,7 +70,7 @@ export default function App() {
   useDesktopProjection(controller);
   const {
     agentLifecycle, agents, backendCatalogue, creationBackendCatalogue, cancelMessage, commandMap, connectionTransition, decideIngressConfirmation, dismissConnectionTransition, handleAgentDeleted,
-    handleSystemRestart, hashi, hashiSelecting, language, layout, refreshMode,
+    handleSystemRestart, hashi, hashiSelecting, internetReachable, language, layout, refreshMode,
     refreshAgents, refreshing, requestTranscriptRefresh, restartAction, restartProgress, pendingRestartReference, recentConversationTimes, runAgentCommand, runCommandInteraction, resumeRestartObservation, saveAgentIdentity, ensureCommandCatalogue,
     selected, selectedAgents, selectedSessions, selectHashiConnection, sendMessage, sendVoiceMessage, sessions, showInactiveAgents,
     unreadByAgent, captureRendered, acknowledgeRendered, markAgentsRead, prepareOutgoingMessage, markPreparedMessageFailed, setLanguage, setLayout, setRefreshMode, setShowInactiveAgents, setTelegramActiveId, setPresentedAgentIds, setTheme, stateMap, system,
@@ -328,6 +328,7 @@ export default function App() {
       {/* Keep the same chat instance across tabs/viewport changes so drafts survive Settings. */}
       <div className="workbench-screen" hidden={renderedView !== 'telegram'}>{chatVisited || renderedView === 'telegram' ? <ChatMode
         key={connectionRenderKey} roster={roster} agentLifecycle={agentLifecycle} agents={displayAgents} sessions={displaySessions} stateMap={displayStateMap}
+        internetReachable={internetReachable}
         recentConversationTimes={recentConversationTimes} unreadByAgent={unreadByAgent} onMarkGroupRead={offlineMode ? undefined : markAgentsRead} showInactiveAgents={showInactiveAgents} onShowInactiveAgentsChange={setShowInactiveAgents}
         activeAgentId={displayActiveAgentId} connectionId={displayConnectionId} connectionScope={displayScope}
         backendLabel={displayConnection?.display_name || displayConnectionId} language={language} ui={ui} onActiveAgentChange={openChat}
@@ -339,7 +340,7 @@ export default function App() {
         onMobilePageChange={(pane) => navigate({ tab: 'chats', agentId: route.agentId, pane })}
         liveCall={liveCall} call={call}
         renderAgentPanel={(agent, pinnedMessageProps) => <ScopedAgentPanel
-          key={`${agent.id}:${displayScope}`} agent={agent} onPinForAgent={pinMessage} backendCatalogue={backendCatalogue} session={displaySessions[agent.id]}
+          key={`${agent.id}:${displayScope}`} agent={agent} internetReachable={internetReachable} onPinForAgent={pinMessage} backendCatalogue={backendCatalogue} session={displaySessions[agent.id]}
           state={displayStateMap[agent.id] || { messages: [] }} onCancel={cancel} onSend={send} onSendStarted={sendStarted} onSendFailed={sendFailed} connectionId={displayConnectionId}
           connectionScope={displayScope} language={language} onSendVoice={sendVoice} captureRendered={captureRendered}
           onIngressConfirmationDecision={decideIngressConfirmation}
@@ -432,6 +433,7 @@ export default function App() {
           <ControlPanel
             agents={displayAgents}
             stateMap={displayStateMap}
+            internetReachable={internetReachable}
             unreadByAgent={unreadByAgent}
             connectionId={displayConnectionId}
             connectionScope={displayScope}
@@ -481,6 +483,7 @@ export default function App() {
               roster={roster}
               agentLifecycle={agentLifecycle}
               agents={displayAgents} selected={displaySelected}
+              internetReachable={internetReachable}
               backendCatalogue={creationBackendCatalogue}
               language={language} ui={ui}
               refreshing={refreshing} onRefresh={offlineMode ? undefined : refreshAgents}
