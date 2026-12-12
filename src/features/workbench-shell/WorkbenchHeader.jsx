@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { useHeightFold } from './useHeightFold.js';
 import { fileShareText } from '../fileshare/fileShareText.js';
 import { remoteDesktopText } from '../remote-desktop/remoteDesktopText.js';
 import { getBlackboardText } from '../blackboard/blackboardText.js';
@@ -28,6 +29,9 @@ export default function WorkbenchHeader({
   useEffect(() => {
     syncBrowserBranding(theme, document, import.meta.env.BASE_URL);
   }, [theme]);
+  // The shell chrome folds on short windows so the conversation keeps the room;
+  // the toggle below is the way back to the full row of controls.
+  const [detailsOpen, setDetailsOpen] = useHeightFold();
   // Ignored instances are saved with `enabled: false`. They stay out of the
   // switcher as pickable targets (the active one stays so the select can still
   // show its value), but the diagnostics panel keeps the full list: that is
@@ -82,7 +86,7 @@ export default function WorkbenchHeader({
     ui={ui}
   />;
   return (
-    <header hidden={hidden} className={mobile ? 'mobile-settings' : undefined}>
+    <header hidden={hidden} className={mobile ? 'mobile-settings' : 'wb-head'} data-details={mobile || detailsOpen ? 'open' : 'closed'}>
       {mobile ? <h1>{mobileText.settings}</h1> : null}
       <div className="header-brand">
         <div className="header-logo">
@@ -95,6 +99,15 @@ export default function WorkbenchHeader({
             <span className={`status-dot ${bridgeDegraded ? 'yellow' : bridgeOnline ? 'green' : 'red'}`} />
           </span>
         </div>
+        <button
+          type="button"
+          className="header-details-toggle"
+          data-testid="header-details-toggle"
+          data-ui-variant="quiet"
+          aria-expanded={detailsOpen}
+          aria-label={detailsOpen ? ui.collapseMessage : ui.expandMessage}
+          onClick={() => setDetailsOpen((open) => !open)}
+        >{detailsOpen ? '⌃' : '⌄'}</button>
         <div className="tagline-jp">
           「橋」は「知」を繋ぎ、「知」は<span className="highlight">未来</span>を拓く。
         </div>

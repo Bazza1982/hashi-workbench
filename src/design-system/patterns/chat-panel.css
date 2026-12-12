@@ -2156,3 +2156,160 @@
 .msg-attachment-viewer-stage .fileshare-pdf-page {
   max-height: 100%;
 }
+
+/* Attachment tray: one row of real 72px thumbnails replaces the chip strip plus
+   the duplicated preview grid. Names live in the tooltip, so only the remove
+   control is drawn on top of the picture. */
+.attachment-tray {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+  max-height: 88px;
+  scrollbar-width: thin;
+}
+.attachment-tile {
+  position: relative;
+  flex: 0 0 auto;
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(127, 127, 127, 0.14);
+}
+.attachment-tile-open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.attachment-tile-open img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.attachment-tile-ext {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  opacity: 0.75;
+}
+.attachment-tile-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.attachment-tray-hint { flex: 0 0 auto; font-size: 11px; opacity: 0.6; white-space: nowrap; }
+
+.attachment-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.72);
+}
+.attachment-lightbox-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(92vw, 1100px);
+  max-height: 92vh;
+}
+.attachment-lightbox-bar { display: flex; align-items: center; gap: 10px; color: #fff; font-size: 12px; }
+.attachment-lightbox-name { max-width: 60ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attachment-lightbox-count { opacity: 0.7; }
+.attachment-lightbox-delete,
+.attachment-lightbox-close {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.attachment-lightbox-close { margin-left: auto; }
+.attachment-lightbox-image {
+  max-width: 100%;
+  max-height: calc(92vh - 80px);
+  object-fit: contain;
+  border-radius: 10px;
+  background: #000;
+}
+.attachment-lightbox-file { padding: 48px 32px; color: #fff; background: rgba(255, 255, 255, 0.08); border-radius: 10px; }
+.attachment-lightbox-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.attachment-lightbox-nav.is-prev { left: -52px; }
+.attachment-lightbox-nav.is-next { right: -52px; }
+@media (max-width: 640px) {
+  .attachment-lightbox-nav.is-prev { left: 4px; }
+  .attachment-lightbox-nav.is-next { right: 4px; }
+}
+
+/* Runtime row folds on short windows; the gear in the heading row is the way back. */
+.panel-controls-toggle { display: none; }
+@media (max-height: 900px) {
+  .panel-heading-row .panel-controls-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1;
+  }
+  .panel-heading-row[data-controls="closed"] .runtime-controls { display: none; }
+}
+
+/* A steady saved draft is a dot, not a sentence. */
+.composer-draft-status.is-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+  font-size: 0;
+  line-height: 1;
+}
+

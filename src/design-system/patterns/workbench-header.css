@@ -384,3 +384,41 @@
     flex: 1 1 auto;
   }
 }
+
+/* Short windows keep the conversation, not the chrome: the brand row folds to a
+   single thin line and the toolbar comes back on demand through the toggle. */
+.header-details-toggle { display: none; }
+@media (max-height: 900px) {
+  /* Specificity: `.app > header` (0,2,1) outranks `header.wb-head` (0,1,1), so the
+     thin padding has to repeat that relationship or it silently loses. */
+  .app > header.wb-head { padding-block: 4px; margin-bottom: var(--ui-space-2); }
+  /* The brand column stacks logo / toggle / tagline: that toggle row alone is the
+     difference between a thin bar and a fat one, so fold the brand into one line. */
+  header.wb-head .header-brand {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ui-space-3);
+  }
+  header.wb-head[data-details="open"] .header-brand { flex-wrap: wrap; }
+  header.wb-head[data-details="open"] .tagline-jp { flex: 1 0 100%; }
+  header.wb-head .tagline-jp { display: none; }
+  /* Real sizing, not transform: a scaled logo keeps its layout box, so the bar
+     stayed at 85px while the wordmark merely looked smaller. */
+  header.wb-head .header-logo { gap: var(--ui-space-2); }
+  header.wb-head .logo-text { font-size: 18px; line-height: 1.25; }
+  header.wb-head .logo-kanji { font-size: 12px; line-height: 1.25; }
+  header.wb-head .header-details-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1;
+  }
+  header.wb-head[data-details="closed"] .header-right { display: none; }
+  header.wb-head[data-details="open"] .tagline-jp { display: block; }
+}

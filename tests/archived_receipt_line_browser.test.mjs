@@ -49,8 +49,8 @@ const READ_LAYOUT = () => {
   };
 };
 
-async function open({ theme, width, author }) {
-  const context = await browser.newContext({ viewport: { width, height: 900 } });
+async function open({ theme, width, height = 900, author }) {
+  const context = await browser.newContext({ viewport: { width, height } });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -100,3 +100,20 @@ for (const { theme, width, author } of CASES) {
     }
   });
 }
+
+// The short-window layout hides the author row to buy a fifth message. The
+// archived receipt keeps its only way into the body in that row, so the rule
+// must spare it: at 700px the toggle still carries a box and still opens.
+test('a short window keeps the archived receipt toggle clickable', async () => {
+  const { context, page, errors } = await open({ theme: 'telegram', width: 390, height: 700, author: 'workbench-maintenance@LAB' });
+  try {
+    const box = await page.locator('[data-hchat-reply-archived="true"]').boundingBox();
+    assert.ok(box && box.height > 0, `the receipt toggle keeps a clickable box (${box?.height}px tall at 700px)`);
+    await page.click('[data-hchat-reply-archived="true"]');
+    const opened = await page.evaluate(READ_LAYOUT);
+    assert.equal(opened.bodyHidden, false, 'the receipt body opens at 700px');
+    assert.deepEqual(errors, [], 'the short window logs no page errors');
+  } finally {
+    await context.close();
+  }
+});

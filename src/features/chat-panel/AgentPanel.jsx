@@ -1,4 +1,7 @@
 import { useVoiceRecorder } from './useVoiceRecorder.js';
+import { useHeightFold } from '../workbench-shell/useHeightFold.js';
+import AttachmentTray from './AttachmentTray.jsx';
+import AttachmentLightbox from './AttachmentLightbox.jsx';
 import {
   assistantKeySequence, hasNewAssistantReply, transcriptSequenceMark,
 } from './agentReplyBaseline.js';
@@ -2198,6 +2201,13 @@ export function AgentPanel({
     }
   };
 
+  const [draftPreviewIndex, setDraftPreviewIndex] = useState(null);
+  // The element that opened the preview: WebKit does not report it through
+  // document.activeElement once the dialog has taken focus.
+  const [draftPreviewOpener, setDraftPreviewOpener] = useState(null);
+  // Short windows earn their space back: the runtime row starts folded and the
+  // gear in the heading row opens it on demand.
+  const [compactControlsOpen, setCompactControlsOpen] = useHeightFold();
   const removeAttachment = (id) => {
     setSendError(null);
     const current = attachmentsRef.current;
@@ -2852,7 +2862,16 @@ export function AgentPanel({
         </div>
       ) : null}
       {!simpleMode ? <div className="panel-header">
-        <div className="panel-heading-row">
+        <div className="panel-heading-row" data-controls={compactControlsOpen ? 'open' : 'closed'}>
+          <button
+            type="button"
+            className="panel-controls-toggle"
+            data-testid="runtime-controls-toggle"
+            data-ui-variant="quiet"
+            aria-expanded={compactControlsOpen}
+            aria-label={compactControlsOpen ? ui.collapseMessage : ui.expandMessage}
+            onClick={() => setCompactControlsOpen((open) => !open)}
+          >⚙</button>
           <div className="title">
             <span
               className={`status-dot ${agentStatus === 'active' ? 'green' : agentStatus === 'no_internet' || agentStatus === 'degraded' || agentStatus === 'starting' ? 'yellow' : 'red'}`}
@@ -3123,40 +3142,39 @@ export function AgentPanel({
         {draftText[queueTextKey]}
       </div> : null}
       {!draftReadOnly && !!attachments.length && (
-        <div className="attachments">
-          {attachments.map((attachment) => (
-            <div key={attachment.id} className="attachment-chip">
-              <span className="attachment-kind">
-                {attachment.type === 'path'
-                  ? (attachment.attachment.is_dir ? ui.folderPath : ui.filePath)
-                  : ui.attachmentUpload}
-              </span>
-              <span className="attachment-name" title={attachmentName(attachment)}>
-                {attachmentName(attachment)}
-              </span>
-              <button type="button" data-ui-variant="quiet" aria-label={ui.removeAttachment.replace('{name}', attachmentName(attachment))} onClick={() => removeAttachment(attachment.id)}>×</button>
-            </div>
-          ))}
-          <small className="attachments-local-hint">
-            {attachments.some((attachment) => attachment.type === 'path' || attachment.type === 'upload')
-              ? draftText.draftAttachmentsLocal
-              : draftText.draftAttachmentsSynced}
-          </small>
-        </div>
+        <AttachmentTray
+          attachments={attachments}
+          ui={ui}
+          hint={attachments.some((attachment) => attachment.type === 'path' || attachment.type === 'local')
+            ? draftText.draftAttachmentsLocal
+            : ''}
+          onRemove={removeAttachment}
+          onOpen={(index, opener) => {
+            setDraftPreviewOpener(opener || null);
+            setDraftPreviewIndex(index);
+          }}
+        />
       )}
-
-      {!draftReadOnly && !!attachments.length && attachments.some((attachment) => attachment.previewUrl) && (
-        <div className="preview-grid">
-          {attachments.filter((attachment) => attachment.previewUrl).map((attachment) => (
-            <img
-              key={attachment.id}
-              src={attachment.previewUrl}
-              alt={attachmentName(attachment)}
-              className="preview"
-            />
-          ))}
-        </div>
-      )}
+      {draftPreviewIndex !== null && attachments[draftPreviewIndex] ? (
+        <AttachmentLightbox
+          attachments={attachments}
+          index={draftPreviewIndex}
+          opener={draftPreviewOpener}
+          ui={ui}
+          closeLabel={draftText.dismissNotice}
+          onClose={() => setDraftPreviewIndex(null)}
+          onIndex={(next) => setDraftPreviewIndex(next)}
+          onRemove={(id) => {
+            const remaining = attachments.length - 1;
+            removeAttachment(id);
+            if (remaining <= 0) {
+              setDraftPreviewIndex(null);
+            } else {
+              setDraftPreviewIndex((current) => Math.min(current ?? 0, remaining - 1));
+            }
+          }}
+        />
+      ) : null}
       {!draftReadOnly && attachmentError ? (
         <p className="attachment-error" role="alert"><span>{attachmentError === 'folder' ? attachmentTargetLabels.folder
           : attachmentError === 'reselect' ? attachmentTargetLabels.reselect : ui.attachmentSelectionFailed}</span><NoticeDismiss label={draftText.dismissNotice} onDismiss={() => setAttachmentError(false)} /></p>
@@ -3171,11 +3189,15 @@ export function AgentPanel({
 
       {!draftReadOnly && (input || attachments.length) && (draftPersistenceError
         || ['syncing', 'saved', 'offline'].includes(draftSyncState.syncStatus)) ? (
-        <span className="composer-draft-status" role={draftPersistenceError ? 'alert' : 'status'}>
+        <span
+          className={`composer-draft-status${!draftPersistenceError && draftSyncState.syncStatus === 'saved' ? ' is-dot' : ''}`}
+          role={draftPersistenceError ? 'alert' : 'status'}
+          aria-label={!draftPersistenceError && draftSyncState.syncStatus === 'saved' ? draftText.draftSaved : undefined}
+        >
           {draftPersistenceError ? draftText.draftSaveFailed
             : draftSyncState.syncStatus === 'syncing' ? draftText.draftSyncing
               : draftSyncState.syncStatus === 'offline' ? draftText.draftOffline
-                : draftText.draftSaved}
+                : null}
         </span>
       ) : null}
 
@@ -3226,6 +3248,7 @@ export function AgentPanel({
       <div hidden={draftReadOnly} className={`composer-field${composerExpansionVisible ? ' has-expand-toggle' : ''}${input || canUndoClear ? ' has-clear-toggle' : ''}`}>
         <CallEntryNote text={callEntryNote} />
         <textarea
+          data-testid="composer-input"
           ref={composerIme.attach}
           rows={mobileComposer ? 1 : undefined}
           enterKeyHint={mobileComposer ? 'enter' : undefined}
