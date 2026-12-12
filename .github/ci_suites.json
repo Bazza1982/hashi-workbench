@@ -1,4 +1,16 @@
 {
+  "chat-compact": {
+    "language": "javascript",
+    "command": [
+      "node",
+      "--test",
+      "--test-concurrency=1"
+    ],
+    "tests": [
+      "src/features/chat-panel/chatCompactWiring.test.js",
+      "tests/chat_compact_layout_browser.test.mjs"
+    ]
+  },
   "chat-panel-layout": {
     "language": "javascript",
     "command": [

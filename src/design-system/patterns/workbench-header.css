@@ -384,3 +384,25 @@
     flex: 1 1 auto;
   }
 }
+
+/* Short windows keep the conversation, not the chrome: the brand row folds to a
+   single thin line and the toolbar comes back on demand through the toggle. */
+.header-details-toggle { display: none; }
+@media (max-height: 900px) {
+  header.wb-head { padding-block: 4px; }
+  header.wb-head .tagline-jp { display: none; }
+  header.wb-head .header-logo { transform: scale(0.82); transform-origin: left center; }
+  header.wb-head .header-details-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1;
+  }
+  header.wb-head[data-details="closed"] .header-right { display: none; }
+  header.wb-head[data-details="open"] .tagline-jp { display: block; }
+}

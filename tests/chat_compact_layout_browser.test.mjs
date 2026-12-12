@@ -1,0 +1,143 @@
+// Real Chromium: the composer attachments become one row of real thumbnails that
+// open a lightbox, and the shell chrome folds away on short windows.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { createChatCompactBrowserFixture } from './helpers/chatCompactBrowserFixture.mjs';
+
+let fixture;
+let browser;
+
+test.before(async () => {
+  fixture = await createChatCompactBrowserFixture();
+  browser = await chromium.launch();
+});
+
+test.after(async () => {
+  await browser?.close();
+  await fixture?.close();
+});
+
+async function openPage(path, viewport) {
+  const page = await browser.newPage({ viewport });
+  await page.goto(fixture.base + path);
+  await page.waitForFunction(() => window.fixture?.ready);
+  return page;
+}
+
+const box = async (page, selector) => page.locator(selector).first().boundingBox();
+
+test('three image attachments take one row of 72px thumbnails, not a chip strip', async () => {
+  const page = await openPage('/?case=tray', { width: 1440, height: 700 });
+  try {
+    assert.equal(await page.locator('[data-testid="attachment-tile"]').count(), 3);
+    const tray = await box(page, '[data-testid="attachment-tray"]');
+    assert.ok(tray.height <= 100, 'tray height ' + tray.height + ' stays under the 100px budget');
+
+    for (const tile of await page.locator('[data-testid="attachment-tile"]').all()) {
+      const size = await tile.boundingBox();
+      assert.ok(Math.abs(size.width - 72) <= 1, 'tile width ' + size.width);
+      assert.ok(Math.abs(size.height - 72) <= 1, 'tile height ' + size.height);
+    }
+
+    const images = await page.locator('[data-testid="attachment-tile"] img').evaluateAll(
+      (nodes) => nodes.map((node) => ({ src: node.getAttribute('src') || '', width: node.naturalWidth })),
+    );
+    assert.equal(images.length, 3);
+    for (const image of images) {
+      assert.ok(image.src.startsWith('data:image'), 'the tile draws a real image, got ' + image.src);
+      assert.ok(image.width > 0, 'the image actually decoded');
+    }
+
+    const text = await page.locator('[data-testid="attachment-tray"]').innerText();
+    assert.ok(!/Uploaded attachments sync/i.test(text), 'the sync sentence is gone');
+    assert.ok(!/garden\.png/i.test(text), 'file names moved to the tooltip');
+    assert.equal(await page.locator('[data-testid="attachment-open"]').first().getAttribute('title'), 'garden.png');
+  } finally {
+    await page.close();
+  }
+});
+
+test('a thumbnail opens the lightbox, arrows and Escape work and delete removes the file', async () => {
+  const page = await openPage('/?case=tray', { width: 1440, height: 700 });
+  try {
+    await page.locator('[data-testid="attachment-open"]').first().click();
+    await page.locator('[data-testid="attachment-lightbox"]').waitFor();
+    assert.equal(await page.locator('[data-testid="attachment-lightbox"]').getAttribute('aria-label'), 'garden.png');
+    assert.ok(await page.locator('.attachment-lightbox-image').evaluate((node) => node.naturalWidth) > 0);
+
+    await page.keyboard.press('ArrowRight');
+    assert.match(await page.locator('.attachment-lightbox-count').innerText(), /2\s*\/\s*3/);
+
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('[data-testid="attachment-lightbox"]'));
+
+    await page.locator('[data-testid="attachment-open"]').first().click();
+    await page.locator('[data-testid="attachment-lightbox"]').waitFor();
+    await page.locator('[data-testid="attachment-lightbox-delete"]').click();
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="attachment-tile"]').length === 2);
+    await page.keyboard.press('Escape');
+
+    await page.locator('[data-testid="attachment-open"]').nth(1).click();
+    await page.locator('[data-testid="attachment-lightbox"]').waitFor();
+    await page.mouse.click(4, 4);
+    await page.waitForFunction(() => !document.querySelector('[data-testid="attachment-lightbox"]'));
+  } finally {
+    await page.close();
+  }
+});
+
+test('a short window folds the shell chrome into one thin row that opens on demand', async () => {
+  const page = await openPage('/?case=shell', { width: 1440, height: 700 });
+  try {
+    const toggle = page.locator('[data-testid="header-details-toggle"]');
+    assert.ok(await toggle.isVisible(), 'the fold toggle is visible on a short window');
+    const header = await box(page, 'header.wb-head');
+    assert.ok(header.height <= 64, 'folded header height ' + header.height);
+    const foldDisplay = () => page.evaluate(() => {
+      const node = document.querySelector('header.wb-head .header-right');
+      return node ? getComputedStyle(node).display : 'missing';
+    });
+    assert.equal(await foldDisplay(), 'none', 'toolbar folded away');
+    assert.equal(await page.locator('header.wb-head .tagline-jp').isVisible(), false, 'tagline folded away');
+
+    await toggle.click();
+    await page.waitForFunction(() => document.querySelector('header.wb-head')?.dataset.details === 'open');
+    assert.notEqual(await foldDisplay(), 'none', 'the toolbar comes back');
+    const expanded = await box(page, 'header.wb-head');
+    assert.ok(expanded.height > header.height, 'expanding gives the toolbar back');
+
+    const controls = page.locator('.panel-heading-row .runtime-controls');
+    assert.equal(await controls.isVisible(), false, 'the runtime row starts folded');
+  } finally {
+    await page.close();
+  }
+});
+
+test('a tall window keeps the whole header and hides the fold toggle', async () => {
+  const page = await openPage('/?case=shell', { width: 1440, height: 1000 });
+  try {
+    assert.equal(await page.locator('[data-testid="header-details-toggle"]').isVisible(), false);
+    const tallDisplay = await page.evaluate(() => {
+      const node = document.querySelector('header.wb-head .header-right');
+      return node ? getComputedStyle(node).display : 'missing';
+    });
+    assert.notEqual(tallDisplay, 'none', 'a tall window keeps the toolbar');
+  } finally {
+    await page.close();
+  }
+});
+
+test('a phone keeps the thumbnails at 72px without side-scrolling the page', async () => {
+  const page = await openPage('/?case=tray', { width: 390, height: 844 });
+  try {
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(overflow <= 1, 'page overflow ' + overflow);
+    const tile = await box(page, '[data-testid="attachment-tile"]');
+    assert.ok(Math.abs(tile.width - 72) <= 1, 'phone tile width ' + tile.width);
+    const tray = await box(page, '[data-testid="attachment-tray"]');
+    assert.ok(tray.height <= 100, 'phone tray height ' + tray.height);
+  } finally {
+    await page.close();
+  }
+});
