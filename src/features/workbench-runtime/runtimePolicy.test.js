@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   agentSupportsSystemRestart,
+  applyUrlLanguageOverride,
   decodeStoredAgentId,
   decodeStoredAgentIds,
   decodeStoredBoolean,
@@ -205,4 +206,50 @@ test('selected panels ignore stale and inactive agent ids during initial hydrati
     selectAgentRecords(agents, ['missing', 'inactive', 'active'], ['missing', 'active', 'inactive']),
     [agents[0]],
   );
+});
+
+test('URL ?lang= / ?language= override updates stored Workbench language and strips the query param', () => {
+  const values = new Map([['workbench-lang', 'zh-CN']]);
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  };
+  const replaced = [];
+  const history = { replaceState: (_state, _title, url) => replaced.push(url) };
+
+  assert.equal(
+    applyUrlLanguageOverride({
+      search: '?lang=en&tab=chat',
+      storage,
+      history,
+      location: { pathname: '/', hash: '#panel' },
+    }),
+    'en',
+  );
+  assert.equal(values.get('workbench-lang'), 'en');
+  assert.deepEqual(replaced, ['/?tab=chat#panel']);
+
+  assert.equal(
+    applyUrlLanguageOverride({
+      search: '?language=zh',
+      storage,
+      history,
+      location: { pathname: '/', hash: '' },
+    }),
+    'zh-CN',
+  );
+  assert.equal(values.get('workbench-lang'), 'zh-CN');
+  assert.equal(replaced.at(-1), '/');
+
+  // Unsupported language param is safely ignored without mutating storage.
+  assert.equal(
+    applyUrlLanguageOverride({
+      search: '?lang=xx-invalid',
+      storage,
+      history,
+      location: { pathname: '/', hash: '' },
+    }),
+    null,
+  );
+  assert.equal(values.get('workbench-lang'), 'zh-CN');
 });

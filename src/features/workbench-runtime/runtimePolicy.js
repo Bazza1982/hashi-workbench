@@ -56,6 +56,41 @@ export function decodeStoredLanguage(raw) {
   return language;
 }
 
+/**
+ * Honors an explicit `?lang=` or `?language=` handoff query parameter (e.g.
+ * from HASHI Hub portal) by immediately updating `workbench-lang` in storage
+ * before React mounts and stripping the one-shot query parameter from the URL.
+ */
+export function applyUrlLanguageOverride({
+  search = globalThis.location?.search ?? '',
+  storage = globalThis.localStorage,
+  history = globalThis.history,
+  location = globalThis.location,
+  storageKey = 'workbench-lang',
+} = {}) {
+  try {
+    const params = new URLSearchParams(String(search || ''));
+    const raw = params.get('lang') ?? params.get('language');
+    if (!raw || !raw.trim()) return null;
+    const language = decodeStoredLanguage(raw);
+    try {
+      storage?.setItem?.(storageKey, language);
+    } catch {
+      // private mode / storage blocked — URL handoff must not block boot
+    }
+    if (history?.replaceState && location?.pathname) {
+      params.delete('lang');
+      params.delete('language');
+      const nextSearch = params.toString();
+      const nextUrl = `${location.pathname}${nextSearch ? `?${nextSearch}` : ''}${location.hash || ''}`;
+      history.replaceState(null, '', nextUrl);
+    }
+    return language;
+  } catch {
+    return null;
+  }
+}
+
 /** Only used when no valid saved language exists; later OS changes do not reset it. */
 export function detectWorkbenchLanguage({
   systemLanguages = globalThis.hashiWorkbench?.systemLanguages,
