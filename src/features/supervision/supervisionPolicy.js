@@ -152,13 +152,6 @@ export function normalizeSupervision(raw, t = {}) {
   };
 }
 
-// The tabs that actually have something to show. A managed instance never gets
-// configuration or control tabs — those are the administrator's surface.
-export function supervisionTabs(model) {
-  if (!model || model.readOnly) return ['overview'];
-  return ['overview', 'instances', 'configuration', 'control', 'activity'];
-}
-
 export function supervisionCounts(model) {
   if (!model) return { switchesOn: 0, managed: 0, peers: null, events: 0 };
   return {

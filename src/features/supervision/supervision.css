@@ -55,29 +55,6 @@
   font-size: var(--ui-font-size-metadata);
 }
 
-.supervision-tabs {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  border-bottom: 1px solid var(--ui-border-subtle);
-}
-
-.supervision-tab {
-  border: 0;
-  background: transparent;
-  color: var(--ui-text-secondary);
-  padding: 8px 12px;
-  min-height: 40px;
-  font-size: 0.875rem;
-  border-bottom: 2px solid transparent;
-  cursor: pointer;
-}
-
-.supervision-tab[aria-selected='true'] {
-  color: var(--ui-text-primary);
-  border-bottom-color: var(--ui-accent);
-}
-
 .supervision-panel {
   display: flex;
   flex-direction: column;
@@ -253,4 +230,51 @@
   .supervision-fieldset textarea {
     inline-size: 100%;
   }
+}
+
+/* One page now: switches sit side by side as compact chips instead of three
+   full-width rows, and the management form waits behind its own summary. */
+.supervision-chips {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.supervision-chips .supervision-row {
+  flex: 0 1 auto;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+}
+
+.supervision-chips .supervision-row-name {
+  font-weight: 500;
+}
+
+.supervision-chips .supervision-switch {
+  width: auto;
+  min-height: 28px;
+  padding: 0 10px;
+}
+
+.supervision-manage {
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: 10px;
+  background: var(--ui-surface-raised);
+  padding: 0 10px;
+}
+
+.supervision-manage > summary {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  cursor: pointer;
+  color: var(--ui-text-secondary);
+  font-size: 0.875rem;
+}
+
+.supervision-manage .supervision-panel {
+  padding: 0 0 8px;
+  border: 0;
+  background: transparent;
 }
