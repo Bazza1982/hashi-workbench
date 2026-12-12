@@ -9,6 +9,8 @@ import {
   mergeSwitchReceipt,
   isSupervisionPath,
   SUPERVISION_SWITCHES,
+  summariseReport,
+  SUPERVISION_REPORTS,
 } from './supervisionPolicy.js';
 
 const text = { instanceManaged: 'Managed', instancePeer: 'Peer', instanceStatusUnknown: 'State not reported', controlEventAt: 'When' };
@@ -59,9 +61,9 @@ test('managed control keeps reported enforcement and leaves missing control unkn
   });
 });
 
-test('an administrator gets all four tabs', () => {
+test('an administrator gets all five tabs, reports included', () => {
   const model = normalizeSupervision({ role: 'administrator' }, text);
-  assert.deepEqual(supervisionTabs(model), ['overview', 'instances', 'configuration', 'control']);
+  assert.deepEqual(supervisionTabs(model), ['overview', 'instances', 'configuration', 'control', 'activity']);
 });
 
 test('an instance row without a reported state says so instead of guessing', () => {
@@ -147,4 +149,40 @@ test('a switch write sends the switch name at the top level, as HASHI expects', 
   }
   assert.equal(seen.length, 1);
   assert.deepEqual(seen[0].body, { administration: false });
+});
+
+test('a summary becomes report counts and only the policy kinds worth a look', () => {
+  const report = summariseReport({
+    event_count: 12,
+    event_counts: { heartbeat: 8, receipt: 2, state_modified: 1, clock_skew: 1 },
+    queued: { count: 3 },
+    managed_instances: 2,
+    received: { 'inst-a': 4, 'inst-b': 1 },
+    generated_at: '2026-12-12T00:00:00Z',
+    level: 'standard',
+  }, 604800);
+  assert.equal(report.ok, true);
+  assert.equal(report.windowSeconds, 604800);
+  assert.equal(report.eventCount, 12);
+  assert.equal(report.queuedCount, 3);
+  assert.equal(report.managedInstances, 2);
+  assert.equal(report.receivedTotal, 5);
+  assert.deepEqual(report.violations.map((row) => row.kind).sort(), ['clock_skew', 'state_modified']);
+});
+
+test('a summary with routine kinds only reports no policy events', () => {
+  const report = summariseReport({ event_counts: { heartbeat: 5, receipt: 1 } }, 86400);
+  assert.deepEqual(report.violations, []);
+  assert.equal(report.eventCount, 0);
+});
+
+test('a body that is not a summary is reported as unread rather than as zero risk', () => {
+  const report = summariseReport('nope', 86400);
+  assert.equal(report.ok, false);
+  assert.deepEqual(report.violations, []);
+});
+
+test('a policy kind is cut to a label, never to free text', () => {
+  const report = summariseReport({ event_counts: { ['x'.repeat(80)]: 1 } }, 86400);
+  assert.equal(report.violations[0].kind.length, 32);
 });

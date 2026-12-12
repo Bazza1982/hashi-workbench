@@ -72,7 +72,7 @@ export function createSupervisionRouter({
     return null;
   }
 
-  async function forward(req, res, connectionId, path, method) {
+  async function forward(req, res, connectionId, path, method, query = '') {
     if (!connectionId || !gateway || typeof gateway.request !== 'function') {
       return res.status(503).json({ ok: false, error_code: 'supervision_backend_unavailable' });
     }
@@ -85,7 +85,7 @@ export function createSupervisionRouter({
         delete body.instance;
         init.body = JSON.stringify(body);
       }
-      response = await gateway.request(path, init, connectionId);
+      response = await gateway.request(query ? path + '?' + query : path, init, connectionId);
     } catch (error) {
       debugLog.record('supervision.request.failed', { path, message: String((error && error.message) || error) });
       return res.status(502).json({ ok: false, error_code: 'supervision_backend_unreachable' });
@@ -113,6 +113,16 @@ export function createSupervisionRouter({
     const connectionId = bindInstance(req, res);
     if (!connectionId) return undefined;
     return forward(req, res, connectionId, '/api/v1/supervision', 'GET');
+  });
+
+  // Reports read one window of the summary. HASHI owns the window bounds and the
+  // wording it refuses with, so the value goes through untouched.
+  router.get('/summary', async (req, res) => {
+    const connectionId = bindInstance(req, res);
+    if (!connectionId) return undefined;
+    const raw = String(req.query.window ?? '').trim();
+    const query = raw ? 'window=' + encodeURIComponent(raw) : '';
+    return forward(req, res, connectionId, '/api/v1/supervision/summary', 'GET', query);
   });
 
   for (const entry of FORWARD) {

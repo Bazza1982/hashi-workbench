@@ -156,7 +156,7 @@ export function normalizeSupervision(raw, t = {}) {
 // configuration or control tabs — those are the administrator's surface.
 export function supervisionTabs(model) {
   if (!model || model.readOnly) return ['overview'];
-  return ['overview', 'instances', 'configuration', 'control'];
+  return ['overview', 'instances', 'configuration', 'control', 'activity'];
 }
 
 export function supervisionCounts(model) {
@@ -175,6 +175,56 @@ export function supervisionCounts(model) {
 export function isSupervisionPath(path) {
   const value = text(path, 200);
   return value === '/supervision' || value.startsWith('/supervision?');
+}
+
+// Routine kinds say nothing about policy: what is left after taking them out is
+// worth a second look, and only its kind and count ever reach the screen.
+const ROUTINE_EVENT_KINDS = Object.freeze(['heartbeat', 'receipt', 'hello', 'event']);
+
+export const SUPERVISION_REPORTS = Object.freeze([
+  { id: 'daily', windowSeconds: 86400, titleKey: 'reportDaily' },
+  { id: 'weekly', windowSeconds: 604800, titleKey: 'reportWeekly' },
+  { id: 'violations', windowSeconds: 604800, titleKey: 'reportViolations' },
+]);
+
+function countOf(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? Math.floor(number) : 0;
+}
+
+// The summary HASHI keeps is counters only. This is what a report needs, and
+// nothing else: no message text, prompts, paths or credentials can come through.
+export function summariseReport(raw, windowSeconds = 86400) {
+  const empty = {
+    ok: false,
+    windowSeconds,
+    level: '',
+    generatedAt: '',
+    eventCount: 0,
+    queuedCount: 0,
+    managedInstances: 0,
+    receivedTotal: 0,
+    violations: [],
+  };
+  if (!raw || typeof raw !== 'object') return empty;
+  const counts = raw.event_counts && typeof raw.event_counts === 'object' ? raw.event_counts : {};
+  const violations = Object.keys(counts)
+    .map((kind) => ({ kind: text(kind, 32), count: countOf(counts[kind]) }))
+    .filter((row) => row.kind && row.count > 0 && !ROUTINE_EVENT_KINDS.includes(row.kind))
+    .sort((left, right) => right.count - left.count || left.kind.localeCompare(right.kind))
+    .slice(0, 20);
+  const received = raw.received && typeof raw.received === 'object' ? Object.values(raw.received) : [];
+  return {
+    ok: true,
+    windowSeconds,
+    level: label(raw.level, 20),
+    generatedAt: text(raw.generated_at, 40),
+    eventCount: countOf(raw.event_count),
+    queuedCount: countOf((raw.queued || {}).count),
+    managedInstances: countOf(raw.managed_instances),
+    receivedTotal: received.reduce((sum, value) => sum + countOf(value), 0),
+    violations,
+  };
 }
 
 export default normalizeSupervision;

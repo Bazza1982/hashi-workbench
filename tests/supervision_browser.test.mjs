@@ -324,3 +324,43 @@ test('a successful dispatch never invents a peer count', async () => {
     await context.close();
   }
 });
+
+test('a phone reads a report from the summary and never scrolls sideways', async () => {
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  try {
+    await ready(page);
+    await page.locator('[role="tab"]', { hasText: '活动' }).click();
+    await page.waitForSelector('[data-supervision-panel="activity"]');
+    assert.equal((await page.textContent('[data-report="daily"] .supervision-row-title')).trim(), '日报（24 小时）');
+    await page.click('[data-report-open="daily"]');
+    await page.waitForSelector('[data-report-state="ready"]');
+    assert.equal((await page.textContent('[data-report-fact="events"]')).trim(), '8');
+    assert.equal((await page.textContent('[data-report-fact="queued"]')).trim(), '1');
+    const kinds = await page.$$eval('[data-violation-kind]', (nodes) => nodes.map((node) => node.getAttribute('data-violation-kind')));
+    assert.deepEqual(kinds, ['state_modified']);
+    assert.deepEqual(fixture.summaries.at(-1), { instance: 'A', window: '86400' });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(overflow <= 0, 'the report must not scroll sideways, got ' + overflow);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('an instance that refuses reports says so instead of showing zeros', async () => {
+  const { context, page, errors } = await open({ width: 1280, height: 800 });
+  try {
+    await ready(page);
+    await switchTo(page, 'B');
+    await ready(page);
+    await page.locator('[role="tab"]', { hasText: '活动' }).click();
+    await page.click('[data-report-open="weekly"]');
+    await page.waitForSelector('[data-report-state="unauthorised"]');
+    const shown = await page.textContent('[data-report-state="unauthorised"]');
+    assert.ok(shown.includes('不允许'), shown);
+    assert.equal(await page.locator('[data-report-fact]').count(), 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});

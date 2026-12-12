@@ -4,6 +4,7 @@ import { countsLine, getSupervisionText, switchLabel } from './supervisionText.j
 import { normalizeSupervision, supervisionTabs, supervisionCounts, mergeSwitchReceipt } from './supervisionPolicy.js';
 import { isCurrentRead, nextReadSequence } from './supervisionOps.js';
 import { readSupervision, setSupervisionSwitch } from './supervisionClient.js';
+import SupervisionReports from './SupervisionReports.jsx';
 import SupervisionOps from './SupervisionOps.jsx';
 import { supervisionOpsText } from './supervisionOps.js';
 import './supervision.css';
@@ -24,6 +25,7 @@ const TAB_COPY = {
   instances: 'tabInstances',
   configuration: 'tabConfiguration',
   control: 'tabControl',
+  activity: 'tabActivity',
 };
 
 export default function SupervisionMode({ instance, language = 'en', locale = 'en', onExit } = {}) {
@@ -174,6 +176,11 @@ export default function SupervisionMode({ instance, language = 'en', locale = 'e
   const overlaySections = model && model.overlay ? Object.keys(model.overlay).sort() : [];
 
   const body = () => {
+    // Reports are their own panel: they read a different HASHI route and must not
+    // wait for the snapshot this tab already has.
+    if (tab === 'activity') {
+      return <SupervisionReports instance={instance} language={language} />;
+    }
     if (tab === 'instances') {
       const rows = [...model.managed, ...model.peers];
       return (

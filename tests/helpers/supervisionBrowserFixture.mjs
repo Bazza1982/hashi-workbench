@@ -60,6 +60,7 @@ export async function createSupervisionBrowserFixture() {
   const holds = new Map();
   const reads = [];
   const writes = [];
+  const summaries = [];
   const states = new Map();
   const stateFor = (instance) => {
     if (!states.has(instance)) states.set(instance, snapshot(instance));
@@ -104,6 +105,26 @@ export async function createSupervisionBrowserFixture() {
     const gate = holds.get('state:' + instance);
     if (gate) await gate.promise;
     res.json(stateFor(instance));
+  });
+
+  app.get('/api/v1/supervision/summary', (req, res) => {
+    const instance = String(req.query.instance || '');
+    const window = String(req.query.window || '');
+    summaries.push({ instance, window });
+    // B refuses reports, so the console has an unauthorised state to show.
+    if (instance === 'B') return res.status(403).json({ ok: false, error_code: 'supervision_forbidden' });
+    return res.json({
+      instance,
+      role: 'administrator',
+      level: 'standard',
+      generated_at: '2026-12-12T00:00:00Z',
+      event_counts: { heartbeat: 6, state_modified: 2 },
+      event_count: 8,
+      queued: { count: 1 },
+      managed_instances: 1,
+      received: { 'inst-a': 3 },
+      received_window_seconds: Number(window || 86400),
+    });
   });
 
   app.post('/api/v1/supervision/switches', async (req, res) => {
@@ -181,6 +202,7 @@ export async function createSupervisionBrowserFixture() {
     origin,
     reads,
     writes,
+    summaries,
     holdState: async (instance) => { await fetch(origin + '/ctl/hold?key=state:' + instance, { method: 'POST' }); },
     holdWrite: async (sequence) => {
       const key = sequence ? `write:${sequence}` : 'write';

@@ -54,3 +54,13 @@ export function setSupervisionSwitch(instance, name, on, options = {}) {
 }
 
 export default readSupervision;
+// Reports: one window of the summary HASHI already keeps. The proxy forwards
+// the window untouched, so a refused bound keeps HASHI own wording.
+export async function readSupervisionSummary(instance, windowSeconds, { signal } = {}) {
+  const window = windowSeconds ? '&window=' + encodeURIComponent(String(windowSeconds)) : '';
+  const response = await fetch(BASE + '/summary?' + instanceQuery(instance) + window, {
+    signal,
+    headers: { Accept: 'application/json' },
+  });
+  return decode(response);
+}

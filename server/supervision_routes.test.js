@@ -135,3 +135,53 @@ test('a transport failure is distinguishable from a refusal', async () => {
     await close();
   }
 });
+test('a report reads one window of the summary from the instance the page names', async () => {
+  const { base, calls, close } = await startServer();
+  try {
+    const res = await fetch(`${base}/summary?instance=Beta&window=604800`);
+    assert.equal(res.status, 200);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].path, '/api/v1/supervision/summary?window=604800');
+    assert.equal(calls[0].connectionId, 'conn-2');
+  } finally {
+    await close();
+  }
+});
+
+test('a report without a window asks for the daily default instead of inventing one', async () => {
+  const { base, calls, close } = await startServer();
+  try {
+    const res = await fetch(`${base}/summary?instance=Beta`);
+    assert.equal(res.status, 200);
+    assert.equal(calls[0].path, '/api/v1/supervision/summary');
+  } finally {
+    await close();
+  }
+});
+
+test('a window HASHI refuses keeps its status and wording', async () => {
+  const { base, calls, close } = await startServer({
+    gateway: { request: async (path, init, connectionId) => { calls.push({ path, init, connectionId }); return jsonResponse(400, { ok: false, error_code: 'supervision_window_invalid' }); } },
+  });
+  try {
+    const res = await fetch(`${base}/summary?instance=Beta&window=10`);
+    assert.equal(res.status, 400);
+    const body = await res.json();
+    assert.equal(body.error_code, 'supervision_window_invalid');
+    assert.equal(calls[0].path, '/api/v1/supervision/summary?window=10');
+  } finally {
+    await close();
+  }
+});
+
+test('a report without an instance is refused before anything is forwarded', async () => {
+  const { base, calls, close } = await startServer();
+  try {
+    const res = await fetch(`${base}/summary?window=86400`);
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).error_code, 'supervision_instance_required');
+    assert.equal(calls.length, 0);
+  } finally {
+    await close();
+  }
+});
