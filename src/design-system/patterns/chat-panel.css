@@ -2311,3 +2311,29 @@
   font-size: 0;
   line-height: 1;
 }
+
+/* Short desktop windows (1440x700 and friends): the conversation keeps five
+   whole rows once the composer carries three thumbnails. The tray is a fixed
+   row of hit targets, so it never gets crushed by the flex column, and the
+   transcript rows tighten instead of losing the composer. */
+@media (max-height: 780px) {
+  .attachment-tray {
+    flex: 0 0 auto;
+    min-height: 76px;
+  }
+  .chat {
+    padding: 4px 10px;
+  }
+  .chat .msg.user,
+  .chat .msg.assistant {
+    padding: 2px 10px;
+  }
+  .chat .msg {
+    margin-bottom: 2px;
+  }
+  /* One agent, one line per message: the author row is noise once the window is
+     this short, and dropping it is what buys the fifth whole message. */
+  .chat .msg-header {
+    display: none;
+  }
+}

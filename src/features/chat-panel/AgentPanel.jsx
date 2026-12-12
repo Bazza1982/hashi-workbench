@@ -2202,6 +2202,9 @@ export function AgentPanel({
   };
 
   const [draftPreviewIndex, setDraftPreviewIndex] = useState(null);
+  // The element that opened the preview: WebKit does not report it through
+  // document.activeElement once the dialog has taken focus.
+  const [draftPreviewOpener, setDraftPreviewOpener] = useState(null);
   // Short windows earn their space back: the runtime row starts folded and the
   // gear in the heading row opens it on demand.
   const [compactControlsOpen, setCompactControlsOpen] = useHeightFold();
@@ -3146,13 +3149,17 @@ export function AgentPanel({
             ? draftText.draftAttachmentsLocal
             : ''}
           onRemove={removeAttachment}
-          onOpen={(index) => setDraftPreviewIndex(index)}
+          onOpen={(index, opener) => {
+            setDraftPreviewOpener(opener || null);
+            setDraftPreviewIndex(index);
+          }}
         />
       )}
       {draftPreviewIndex !== null && attachments[draftPreviewIndex] ? (
         <AttachmentLightbox
           attachments={attachments}
           index={draftPreviewIndex}
+          opener={draftPreviewOpener}
           ui={ui}
           closeLabel={draftText.dismissNotice}
           onClose={() => setDraftPreviewIndex(null)}

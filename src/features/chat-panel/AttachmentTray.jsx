@@ -41,7 +41,7 @@ export default function AttachmentTray({ attachments, ui, hint, onRemove, onOpen
             data-testid="attachment-open"
             title={tile.name}
             aria-label={tile.name}
-            onClick={() => onOpen?.(tile.index)}
+            onClick={(event) => onOpen?.(tile.index, event.currentTarget)}
           >
             {tile.previewUrl
               ? <img src={tile.previewUrl} alt={tile.name} loading="lazy" />

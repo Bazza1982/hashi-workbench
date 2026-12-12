@@ -10,7 +10,7 @@ function attachmentFileName(attachment) {
  * the arrow keys walk the tray and the same delete control the tray uses is
  * available here, so removing an attachment never needs a trip back to the tray.
  */
-export default function AttachmentLightbox({ attachments, index, ui, closeLabel, onClose, onIndex, onRemove }) {
+export default function AttachmentLightbox({ attachments, index, ui, closeLabel, onClose, onIndex, onRemove, opener }) {
   const closeRef = useRef(null);
   const count = attachments.length;
   const current = attachments[index] || null;
@@ -18,7 +18,7 @@ export default function AttachmentLightbox({ attachments, index, ui, closeLabel,
   const rootRef = useRef(null);
   // Captured on the first render: the dialog focuses its close button in an
   // effect, so reading document.activeElement any later points inside the preview.
-  const openerRef = useRef(typeof document !== 'undefined' ? document.activeElement : null);
+  const openerRef = useRef(opener || (typeof document !== 'undefined' ? document.activeElement : null));
   const openedIdRef = useRef(current?.id || null);
   const latestRef = useRef({ id: null, index: 0 });
   latestRef.current = { id: current?.id || null, index };

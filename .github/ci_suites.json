@@ -8,7 +8,8 @@
     ],
     "tests": [
       "src/features/chat-panel/chatCompactWiring.test.js",
-      "tests/chat_compact_layout_browser.test.mjs"
+      "tests/chat_compact_layout_browser.test.mjs",
+      "tests/chat_short_window_tray_browser.test.mjs"
     ]
   },
   "chat-panel-layout": {
