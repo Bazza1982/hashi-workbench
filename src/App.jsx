@@ -12,6 +12,7 @@ import CommandPanel from './features/command-menu/CommandPanel.jsx';
 import { getCommandPanelText } from './features/command-menu/commandPanelText.js';
 import { commandDispatchOrder, PANEL_SCOPE } from './features/command-menu/commandPanelDispatchPolicy.js';
 import OperationalFooter from './features/workbench-shell/OperationalFooter.jsx';
+import useHubAnnouncements from './features/workbench-shell/useHubAnnouncements.js';
 import { composeOperationalFooterMessages } from './features/workbench-shell/operationalWarningText.js';
 import AnnouncementEditor from './features/announcements/AnnouncementEditor.jsx';
 import { useAnnouncementBoard } from './features/announcements/useAnnouncementBoard.js';
@@ -187,6 +188,8 @@ export default function App() {
     : view;
   const chatPanelLayout = useChatPanelLayout();
   const announcements = useAnnouncementBoard({ enabled: renderedView !== 'simple', language });
+  // A Hub page hands the workbench its footer copy; a standalone build answers 404 and stays quiet.
+  const hubAnnouncements = useHubAnnouncements({ language, enabled: renderedView !== 'simple' });
   const footerMessages = useMemo(() => {
     const warnings = [...(system?.bridge?.warnings || [])];
     if (rebootRemoteCatchUpProblem(restartProgress)) {
@@ -196,10 +199,10 @@ export default function App() {
       enabled: !mobile && !offlineMode && system?.bridge?.online === true
         && !['degraded', 'offline'].includes(system?.bridge?.connection_status),
       warnings,
-      announcements: announcements.messages,
+      announcements: [...hubAnnouncements.messages, ...announcements.messages],
       ui,
     });
-  }, [announcements.messages, mobile, offlineMode, restartProgress, system?.bridge, ui]);
+  }, [announcements.messages, hubAnnouncements.messages, mobile, offlineMode, restartProgress, system?.bridge, ui]);
   const fileShareScope = useRef({key:'',epoch:0});
   const mobilePage = route.agentId ? route.pane : 'list';
   const presentedIds = renderedView === 'telegram' || renderedView === 'simple'
