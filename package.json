@@ -63,8 +63,8 @@
     "test:fileshare": "node scripts/run_node_tests.mjs --test server/fileshare_library_integrity.test.js server/fileshare_library_store.test.js server/fileshare_library_filters.test.js server/fileshare_resumable.test.js server/fileshare.test.js server/fileshare_review.test.js server/fileshare_preview.test.js shared/fileshare_contract.test.js electron/fileshare_paths.test.cjs electron/fileshare_permissions.test.cjs src/features/fileshare/fileShareHandoff.test.js src/features/chat-panel/composerDraftSync.test.js",
     "test:e2e:file-library": "node scripts/run_node_tests.mjs --test --test-reporter=tap --test-concurrency=1 src/features/fileshare/fileLibrary.browser.test.js src/features/fileshare/fileSharePdfUrl.browser.test.js tests/fileshare_ui_browser.test.mjs",
     "test:e2e:file-library-scope": "node scripts/run_node_tests.mjs --test --test-reporter=tap --test-concurrency=1 src/features/fileshare/fileLibraryScope.browser.test.js",
-        "test:fileshare-compact": "node scripts/run_node_tests.mjs --test tests/fileshare_compact_layout_browser.test.mjs",
-"test:guards": "node scripts/run_node_tests.mjs --test tests/guards/i18n_integrity.test.mjs tests/guards/test_suite_hygiene.test.mjs tests/guards/test_memory_ceiling.test.mjs tests/invariants/no_artificial_limits.test.mjs scripts/build_identity_recovery.test.mjs",
+    "test:fileshare-compact": "node scripts/run_node_tests.mjs --test tests/fileshare_compact_layout_browser.test.mjs",
+    "test:guards": "node scripts/run_node_tests.mjs --test tests/guards/i18n_integrity.test.mjs tests/guards/test_suite_hygiene.test.mjs tests/guards/test_memory_ceiling.test.mjs tests/invariants/no_artificial_limits.test.mjs scripts/build_identity_recovery.test.mjs",
     "test:diag-logs-browser": "node scripts/run_node_tests.mjs --test src/features/workbench-shell/diagLogGate.browser.test.js",
     "test:e2e:overlay-containment": "node scripts/run_node_tests.mjs --test tests/overlay_containment_browser.test.mjs",
     "test:e2e:canvas-notice": "node scripts/run_node_tests.mjs --test --test-concurrency=1 src/features/shared/NoticeDismiss.test.js src/features/canvas-mode/CanvasNotice.test.js tests/canvas_notice_dismiss_browser.test.mjs",
@@ -96,6 +96,9 @@
     "test:e2e:settings": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/settings_editable_anywhere_browser.test.mjs",
     "test:supervision": "node scripts/run_node_tests.mjs --test src/features/supervision/supervisionText.test.js src/features/supervision/supervisionPolicy.test.js src/features/supervision/supervisionOps.test.js server/supervision_routes.test.js",
     "test:blackboard-autolink": "node scripts/run_node_tests.mjs --test src/features/chat-panel/blackboardAutolink.test.js tests/blackboard_autolink_browser.test.mjs",
+    "test:e2e:allowed-backends": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/allowed_backends_browser.test.mjs",
+    "test:e2e:allowed-backends-dialog": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/allowed_backends_dialog_render.mjs",
+    "test:e2e:agent-create-reopen": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/agent_registry_reopen_extra_backends.test.mjs",
     "test:e2e:agent-header-wrap": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/agent_header_mobile_wrap_browser.test.mjs"
   },
   "dependencies": {

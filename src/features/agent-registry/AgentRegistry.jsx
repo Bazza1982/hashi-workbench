@@ -4,6 +4,7 @@ import { startVisiblePolling } from '../workbench-runtime/visiblePolling.js';
 import EditableAgentIdentity from './EditableAgentIdentity.jsx';
 import AgentDocumentDialog, { agentDocumentLabel } from './AgentDocumentDialog.jsx';
 import TelegramAccessSection from './TelegramAccessSection.jsx';
+import AllowedBackendsField from './AllowedBackendsField.jsx';
 import AvatarControls from '../agent-avatar/AvatarControls.jsx';
 import {
   creationBackendOptions,
@@ -15,7 +16,9 @@ import {
   isHerBackend,
   modelOptionsForBackend,
 } from '../chat-panel/modelCataloguePolicy.js';
-import { agentCreationLifecycleStatus, agentRegistryStatus, supportsAgentDeletion } from './agentRegistryPolicy.js';
+import { agentCreationLifecycleStatus, agentRegistryStatus, supportsAgentDeletion,
+  allowedBackendsForSubmit,
+} from './agentRegistryPolicy.js';
 import { agentLifecycleFor, agentLifecyclePendingText } from '../workbench-runtime/agentLifecyclePolicy.js';
 import { isAgentActive } from '../workbench-runtime/runtimePolicy.js';
 import { selectRosterRegistryAgents as selectRegistryAgents } from '../roster/rosterIntegrationPolicy.js';
@@ -162,6 +165,7 @@ export default function AgentRegistry({
   const [addName, setAddName] = useState('');
   const [addDisplayName, setAddDisplayName] = useState('');
   const [addBackend, setAddBackend] = useState('');
+  const [addExtraBackends, setAddExtraBackends] = useState([]);
   const [addProvider, setAddProvider] = useState('');
   const [addModel, setAddModel] = useState('');
   const [addEffort, setAddEffort] = useState('');
@@ -848,6 +852,9 @@ export default function AgentRegistry({
     : null;
 
   const creationBackends = creationBackendOptions(backendCatalogue);
+  const allowedBackendSelection = allowedBackendsForSubmit(
+    addBackend, addExtraBackends, creationBackends,
+  );
   const addCreationMode = creationModeForBackend(backendCatalogue, addBackend);
   const addProviders = creationProviderOptions(backendCatalogue, addBackend);
   const selectedProvider = addProviders.find((row) => row.id === addProvider) || addProviders[0];
@@ -881,6 +888,8 @@ export default function AgentRegistry({
     setAddError('');
     setAddNotice('');
     setAddNoticeAgentId(null);
+    // A finished form must not hand its extras to the next Agent.
+    setAddExtraBackends([]);
     setAddOpen(true);
   };
 
@@ -902,6 +911,7 @@ export default function AgentRegistry({
   const closeAddAgent = () => {
     if (addSubmitting) return;
     setAddOpen(false);
+    setAddExtraBackends([]);
     setAddError('');
   };
 
@@ -932,6 +942,7 @@ export default function AgentRegistry({
         model: ['model', 'provider_model'].includes(addCreationMode) ? (selectedModel || null) : null,
         ...(addCreationMode === 'provider_model' ? { provider: selectedProvider?.id } : {}),
         effort: selectedEffort || null,
+        ...(allowedBackendSelection.length ? { allowed_backends: allowedBackendSelection } : {}),
         is_active: Boolean(startAfter),
       };
       const response = await fetch('/api/agents', {
@@ -1314,6 +1325,14 @@ export default function AgentRegistry({
                 ))}
               </select>
             </label>
+            <AllowedBackendsField
+              backends={creationBackends}
+              defaultBackend={addBackend}
+              selected={addExtraBackends}
+              disabled={addSubmitting}
+              text={text}
+              onChange={setAddExtraBackends}
+            />
             {addCreationMode === 'provider_model' ? (
               <label className="agent-create-field" style={{ display: 'block', marginBottom: '10px' }}>
                 <span>{text.provider}</span>

@@ -16,6 +16,7 @@ export const AGENT_CREATION_INTENT_FIELDS = Object.freeze([
   'effort',
   'is_active',
   'restricted',
+  'allowed_backends',
 ]);
 
 /**
@@ -41,6 +42,11 @@ export function sanitizeAgentCreationBody(raw) {
   }
   if (body.is_active !== undefined && typeof body.is_active !== 'boolean') return null;
   if (body.restricted !== undefined && typeof body.restricted !== 'boolean') return null;
+  if (body.allowed_backends !== undefined) {
+    const backends = body.allowed_backends;
+    if (!Array.isArray(backends) || backends.length === 0) return null;
+    if (!backends.every((item) => typeof item === 'string' && item.trim())) return null;
+  }
   return body;
 }
 

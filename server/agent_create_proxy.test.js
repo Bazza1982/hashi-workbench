@@ -18,7 +18,7 @@ function jsonResponse(status, value) {
 test('creation intent fields stay a closed stable contract', () => {
   assert.deepEqual(
     [...AGENT_CREATION_INTENT_FIELDS],
-    ['name', 'display_name', 'backend', 'model', 'provider', 'effort', 'is_active', 'restricted'],
+    ['name', 'display_name', 'backend', 'model', 'provider', 'effort', 'is_active', 'restricted', 'allowed_backends'],
   );
 });
 
@@ -151,4 +151,38 @@ test('proxy lets bridge connection failures propagate for gateway mapping', asyn
     }),
     /hashi_connection_unavailable/,
   );
+});
+
+test('allowed_backends is forwarded verbatim when it is a non-empty string list', async () => {
+  const calls = [];
+  const result = await createAgentViaBridge({
+    bridgeRequest: async (requestPath, init) => {
+      calls.push({ path: requestPath, body: JSON.parse(init.body) });
+      return jsonResponse(201, { ok: true, agent: { name: 'multi' } });
+    },
+    body: sanitizeAgentCreationBody({
+      name: 'multi',
+      backend: 'her-v3',
+      allowed_backends: ['her-v3', 'codex-cli'],
+    }),
+  });
+  assert.equal(result.status, 201);
+  assert.equal(calls[0].path, '/api/admin/add-agent');
+  assert.deepEqual(calls[0].body.allowed_backends, ['her-v3', 'codex-cli']);
+});
+
+test('allowed_backends rejects anything but a non-empty string list', () => {
+  const base = { name: 'a', backend: 'her-v3' };
+  assert.equal(sanitizeAgentCreationBody({ ...base, allowed_backends: 'her-v3' }), null);
+  assert.equal(sanitizeAgentCreationBody({ ...base, allowed_backends: { 0: 'her-v3' } }), null);
+  assert.equal(sanitizeAgentCreationBody({ ...base, allowed_backends: [] }), null);
+  assert.equal(sanitizeAgentCreationBody({ ...base, allowed_backends: ['her-v3', 7] }), null);
+  assert.equal(sanitizeAgentCreationBody({ ...base, allowed_backends: ['her-v3', '   '] }), null);
+  const ok = sanitizeAgentCreationBody({ ...base, allowed_backends: ['her-v3'] });
+  assert.deepEqual(ok.allowed_backends, ['her-v3']);
+});
+
+test('a creation without allowed_backends still omits the field', () => {
+  const body = sanitizeAgentCreationBody({ name: 'plain', backend: 'codex-cli' });
+  assert.equal('allowed_backends' in body, false);
 });
