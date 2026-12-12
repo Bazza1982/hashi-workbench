@@ -75,6 +75,7 @@ export async function reconcileAgentLifecycle({
     try {
       const config = await fetchConfig();
       attempts += 1;
+      if (!isCurrent()) return { status: 'cancelled', attempts, agent: null, lastError };
       const agent = (config?.agents || []).find((candidate) => candidate.id === agentId);
       if (agentLifecycleReached(agent, targetActive)) {
         return { status: 'succeeded', attempts, agent, config, lastError: null };
