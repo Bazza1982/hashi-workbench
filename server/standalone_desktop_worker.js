@@ -453,13 +453,13 @@ export async function installProtectedRuntime({ source, built, digest, execute=e
 export class StandaloneDesktopWorker {
   constructor({ paths, systemCheck=runningAsSystem, spawnProcess=spawn, execute=exec, checkProtected=verifyProtectedRuntime,
     installRuntime=installProtectedRuntime, preparePayload=null, compile=compileHostExecutable,
-    verifyPublished=verifyProtectedRuntime } = {}) {
+    verifyPublished=verifyProtectedRuntime, reapOrphans=null } = {}) {
     this.paths=paths || desktopRuntimePaths();
     this.systemCheck=systemCheck; this.spawnProcess=spawnProcess; this.execute=execute; this.checkProtected=checkProtected;
     this.installRuntime=installRuntime; this.preparePayload=preparePayload; this.compile=compile;
-    this.verifyPublished=verifyPublished;
+    this.verifyPublished=verifyPublished; this.reapOrphans=reapOrphans;
     this.reinstallFailures=new Map(); this.reinstallAttempts=new Map(); this.reinstallHealed=new Map();
-    this.systemPromise=null; this.protectedBase='';
+    this.systemPromise=null; this.protectedBase=''; this.reapPromise=null;
     this.child=null; this.helper=null; this.pending=new Map(); this.buffer='';
     this.closed=false; this.startPromise=null; this.selection=null; this.epoch=0;
   }
@@ -563,10 +563,25 @@ export class StandaloneDesktopWorker {
     try {
       if(!fs.existsSync(runtime.python) || !fs.existsSync(path.join(runtime.source,'worker.py'))) throw Object.assign(new Error(),{code:'ENOENT'});
       const { stdout }=await this.execute(runtime.host,['--probe'],{timeout:5000,windowsHide:true,maxBuffer:4096});
-      return parseProbeResult(stdout, runtime);
+      const parsed = parseProbeResult(stdout, runtime);
+      // Prewarm orphan cleanup in the background once the SYSTEM host is ready
+      // so the first interactive `open` does not block behind PowerShell CIM scans.
+      if (runtime.system) void this.reapOnce();
+      return parsed;
     } catch(error) {
       throw classifyProbeError(error);
     }
+  }
+  reapOnce() {
+    if (!this.reapPromise) {
+      this.reapPromise = (async () => {
+        try {
+          if (this.reapOrphans) await this.reapOrphans();
+          else await reapOrphanDesktopAgents();
+        } catch {}
+      })();
+    }
+    return this.reapPromise;
   }
   async start(selection) {
     if(this.child && !this.closed && this.selection?.session_id===selection.session_id
@@ -580,7 +595,7 @@ export class StandaloneDesktopWorker {
     // A supervisor that died without shutting its session-1 agent down leaves
     // `host.exe --agent` blocked on a pipe nobody serves. Reap those before a new
     // supervisor starts; the reaper never throws into the desktop start path.
-    if(!this.reaped) { this.reaped=true; try { await reapOrphanDesktopAgents(); } catch {} }
+    if (selection?.runtime?.system) await this.reapOnce();
     const { runtime }=selection;
     this.epoch += 1;
     const pipe='workbench-desktop-'+crypto.randomBytes(16).toString('hex');
