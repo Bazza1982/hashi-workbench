@@ -403,7 +403,11 @@
   header.wb-head[data-details="open"] .header-brand { flex-wrap: wrap; }
   header.wb-head[data-details="open"] .tagline-jp { flex: 1 0 100%; }
   header.wb-head .tagline-jp { display: none; }
-  header.wb-head .header-logo { transform: scale(0.82); transform-origin: left center; }
+  /* Real sizing, not transform: a scaled logo keeps its layout box, so the bar
+     stayed at 85px while the wordmark merely looked smaller. */
+  header.wb-head .header-logo { gap: var(--ui-space-2); }
+  header.wb-head .logo-text { font-size: 18px; line-height: 1.25; }
+  header.wb-head .logo-kanji { font-size: 12px; line-height: 1.25; }
   header.wb-head .header-details-toggle {
     display: inline-flex;
     align-items: center;

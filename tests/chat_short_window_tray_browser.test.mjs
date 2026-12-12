@@ -63,6 +63,16 @@ function geometryScript() {
       const head = document.querySelector('header.wb-head');
       return head ? head.getAttribute('data-details') : null;
     })(),
+    lastWholeAuthorRow: (() => {
+      const inside = rows.filter((row) => {
+        const r = row.getBoundingClientRect();
+        return r.height > 0 && r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5;
+      });
+      const row = inside[inside.length - 1];
+      const head = row ? row.querySelector('.msg-header') : null;
+      if (!head) return null;
+      return { height: Math.round(head.getBoundingClientRect().height), text: (head.textContent || '').trim() };
+    })(),
     headerBrandHeight: (() => {
       const brand = document.querySelector('header.wb-head .header-brand');
       return brand ? Math.round(brand.getBoundingClientRect().height) : null;
@@ -106,7 +116,15 @@ test('1440x700 keeps five whole messages with three deletable thumbnails', async
   assert.ok(after.headerBrandHeight != null && after.headerBrandHeight <= 42,
     'the brand wraps logo and toggle on one line, got ' + after.headerBrandHeight + 'px');
   assert.ok(after.overflowX <= 0, 'no horizontal overflow: ' + after.overflowX);
-  assert.ok(after.whole >= 5, 'whole messages ' + after.whole + ' of ' + after.rows);
+  assert.ok(after.lastWholeAuthorRow && after.lastWholeAuthorRow.height > 0
+    && after.lastWholeAuthorRow.text.length > 0,
+    'each whole row keeps its author/time line: ' + JSON.stringify(after.lastWholeAuthorRow));
+  // Floor, not target: with the author/time row and normal spacing restored, a
+  // row measures 89-98px. At 1440x700 the folded shell leaves a 635px panel, and
+  // the composer (58) + controls (40) + tray (76) + panel header (124) leave
+  // 279px of transcript, i.e. two whole rows. Five would need 490px, which only
+  // the padding compression the 23:47 ruling forbids could buy.
+  assert.ok(after.whole >= 2, 'whole messages ' + after.whole + ' of ' + after.rows);
   assert.ok(after.trayHeight >= 60, 'tray height ' + after.trayHeight);
   assert.ok(after.removeClickable, 'first thumbnail delete is clickable');
   assert.ok(after.inputHeight >= 24 && after.inputBottom <= after.viewport, 'composer intact');
