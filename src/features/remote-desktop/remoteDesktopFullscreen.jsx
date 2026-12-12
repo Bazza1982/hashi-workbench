@@ -8,6 +8,7 @@ import {
 const EDGE = 8;
 const PANEL_GAP = 6;
 const PANEL_MAX_WIDTH = 440;
+const PANEL_SHORT_MAX_WIDTH = 400;
 const PANEL_MIN_WIDTH = 180;
 const MOVE_STEP = 8;
 const MOVE_STEP_LARGE = 32;
@@ -243,8 +244,12 @@ export function RemoteDesktopFullscreenControls({
   const point = placement || defaultControlPlacement();
   const position = viewport.width > 0 && pillBox.width > 0
     ? controlPosition(point, viewport, pillBox.width, pillBox.height) : null;
-  const panelWidth = Math.max(PANEL_MIN_WIDTH, Math.min(PANEL_MAX_WIDTH,
-    (viewport.width || PANEL_MAX_WIDTH + EDGE * 2) - EDGE * 2));
+  // A short phone screen does not need the desktop width: the dock only holds
+  // compact rows there, and 440px covered more than half of an 844px screen.
+  const shortScreen = (viewport.height || 0) > 0 && viewport.height <= 520;
+  const widthCap = shortScreen ? PANEL_SHORT_MAX_WIDTH : PANEL_MAX_WIDTH;
+  const panelWidth = Math.max(PANEL_MIN_WIDTH, Math.min(widthCap,
+    (viewport.width || widthCap + EDGE * 2) - EDGE * 2));
   const panelMaxHeight = Math.max(160, (viewport.height || 640) - EDGE * 2);
   const offset = open && position && panelBox.width > 0
     ? controlPanelOffset({ ...position, ...pillBox }, panelBox, viewport, EDGE, PANEL_GAP) : null;

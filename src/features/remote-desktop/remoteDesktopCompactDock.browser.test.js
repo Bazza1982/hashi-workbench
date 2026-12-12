@@ -146,3 +146,50 @@ test('the status line is a hairline of text, and an empty one reserves nothing',
     assert.equal(measured.empty.height, 0, 'an empty notice has no height');
   } finally { await context.close(); }
 });
+
+test('the phone buttons hug their labels instead of splitting the panel into bricks', async () => {
+  const { context, page, errors } = await openAt(844, 390, true);
+  try {
+    const rows = await page.evaluate(() => {
+      const rect = (el) => { const b = el.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };
+      const touch = [...document.querySelectorAll('.vd-touch-controls button')].map(rect);
+      const acts = [...document.querySelectorAll('.vd-dock-actions>button')].map(rect);
+      const panel = rect(document.querySelector('.vd-dock-panel'));
+      const summary = document.querySelector('.vd-display-picker>summary');
+      const overlaps = (a, b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
+      const all = [...touch, ...acts];
+      let overlapsFound = 0;
+      for (let i = 0; i < all.length; i += 1) {
+        for (let j = i + 1; j < all.length; j += 1) if (overlaps(all[i], all[j])) overlapsFound += 1;
+      }
+      return {
+        touch, acts, panel, overlapsFound,
+        summary: { ...rect(summary), lines: summary.scrollHeight, box: summary.clientHeight },
+      };
+    });
+    for (const button of rows.touch) {
+      assert.ok(button.w <= 100, 'a phone mouse button hugs its label, got ' + button.w);
+      assert.ok(button.h >= 36 && button.h <= 40, 'a phone mouse button keeps a 36-40px target, got ' + button.h);
+    }
+    for (const button of rows.acts) assert.ok(button.w <= 120, 'the action row no longer spans the panel, got ' + button.w);
+    assert.equal(rows.overlapsFound, 0, 'no two phone controls overlap');
+    const gaps = rows.touch.slice(1).map((button, index) => button.x - (rows.touch[index].x + rows.touch[index].w));
+    for (const gap of gaps) assert.ok(gap >= 5.5 && gap <= 8.5, 'neighbouring buttons keep a 6-8px gap, got ' + gap);
+    assert.ok(rows.panel.w <= 410, 'the dock no longer spends 440px on empty columns, got ' + rows.panel.w);
+    assert.ok(rows.panel.w * rows.panel.h < 844 * 390 * 0.25, 'the dock covers less than a quarter of the landscape screen');
+    assert.ok(rows.summary.w >= 88, 'the display name keeps a readable width, got ' + rows.summary.w);
+    assert.ok(Math.abs(rows.summary.lines - rows.summary.box) <= 1,
+      'the display name stays on one line, got ' + rows.summary.lines + ' in ' + rows.summary.box);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('a desk keeps the equal-width quick row', async () => {
+  const { context, page } = await openAt(1280, 900, false);
+  try {
+    const widths = await page.locator('.vd-quick-actions>button')
+      .evaluateAll(nodes => nodes.map(node => Math.round(node.getBoundingClientRect().width)));
+    assert.ok(widths.length >= 5, 'the desk quick row is still there');
+    assert.equal(new Set(widths).size, 1, 'desk quick buttons keep their equal columns, got ' + JSON.stringify(widths));
+  } finally { await context.close(); }
+});
