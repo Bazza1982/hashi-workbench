@@ -249,6 +249,7 @@ export default function App() {
     activeAgentId: displayActiveAgentId, states: displayStateMap, agents: displayAgents,
     readOnly: offlineMode, pauseIdleProbes, configurationRevision:mediaConfigurationRevision, phoneActive: phoneCall.activeCall || translationCall.activeCall, language, onTranscript: requestTranscriptRefresh, refreshMode,
     onConfigure:id=>runAgentCommand(id,'/call') });
+  const openServiceSetup=(entrypoint,options={})=>setServiceSetup({entrypoint,key:serviceScopeKey,scope:serviceScope,busy:false,...options});
   const liveCall = createCallLauncher({call,phone:phoneCall,translation:translationCall,mediaGate,
     activeAgentId:displayActiveAgentId,onOpenAgent:openChat,
     onOpenTranslation:()=>{
@@ -256,7 +257,7 @@ export default function App() {
       setTranslationSetup({key:translationScopeKey,scope:translationCall.configurationScope});
       return {next:'translation_setup'};
     },
-    onOpenSetup:(entrypoint,_agentId,options)=>setServiceSetup({entrypoint,key:serviceScopeKey,scope:serviceScope,...options}),
+    onOpenSetup:(entrypoint,_agentId,options)=>openServiceSetup(entrypoint,options),
   });
   usePresenceBridge({controller,call,phone:phoneCall,launcher:liveCall,activeAgentId:displayActiveAgentId,openAgent:openChat,offline:offlineMode,bridgeOnline:system?.bridge?.online===true,connectionScope:displayScope});
   const cachedConnection = hashi.connections?.find((item) => item.id === displayConnectionId);
@@ -305,7 +306,7 @@ export default function App() {
       data-nav-direction={navigationMotion.direction} data-nav-kind={navigationMotion.kind}
       data-nav-sequence={navigationMotion.sequence} dir={language === 'ar' ? 'rtl' : 'ltr'}
     >
-      <CallDock call={call} language={language} connectionScope={displayScope} />
+      <CallDock call={call} language={language} connectionScope={displayScope} onOpenSetup={openServiceSetup} />
       <audio ref={phoneCall.audioRef} autoPlay playsInline style={{ display: 'none' }} />
       <audio ref={translationCall.audioRef} autoPlay playsInline style={{ display: 'none' }} />
       <OfflineReadBanner active={offlineRead.readOnly} connectionStatus={offlineRead.connectionStatus} updatedAt={offlineRead.lastContentAt} storageErrorOperation={offlineRead.storageErrorOperation} language={language} />
@@ -462,7 +463,7 @@ export default function App() {
                 readOnly={offlineMode}
                 onRefreshModeChange={setRefreshMode}
                 onCatalogueRefresh={offlineMode ? null : refreshAgents}
-                onOpenCallSettings={entrypoint => setServiceSetup({ entrypoint, key: serviceScopeKey, scope: serviceScope, busy: false })}
+                onOpenCallSettings={entrypoint => openServiceSetup(entrypoint)}
                 presentation="control-panel" defaultOpen />
               <InstanceRestartActions key={displayConnectionId || 'default'} ui={ui}
                 instanceLabel={instanceLabel} restartAction={restartAction}
@@ -521,13 +522,14 @@ export default function App() {
       {translationSetup?.scope && translationSetup.key === translationScopeKey ? <TranslationSetup
         key={translationSetup.key} scope={translationSetup.scope} language={language}
         canStart={liveCall.canStartTranslation} onClose={()=>setTranslationSetup(null)}
+        onOpenSetup={openServiceSetup}
         onStart={()=>liveCall.startTranslation(displayActiveAgentId, {
           admissionGuard:()=>latestTranslationScope.current === translationSetup.key,
         })} /> : null}
       <GlobalLiveCallDock liveCall={phoneCall} agents={displayAgents} language={language} hidden={translationCall.activeCall}
-        connectionId={displayConnectionId} connectionScope={displayScope} />
+        connectionId={displayConnectionId} connectionScope={displayScope} onOpenSetup={openServiceSetup} />
       <GlobalLiveCallDock liveCall={translationCall} agents={displayAgents} language={language} hidden={phoneCall.activeCall}
-        connectionId={displayConnectionId} connectionScope={displayScope} />
+        connectionId={displayConnectionId} connectionScope={displayScope} onOpenSetup={openServiceSetup} />
       {renderedView !== 'simple' && renderedView !== 'minato' ? <OperationalFooter messages={footerMessages} /> : null}
       {renderedView !== 'simple' && adaptive && (regular || !(route.tab === 'chats' && route.agentId)) ? (
         <MobileNavigation mode={layoutMode} route={route} onNavigate={navigate} text={mobileText} />

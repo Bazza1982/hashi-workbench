@@ -24,6 +24,7 @@ const en = {
   actionAccepted: 'Accepted', actionRunning: 'In progress', actionVerified: 'Completed',
   actionFailed: 'Not completed', actionUnknown: 'Awaiting confirmation', actionCancelled: 'Cancelled',
   voiceCostHint: 'Estimated voice service cost only; backend text model cost is shown in /metre.',
+  openSetup: 'Configure service',
 };
 const locales = {
   en,
@@ -39,7 +40,7 @@ const locales = {
     consent:'本次通话会使用麦克风；语音发送给已配置的服务商，双方内容保存到当前聊天。是否继续？',
     minimize:'收起通话', expand:'展开通话', moveWindow:'移动通话窗口',
     moveHelp:'拖动可移动窗口。也可使用方向键，按住 Shift 可加大移动距离。', requests:'事项',
-    actionAccepted:'已受理', actionRunning:'正在处理', actionVerified:'已完成', actionFailed:'未完成', actionUnknown:'结果待确认', actionCancelled:'已取消', voiceCostHint:'仅显示语音服务费估算；后台文字模型费用请查看 /metre。' },
+    actionAccepted:'已受理', actionRunning:'正在处理', actionVerified:'已完成', actionFailed:'未完成', actionUnknown:'结果待确认', actionCancelled:'已取消', voiceCostHint:'仅显示语音服务费估算；后台文字模型费用请查看 /metre。', openSetup:'配置服务' },
   'zh-TW': { callTitle:'通話', start:'開始通話', startVoice:'開始語音通話', returnCall:'返回通話', reconnect:'重新連接', live:'通話中', connecting:'正在呼叫…', recovering:'正在恢復通話…', busy:'線路忙碌', ending:'正在結束通話', mute:'將麥克風靜音',
     unmute:'取消麥克風靜音', end:'結束通話', ended:'通話已結束', interrupted:'通話意外中斷', failed:'通話連線失敗', contentFiltered:'語音服務商因內容過濾中止了通話',
     authenticationFailed:'語音服務驗證或存取失敗，請檢查 API key 與專案權限', quotaExceeded:'語音服務額度不足或尚未啟用計費', rateLimited:'語音服務請求過多，請稍後重試',
@@ -52,7 +53,7 @@ const locales = {
     consent:'這次通話會使用麥克風；語音會傳送給已設定的服務商，雙方內容會儲存在目前對話。是否繼續？',
     minimize:'收起通話', expand:'展開通話', moveWindow:'移動通話視窗',
     moveHelp:'拖曳可移動視窗。也可使用方向鍵，按住 Shift 可增加移動距離。', requests:'事項',
-    actionAccepted:'已受理', actionRunning:'處理中', actionVerified:'已完成', actionFailed:'未完成', actionUnknown:'結果待確認', actionCancelled:'已取消', voiceCostHint:'僅顯示語音服務費估算；後台文字模型費用請查看 /metre。' },
+    actionAccepted:'已受理', actionRunning:'處理中', actionVerified:'已完成', actionFailed:'未完成', actionUnknown:'結果待確認', actionCancelled:'已取消', voiceCostHint:'僅顯示語音服務費估算；後台文字模型費用請查看 /metre。', openSetup:'設定服務' },
   ja: { callTitle:'通話', start:'音声通話を開始', startVoice:'音声通話を開始', returnCall:'通話に戻る', reconnect:'再接続', live:'通話中', connecting:'呼び出し中…', recovering:'通話を再接続しています…', busy:'通話中です', ending:'通話を終了しています', mute:'マイクをミュート',
     unmute:'マイクのミュートを解除', end:'通話を終了', ended:'通話が終了しました', interrupted:'通話が予期せず切断されました', failed:'通話に接続できませんでした', contentFiltered:'音声サービスのコンテンツフィルターにより通話が終了しました',
     authenticationFailed:'音声サービスの認証またはアクセスに失敗しました。API key とプロジェクト権限を確認してください。', quotaExceeded:'音声サービスの利用枠が不足しているか、課金が有効ではありません。', rateLimited:'音声サービスへのリクエストが多すぎます。しばらくしてから再試行してください。',
@@ -66,7 +67,7 @@ const locales = {
     consent:'この通話でマイクを使用します。音声は設定済みサービスへ送信され、双方の内容は現在の会話に保存されます。続けますか？',
     minimize:'通話を最小化', expand:'通話を展開', moveWindow:'通話ウィンドウを移動',
     moveHelp:'ドラッグか矢印キーで移動します。Shift キーを押すと大きく移動します。', requests:'依頼',
-    actionAccepted:'受付済み', actionRunning:'処理中', actionVerified:'完了', actionFailed:'未完了', actionUnknown:'結果を確認中', actionCancelled:'取り消し済み', voiceCostHint:'音声サービス料金の見積りのみ表示します。バックエンド文字モデル料金は /metre で確認できます。' },
+    actionAccepted:'受付済み', actionRunning:'処理中', actionVerified:'完了', actionFailed:'未完了', actionUnknown:'結果を確認中', actionCancelled:'取り消し済み', voiceCostHint:'音声サービス料金の見積りのみ表示します。バックエンド文字モデル料金は /metre で確認できます。', openSetup:'サービス設定' },
 };
 
 const serviceText = {

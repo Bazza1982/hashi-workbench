@@ -28,7 +28,7 @@ function CallDuration({ call, className='' }) {
   return <time className={className}>{durationLabel(seconds)}</time>;
 }
 
-export default function CallDock({call,language='en',connectionScope=''}) {
+export default function CallDock({call,language='en',connectionScope='',onOpenSetup=null}) {
   const t=getCallText(language),video=useRef(null),transcriptRef=useRef(null);
   const [followLatest,setFollowLatest]=useState(true);
   const callWindow=useLiveCallWindow(call.visible,{expandedHeight:640});
@@ -59,11 +59,12 @@ export default function CallDock({call,language='en',connectionScope=''}) {
   const showStop=call.stage==='speaking';
   const showListen=call.stage==='paused' && call.active && !call.muted && !waiting;
   const showRetry=call.canRetrySpeech && call.stage==='paused';
-  const showConfigure=!call.active && call.stage!=='ended';
+  const showConfigure=(!call.active && call.stage!=='ended') || Boolean(call.error);
+  const handleConfigure=typeof onOpenSetup==='function'?()=>onOpenSetup('call'):call.configure;
   const ttsDegraded=Boolean(call.tts?.degraded);
   const ttsDegradationReason=t.ttsFallbackReason(String(call.tts?.reason_code || ''));
   const externalOutput=Boolean(call.active && call.output?.mode==='external_av');
-  const hasContextAction=showStop || showListen || showRetry || showConfigure;
+  const hasContextAction=showStop || showListen || showRetry || (showConfigure && Boolean(handleConfigure));
   const returnToLatest=()=>{
     setFollowLatest(true);
     scrollLiveTranscriptToLatest(transcriptRef.current);
@@ -115,7 +116,7 @@ export default function CallDock({call,language='en',connectionScope=''}) {
         {showStop?<button onClick={call.stop}>{t.stop}</button>:null}
         {showListen?<button onClick={()=>void call.listen()}>{t.listen}</button>:null}
         {showRetry?<button onClick={()=>void call.retrySpeech()}>{t.retry}</button>:null}
-        {showConfigure?<button onClick={call.configure}>{t.configure}</button>:null}
+        {showConfigure && handleConfigure?<button type="button" data-testid="call-open-setup" onClick={handleConfigure}>{t.configure}</button>:null}
       </div>:null}
       {call.error || call.cameraOffPending || ttsDegraded || externalOutput?<div className="call-notices live-call-expanded-content">
         {externalOutput?<p className="call-notice" role="status">{t.externalOutputNotice}</p>:null}

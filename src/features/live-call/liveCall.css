@@ -370,6 +370,13 @@
   border-color: var(--ui-status-information);
 }
 
+.live-call-terminal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--ui-space-2);
+}
+
 .live-call-dismiss {
   align-self: center;
   min-inline-size: 96px;

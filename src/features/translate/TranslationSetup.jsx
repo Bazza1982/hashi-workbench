@@ -7,7 +7,7 @@ import { TranslationIcon } from './TranslationUI.jsx';
 import './translate.css';
 
 /** Direction choices and writes come from the existing /translate command owner. */
-export default function TranslationSetup({scope,language='en',canStart=false,onStart,onClose}) {
+export default function TranslationSetup({scope,language='en',canStart=false,onStart,onClose,onOpenSetup=null}) {
   const t=translateText(language),titleId=useId(),descriptionId=useId();
   const dialog=useRef(null),inFlight=useRef(null),lifetime=useRef(null);
   const [menu,setMenu]=useState(null),[pending,setPending]=useState(false),[failed,setFailed]=useState(false);
@@ -71,6 +71,9 @@ export default function TranslationSetup({scope,language='en',canStart=false,onS
     {!canStart?<p role="status">{t.busy}</p>:null}
     {startFailed?<p role="alert">{t.startFailed}</p>:null}
     <footer>
+      {(failed || startFailed || (expired && menu)) && typeof onOpenSetup==='function'?<button type="button" data-ui-variant="secondary"
+        data-testid="translation-open-setup"
+        onClick={()=>{onClose?.();onOpenSetup('translate');}}>{t.openSetup}</button>:null}
       <button type="button" data-ui-variant="quiet" disabled={pending || starting} onClick={()=>void send({op:'open',command:'/translate'})}>{t.refresh}</button>
       <button type="button" data-ui-variant="quiet" onClick={onClose}>{t.close}</button>
       <button type="button" data-ui-variant="primary" disabled={blocked || !menu || !canStart} onClick={()=>void start()}>{t.start}</button>

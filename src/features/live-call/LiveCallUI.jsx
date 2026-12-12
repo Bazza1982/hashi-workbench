@@ -103,7 +103,7 @@ export function LiveCallControls({ language, muted, ending, callPhase = 'active'
 export function LiveCallCard({ projection, displayName, agent = null, connectionId = '', connectionScope = '', instanceLabel = '',
   language = 'en', elapsedMs = 0, muted = false, ending = false, hangupRetryAvailable = false,
   reconnecting = false, onReconnect = null, onMute, onEnd, onMinimize = null, finalizing = false,
-  playbackBlocked = false, onEnablePlayback = null, onDismiss = null, callWindow = null }) {
+  playbackBlocked = false, onEnablePlayback = null, onDismiss = null, onOpenSetup = null, callWindow = null }) {
   const interpreting = projection.phone?.entrypoint === 'translate';
   const t = interpreting ? translateText(language) : liveCallText(language);
   const transcriptId = useId();
@@ -133,6 +133,9 @@ export function LiveCallCard({ projection, displayName, agent = null, connection
     scrollLiveTranscriptToLatest(transcriptRef.current);
   };
   const terminal = TERMINAL_PHASES.has(projection.phase);
+  const showSetup = typeof onOpenSetup === 'function'
+    && (projection.phase === 'failed' || projection.phase === 'interrupted')
+    && projection.failureKind !== 'cancelled';
   const status = liveCallStatusText(projection.phase, language, projection.failureKind, t);
   const voiceCost = hasDurableCallBinding(projection.scope)
     ? phoneVoiceCost(elapsedMs, projection.phone?.billing, projection.usage) : null;
@@ -215,7 +218,12 @@ export function LiveCallCard({ projection, displayName, agent = null, connection
 
     {!terminal ? <LiveCallControls text={t} hideCamera={interpreting} {...{ language, muted, ending, callPhase: projection.phase,
       hangupRetryAvailable, reconnecting, onReconnect, onMute, onEnd, playbackBlocked, onEnablePlayback }} /> : null}
-    {terminal && onDismiss ? <button type="button" className="live-call-dismiss live-call-expanded-content"
-      onClick={onDismiss}>{t.dismiss}</button> : null}
+    {terminal && (showSetup || onDismiss) ? <div className="live-call-terminal-actions live-call-expanded-content">
+      {showSetup ? <button type="button" className="live-call-open-setup" data-ui-variant="secondary"
+        data-testid="live-call-open-setup"
+        onClick={() => onOpenSetup(interpreting ? 'translate' : 'phone')}>{t.openSetup}</button> : null}
+      {onDismiss ? <button type="button" className="live-call-dismiss"
+        onClick={onDismiss}>{t.dismiss}</button> : null}
+    </div> : null}
   </article>;
 }

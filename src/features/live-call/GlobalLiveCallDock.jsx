@@ -4,7 +4,7 @@ import { useLiveCallWindow } from './useLiveCallWindow.js';
 import { translateText } from '../translate/translateText.js';
 
 export default function GlobalLiveCallDock({ liveCall, agents = [], connectionId = '', connectionScope = '',
-  language = 'en', hidden = false }) {
+  language = 'en', hidden = false, onOpenSetup = null }) {
   const callWindow = useLiveCallWindow(!hidden && liveCall?.panelVisible, { expandedHeight: 640 });
   const identityRef = useRef(null);
   if (hidden || !liveCall?.panelVisible || !liveCall.projection?.scope?.agent_id) return null;
@@ -46,6 +46,7 @@ export default function GlobalLiveCallDock({ liveCall, agents = [], connectionId
       playbackBlocked={liveCall.playbackBlocked}
       onEnablePlayback={liveCall.enablePlayback}
       onDismiss={liveCall.dismissCallPresentation}
+      onOpenSetup={onOpenSetup}
       callWindow={callWindow}
     />
   </aside>;
