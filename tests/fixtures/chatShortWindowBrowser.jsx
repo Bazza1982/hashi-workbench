@@ -8,6 +8,7 @@ import '../../src/design-system/tokens.generated.css';
 import '../../src/design-system/theme-tokens.css';
 import '../../src/styles.css';
 import '../../src/design-system/components.generated.css';
+import '../../src/design-system/patterns/workbench-header.css';
 import '../../src/design-system/patterns/chat-panel.css';
 import '../../src/design-system/patterns/chat-mode.css';
 import '../../src/design-system/patterns/simple-mode.css';
@@ -54,10 +55,8 @@ function Fixture() {
   return (
     <div ref={layout.rootRef} className={'app theme-dark ' + (layout.mobile ? 'is-mobile' : 'is-' + layout.layoutMode)}
       style={{ height: '100vh' }}>
-      {/* The real header, clamped to the 57px band the folded shell shows on a
-          1440x700 window (see the compact-layout suite for the fold itself): the
-          question here is what the chat area can do with that space. */}
-      <div style={{ height: '57px', overflow: 'hidden', flex: '0 0 auto' }}>
+      {/* The real header at its real folded height: no clamp, so the assertion
+          measures what a 1440x700 window actually shows. */}
       <WorkbenchHeader
         hashi={hashi} hashiSelecting={false} language={language} layout={layout}
         onLanguageChange={() => {}} onLayoutChange={() => {}} onHashiConnectionChange={() => {}}
@@ -65,7 +64,6 @@ function Fixture() {
         mobile={layout.mobile} showInactiveAgents readOnly={false}
         onShowInactiveAgentsChange={() => {}} onOpenAgentManagement={() => {}}
       />
-      </div>
       <div className="workbench-screen" style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <ChatMode
           agents={[agent]} sessions={{}} stateMap={stateMap} activeAgentId={activeAgentId}

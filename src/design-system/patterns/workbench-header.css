@@ -389,7 +389,19 @@
    single thin line and the toolbar comes back on demand through the toggle. */
 .header-details-toggle { display: none; }
 @media (max-height: 900px) {
-  header.wb-head { padding-block: 4px; }
+  /* Specificity: `.app > header` (0,2,1) outranks `header.wb-head` (0,1,1), so the
+     thin padding has to repeat that relationship or it silently loses. */
+  .app > header.wb-head { padding-block: 4px; margin-bottom: var(--ui-space-2); }
+  /* The brand column stacks logo / toggle / tagline: that toggle row alone is the
+     difference between a thin bar and a fat one, so fold the brand into one line. */
+  header.wb-head .header-brand {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ui-space-3);
+  }
+  header.wb-head[data-details="open"] .header-brand { flex-wrap: wrap; }
+  header.wb-head[data-details="open"] .tagline-jp { flex: 1 0 100%; }
   header.wb-head .tagline-jp { display: none; }
   header.wb-head .header-logo { transform: scale(0.82); transform-origin: left center; }
   header.wb-head .header-details-toggle {

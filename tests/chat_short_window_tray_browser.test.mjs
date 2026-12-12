@@ -55,6 +55,26 @@ function geometryScript() {
     inputHeight: inputRect ? Math.round(inputRect.height) : null,
     inputBottom: inputRect ? Math.round(inputRect.bottom) : null,
     overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    headerHeight: (() => {
+      const head = document.querySelector('header.wb-head');
+      return head ? Math.round(head.getBoundingClientRect().height) : null;
+    })(),
+    headerDetails: (() => {
+      const head = document.querySelector('header.wb-head');
+      return head ? head.getAttribute('data-details') : null;
+    })(),
+    headerBrandHeight: (() => {
+      const brand = document.querySelector('header.wb-head .header-brand');
+      return brand ? Math.round(brand.getBoundingClientRect().height) : null;
+    })(),
+    headerToggleTop: (() => {
+      const toggle = document.querySelector('header.wb-head .header-details-toggle');
+      return toggle ? Math.round(toggle.getBoundingClientRect().top) : null;
+    })(),
+    headerLogoTop: (() => {
+      const logo = document.querySelector('header.wb-head .header-logo');
+      return logo ? Math.round(logo.getBoundingClientRect().top) : null;
+    })(),
     viewport: window.innerHeight,
   };
 }
@@ -72,9 +92,19 @@ test('1440x700 keeps five whole messages with three deletable thumbnails', async
   ]);
   await page.locator('[data-testid="attachment-tile"]').first().waitFor();
   await page.waitForTimeout(200);
+  if (process.env.SHORT_WINDOW_SHOT) {
+    await page.screenshot({ path: process.env.SHORT_WINDOW_SHOT, fullPage: false });
+  }
   const after = await page.evaluate(geometryScript);
   console.log('AFTER ' + JSON.stringify(after));
   assert.equal(await page.locator('[data-testid="attachment-tile"]').count(), 3, 'three thumbnails');
+  assert.equal(after.headerDetails, 'closed', 'the chrome folds by default at 700px');
+  assert.ok(after.headerHeight != null && after.headerHeight <= 57,
+    'the real header is a thin single line, got ' + after.headerHeight + 'px');
+  // One row means the brand box is a single control line: at most ~42px, which is
+  // the logo line plus the 4px block padding, not two stacked rows.
+  assert.ok(after.headerBrandHeight != null && after.headerBrandHeight <= 42,
+    'the brand wraps logo and toggle on one line, got ' + after.headerBrandHeight + 'px');
   assert.ok(after.overflowX <= 0, 'no horizontal overflow: ' + after.overflowX);
   assert.ok(after.whole >= 5, 'whole messages ' + after.whole + ' of ' + after.rows);
   assert.ok(after.trayHeight >= 60, 'tray height ' + after.trayHeight);
