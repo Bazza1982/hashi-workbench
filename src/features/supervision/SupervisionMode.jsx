@@ -218,7 +218,12 @@ const activityRows = model
             {model.switches.map((entry) => (
               <li className="supervision-row" key={entry.name} data-supervision-switch={entry.name}>
                 {model.readOnly ? (
-                  <span className={`supervision-switch is-static${entry.on ? ' is-on' : ' is-off'}`} aria-pressed={entry.on}>
+                  <span
+                    className={`supervision-switch is-static${entry.on ? ' is-on' : ' is-off'}`}
+                    role="switch"
+                    aria-checked={entry.on}
+                    aria-readonly="true"
+                  >
                     <span className="supervision-row-name">{switchLabel(t, entry.name)}</span>
                     <span className="supervision-switch-track" aria-hidden="true">
                       <span className="supervision-switch-knob" />

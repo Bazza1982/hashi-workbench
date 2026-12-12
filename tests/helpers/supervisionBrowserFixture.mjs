@@ -255,7 +255,7 @@ export async function createSupervisionBrowserFixture() {
   app.get('/ctl/state', (_req, res) => res.json({ reads, writes }));
 
   app.get('/', (req, res) => {
-    res.type('html').send(`<!doctype html><html class="theme-teams" data-theme="teams"><head><meta charset="utf-8">
+    res.type('html').send(`<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/tokens.generated.css">
 <link rel="stylesheet" href="/components.generated.css">

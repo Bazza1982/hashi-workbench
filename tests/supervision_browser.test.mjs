@@ -505,27 +505,69 @@ test('the console is drawn with the product theme, not bare markup', async () =>
   const { context, page, errors } = await open({ width: 1280, height: 800 });
   try {
     await ready(page);
-    const look = await page.evaluate(() => ({
-      sheets: document.styleSheets.length,
-      themed: document.documentElement.className.includes('theme-teams'),
-      surface: getComputedStyle(document.documentElement).getPropertyValue('--ui-surface-app').trim(),
-      body: getComputedStyle(document.body).backgroundColor,
-      chips: document.querySelectorAll('.supervision-chips .supervision-switch').length,
-      toggles: Array.from(document.querySelectorAll('.supervision-chips .supervision-switch')).map((node) => ({
-        pressed: node.getAttribute('aria-pressed'),
-        text: node.textContent.trim().replace(/\s+/gu, ' '),
-        track: Boolean(node.querySelector('.supervision-switch-track')),
-      })),
-    }));
+    const look = await page.evaluate(() => {
+      const app = document.querySelector('.app');
+      const toggles = Array.from(document.querySelectorAll('.supervision-chips .supervision-switch'));
+      return {
+        sheets: document.styleSheets.length,
+        appThemed: Boolean(app && app.classList.contains('theme-teams')),
+        htmlThemed: document.documentElement.className.includes('theme-teams'),
+        surface: app ? getComputedStyle(app).getPropertyValue('--ui-surface-app').trim() : '',
+        painted: app ? getComputedStyle(app).backgroundColor : 'rgba(0, 0, 0, 0)',
+        chips: toggles.length,
+        toggles: toggles.map((node) => ({
+          state: node.getAttribute('aria-checked') ?? node.getAttribute('aria-pressed'),
+          text: node.textContent.trim().replace(/\s+/gu, ' '),
+          track: Boolean(node.querySelector('.supervision-switch-track')),
+        })),
+      };
+    });
     assert.ok(look.sheets >= 4, `all product stylesheets load, got ${look.sheets}`);
-    assert.equal(look.themed, true, 'the page carries the real theme class');
-    assert.ok(look.surface.length > 0, 'the design tokens resolve');
-    assert.notEqual(look.body, 'rgba(0, 0, 0, 0)', 'the body is painted');
+    assert.equal(look.appThemed, true, 'the panel mounts under .app.theme-teams, the way App.jsx mounts a theme');
+    assert.equal(look.htmlThemed, false, 'the document root carries no theme class of its own');
+    assert.ok(look.surface.length > 0, 'the design tokens resolve on the theme element');
+    assert.notEqual(look.painted, 'rgba(0, 0, 0, 0)', 'the themed surface is painted');
     assert.ok(look.chips > 0, 'the switches render');
     for (const toggle of look.toggles) {
       assert.ok(toggle.track, 'every switch draws a single track');
       assert.equal(/\b(On|Off)\b/u.test(toggle.text), false, `no On/Off wording, got "${toggle.text}"`);
-      assert.ok(['true', 'false'].includes(toggle.pressed), 'each switch reports its state');
+      assert.ok(['true', 'false'].includes(toggle.state), 'each switch reports its state');
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a managed board announces each read-only switch as a read-only switch', async () => {
+  // The fixture reports `managed` as soon as the administrator paired this instance;
+  // the hook stands in for that pairing so this case only has to read the panel.
+  const paired = await fetch(`${fixture.origin}/__test/managed?instance=A`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ instance: 'M', role: 'managed' }),
+  });
+  assert.equal(paired.ok, true, 'the fixture can put M under management');
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  try {
+    await ready(page);
+    await switchTo(page, 'M');
+    await page.waitForSelector('main[data-supervision-role="managed"]');
+    const switches = await page.evaluate(() => Array.from(
+      document.querySelectorAll('.supervision-chips .supervision-switch'),
+    ).map((node) => ({
+      role: node.getAttribute('role'),
+      checked: node.getAttribute('aria-checked'),
+      readOnly: node.getAttribute('aria-readonly'),
+      interactive: node.tagName === 'BUTTON',
+      name: node.textContent.trim().replace(/\s+/gu, ' '),
+    })));
+    assert.equal(switches.length, 3, 'the managed board shows its three switches');
+    for (const entry of switches) {
+      assert.equal(entry.interactive, false, `${entry.name} is read-only, not a control`);
+      assert.equal(entry.role, 'switch', `${entry.name} is announced as a switch`);
+      assert.equal(entry.readOnly, 'true', `${entry.name} is announced as read-only`);
+      assert.ok(['true', 'false'].includes(entry.checked), `${entry.name} exposes its on/off state`);
     }
     assert.deepEqual(errors, []);
   } finally {
