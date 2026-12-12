@@ -7,6 +7,7 @@ import '../../design-system/tokens.generated.css';
 
 const calls = [];
 const parameters = new URLSearchParams(location.search);
+const fixtureLanguage = parameters.get('language') || 'en';
 if (parameters.has('noFullscreen')) {
   Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true });
   Element.prototype.requestFullscreen = undefined;
@@ -165,16 +166,16 @@ function renderFixture(){
   if (parameters.has('remotes')) {
     const configuredRemotes = ['remote-1', 'remote-2', 'remote-3']
       .map((id, index) => ({ id, name: 'HASHI ' + (index + 1), enabled: true }));
-    fixtureRoot.render(<RemoteDesktopEntry language="en" mobile={mobile}
+    fixtureRoot.render(<RemoteDesktopEntry language={fixtureLanguage} mobile={mobile}
       connections={configuredRemotes} onBack={() => {}} />);
     return;
   }
   if (parameters.has('live')) {
-    fixtureRoot.render(<RemoteDesktopEntry language="en" mobile={mobile} onBack={() => {}} />);
+    fixtureRoot.render(<RemoteDesktopEntry language={fixtureLanguage} mobile={mobile} onBack={() => {}} />);
     return;
   }
   const desktop=<RemoteDesktopMode connectionId={settings.connectionId} connectionScope="test" active={settings.active}
-    language="en" mobile={mobile} readOnly={false} onBack={() => {}} onOpenSettings={() => { window.desktopTest.settingsOpened = true; }} />;
+    language={fixtureLanguage} mobile={mobile} readOnly={false} onBack={() => {}} onOpenSettings={() => { window.desktopTest.settingsOpened = true; }} />;
   fixtureRoot.render(parameters.has('banner') ?
     <div className="app is-mobile" style={{display:'flex',flexDirection:'column',height:'100vh'}}>
       {desktop}<FeedbackBannerHost text={{title:'App',dismiss:'Dismiss'}} onDismiss={()=>{}}

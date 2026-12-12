@@ -38,12 +38,12 @@ after(async () => {
   await new Promise(resolve => server ? server.close(resolve) : resolve());
 });
 
-async function openAt(width, height, touch) {
+async function openAt(width, height, touch, extraQuery = '') {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(String(error)));
-  await page.goto(address + '/?fourDisplays');
+  await page.goto(address + '/?fourDisplays' + extraQuery);
   await page.locator('.vd-mode').waitFor();
   await page.waitForTimeout(400);
   return { context, page, errors };
@@ -191,5 +191,43 @@ test('a desk keeps the equal-width quick row', async () => {
       .evaluateAll(nodes => nodes.map(node => Math.round(node.getBoundingClientRect().width)));
     assert.ok(widths.length >= 5, 'the desk quick row is still there');
     assert.equal(new Set(widths).size, 1, 'desk quick buttons keep their equal columns, got ' + JSON.stringify(widths));
+  } finally { await context.close(); }
+});
+
+test('a short desktop window keeps the desk-sized dock', async () => {
+  const { context, page, errors } = await openAt(1280, 480, false);
+  try {
+    const dock = await page.evaluate(() => {
+      const panel = document.querySelector('.vd-dock-panel').getBoundingClientRect();
+      const quick = [...document.querySelectorAll('.vd-quick-actions>button')]
+        .map(button => Math.round(button.getBoundingClientRect().width));
+      return { width: Math.round(panel.width), quick };
+    });
+    assert.equal(await page.locator('.vd-mode.is-touch').count(), 0, 'a desk is not the touch layout');
+    assert.equal(dock.width, 440, 'a desk keeps the panel width it always had, got ' + dock.width);
+    assert.ok(dock.quick.length >= 5 && new Set(dock.quick).size === 1,
+      'the desk quick row keeps equal columns, got ' + JSON.stringify(dock.quick));
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('a chinese phone shows the compact dock without english leftovers', async () => {
+  const { context, page, errors } = await openAt(844, 390, true, '&mobile&language=zh-CN');
+  try {
+    const dock = await page.evaluate(() => {
+      const panel = document.querySelector('.vd-dock-panel');
+      const rect = panel.getBoundingClientRect();
+      return {
+        panel: { w: Math.round(rect.width), h: Math.round(rect.height) },
+        labels: [...document.querySelectorAll('.vd-touch-controls button')].map(button => button.textContent.trim()),
+        actions: [...document.querySelectorAll('.vd-dock-actions>button')].map(button => button.textContent.trim()),
+      };
+    });
+    assert.deepEqual(dock.labels, ['左键', '右键', '拖拽'], 'the mouse row speaks chinese, got ' + JSON.stringify(dock.labels));
+    assert.ok(dock.actions.every(label => /[\u4e00-\u9fff]/.test(label)),
+      'the action row speaks chinese, got ' + JSON.stringify(dock.actions));
+    assert.ok(dock.panel.w <= 410, 'the chinese dock stays narrow, got ' + dock.panel.w);
+    assert.ok(dock.panel.w * dock.panel.h < 844 * 390 * 0.25, 'the chinese dock covers less than a quarter of the screen');
+    assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });

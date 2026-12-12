@@ -178,14 +178,16 @@
     max-height:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis
   }
   .vd-mode.is-touch .vd-stage-notices:empty{display:none}
-  /* Buttons hug their labels. The equal-width grid turned "Left click /
-     Right click / Drag" into three 137px bricks on an 844px screen: the row
-     was as wide as the picture it covered. Content widths keep the 38px
-     height and 6px gap (finger targets) while removing the horizontal slack. */
+  /* Short phone screens: the mouse buttons were a 137px grid split and the
+     action row a 281px brick, so both rows hug their labels here. Heights and
+     the 6px gap stay put, which keeps the finger targets 36-40px tall. Portrait
+     phones keep the equal columns: there the icon group and the mouse buttons
+     are required to share one column system. */
   .vd-mode.is-touch .vd-dock-panel .vd-touch-controls{grid-template-columns:repeat(3,auto);justify-content:start}
   .vd-mode.is-touch .vd-dock-panel .vd-dock-actions{grid-template-columns:auto auto;justify-content:start}
   .vd-mode.is-touch .vd-dock-panel .vd-dock-actions>:first-child:nth-last-child(2){grid-column:auto}
-  .vd-dock-actions>button,.vd-touch-controls button{width:auto}
-  /* The display name keeps enough room to stay readable when the panel narrows. */
+  .vd-mode.is-touch .vd-dock-panel .vd-dock-actions>button,
+  .vd-mode.is-touch .vd-touch-controls button{width:auto}
+  /* The display name keeps enough room to stay readable in the narrower dock. */
   .vd-mode.is-touch .vd-dock-panel .vd-display-picker>summary{min-width:88px}
 }

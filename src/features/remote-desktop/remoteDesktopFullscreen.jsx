@@ -246,7 +246,9 @@ export function RemoteDesktopFullscreenControls({
     ? controlPosition(point, viewport, pillBox.width, pillBox.height) : null;
   // A short phone screen does not need the desktop width: the dock only holds
   // compact rows there, and 440px covered more than half of an 844px screen.
-  const shortScreen = (viewport.height || 0) > 0 && viewport.height <= 520;
+  // The touch node is what tells a phone apart from a desktop window that the
+  // user merely made short - the latter keeps the desk-sized panel.
+  const shortScreen = Boolean(touch) && (viewport.height || 0) > 0 && viewport.height <= 520;
   const widthCap = shortScreen ? PANEL_SHORT_MAX_WIDTH : PANEL_MAX_WIDTH;
   const panelWidth = Math.max(PANEL_MIN_WIDTH, Math.min(widthCap,
     (viewport.width || widthCap + EDGE * 2) - EDGE * 2));
