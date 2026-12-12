@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { getSupervisionText } from './supervisionText.js';
-import { POLICY_EVENT_KINDS, SUPERVISION_REPORTS, summariseReport } from './supervisionPolicy.js';
+import { SUPERVISION_REPORTS, summariseReport } from './supervisionPolicy.js';
 import { readSupervisionSummary } from './supervisionClient.js';
 
 function windowLabel(t, seconds) {
@@ -25,13 +25,15 @@ function reportBody(t, state, entryId = '') {
   const report = state.report;
   return (
     <div className="supervision-report" data-report-state="ready">
-      <dl className="supervision-report-facts">
-        <div><dt>{t.reportEvents}</dt><dd data-report-fact="events">{report.eventCount}</dd></div>
-        <div><dt>{t.reportQueued}</dt><dd data-report-fact="queued">{report.queuedCount}</dd></div>
-        <div><dt>{t.reportManaged}</dt><dd data-report-fact="managed">{report.managedInstances}</dd></div>
-        <div><dt>{t.reportReceived}</dt><dd data-report-fact="received">{report.receivedTotal}</dd></div>
-      </dl>
-      {report.receivedCoverage.counted ? (
+      {entryId === 'violations' ? null : (
+        <dl className="supervision-report-facts">
+          <div><dt>{t.reportEvents}</dt><dd data-report-fact="events">{report.eventCount}</dd></div>
+          <div><dt>{t.reportQueued}</dt><dd data-report-fact="queued">{report.queuedCount}</dd></div>
+          <div><dt>{t.reportManaged}</dt><dd data-report-fact="managed">{report.managedInstances}</dd></div>
+          <div><dt>{t.reportReceived}</dt><dd data-report-fact="received">{report.receivedTotal}</dd></div>
+        </dl>
+      )}
+      {report.coverageReported ? (
         <p className="supervision-hint" data-report-coverage={report.receivedCoverage.counted}>
           <span data-coverage="label">{t.reportCoverage}</span>{' '}
           <span data-coverage="counted">{report.receivedCoverage.counted}</span>
@@ -41,21 +43,15 @@ function reportBody(t, state, entryId = '') {
             <>{' · '}<span data-coverage="oldest">{t.reportCoverageEarliest} {new Date(report.receivedCoverage.oldestEpoch * 1000).toLocaleString()}</span></>
           ) : null}
         </p>
-      ) : null}
-      {entryId === 'violations' ? (
-        <p className="supervision-hint" data-report-policy-source>
-          {t.reportPolicySource.replace('{kinds}', POLICY_EVENT_KINDS.join(' · '))}
-        </p>
-      ) : null}
-      {report.violations.length ? (
-        <ul className="supervision-report-violations" data-report-violations="some">
-          {report.violations.map((row) => (
-            <li key={row.kind} data-violation-kind={row.kind}>{row.kind} · {row.count}</li>
-          ))}
-        </ul>
       ) : (
-        <p className="supervision-hint" data-report-violations="none">{t.reportViolationsEmpty}</p>
+        <p className="supervision-hint" data-report-coverage="unreported">{t.reportCoverageUnreported}</p>
       )}
+      {entryId === 'violations' ? (
+        <>
+          <p className="supervision-hint" data-report-policy-source="unavailable">{t.reportPolicySourceUnavailable}</p>
+          <p className="supervision-hint" data-report-violations="unavailable">{t.reportViolationsUnavailable}</p>
+        </>
+      ) : null}
       {report.generatedAt ? (
         <p className="supervision-hint" data-report-generated>{t.reportGenerated} {report.generatedAt}</p>
       ) : null}

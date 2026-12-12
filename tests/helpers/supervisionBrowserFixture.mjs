@@ -113,6 +113,36 @@ export async function createSupervisionBrowserFixture() {
     summaries.push({ instance, window });
     // B refuses reports, so the console has an unauthorised state to show.
     if (instance === 'B') return res.status(403).json({ ok: false, error_code: 'supervision_forbidden' });
+    // Z counted nothing in the window and says so; U predates the coverage field.
+    if (instance === 'Z') {
+      return res.json({
+        instance,
+        role: 'administrator',
+        level: 'standard',
+        generated_at: '2026-12-12T00:00:00Z',
+        event_counts: { heartbeat: 4, clock_skew: 2 },
+        event_count: 6,
+        queued: { count: 0 },
+        managed_instances: 1,
+        received: {},
+        received_window_seconds: Number(window || 86400),
+        received_coverage: { counted: 0, window_seconds: Number(window || 86400), oldest_epoch: null },
+      });
+    }
+    if (instance === 'U') {
+      return res.json({
+        instance,
+        role: 'administrator',
+        level: 'standard',
+        generated_at: '2026-12-12T00:00:00Z',
+        event_counts: { heartbeat: 2 },
+        event_count: 2,
+        queued: { count: 0 },
+        managed_instances: 0,
+        received: {},
+        received_window_seconds: Number(window || 86400),
+      });
+    }
     return res.json({
       instance,
       role: 'administrator',

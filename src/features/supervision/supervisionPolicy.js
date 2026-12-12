@@ -177,11 +177,15 @@ export function isSupervisionPath(path) {
   return value === '/supervision' || value.startsWith('/supervision?');
 }
 
-// HASHI's event_counts mixes ordinary activity with policy deviations, so "every
-// kind that is not routine" is not an alert: that reads task.failed beside real
-// policy events. Only the kinds that report a deviation count, and the surface
-// names them as its source (supervision.py EVENT_KINDS -> these two).
-export const POLICY_EVENT_KINDS = Object.freeze(['clock_skew', 'state_modified']);
+// The alert entry needs an authorised source of identifiable policy events
+// (docs/HASHI_SUPERVISION_M3.md:126-130). The summary supplies aggregate counters
+// only: its event_counts mixes local events with counts of reports it received,
+// and the local ones (clock_skew, state_modified) are lifetime counters that are
+// never cut by when they happened -- only `received` is filtered by occurrence
+// time (supervision.py:2811-2839). Turning those counters into "violations in
+// this window" is what the review caught, so the surface states the source is
+// unavailable instead, which is distinguishable from a real zero.
+export const POLICY_EVENT_SOURCE_AVAILABLE = false;
 
 export const SUPERVISION_REPORTS = Object.freeze([
   { id: 'daily', windowSeconds: 86400, titleKey: 'reportDaily' },
@@ -207,17 +211,16 @@ export function summariseReport(raw, windowSeconds = 86400) {
     managedInstances: 0,
     receivedTotal: 0,
     receivedCoverage: { counted: 0, windowSeconds, oldestEpoch: null },
-    violations: [],
+    coverageReported: false,
+    policySourceAvailable: false,
   };
   if (!raw || typeof raw !== 'object') return empty;
-  const counts = raw.event_counts && typeof raw.event_counts === 'object' ? raw.event_counts : {};
   const coverage = raw.received_coverage && typeof raw.received_coverage === 'object' ? raw.received_coverage : {};
+  // A backend that reports coverage says something even when it counted none; one
+  // that never mentions it must not be read as a zero.
+  const coverageReported = Boolean(raw.received_coverage && typeof raw.received_coverage === 'object');
   const oldestEpoch = Number(coverage.oldest_epoch);
-  const violations = POLICY_EVENT_KINDS
-    .map((kind) => ({ kind, count: countOf(counts[kind]) }))
-    .filter((row) => row.count > 0)
-    .sort((left, right) => right.count - left.count || left.kind.localeCompare(right.kind));
-  const received = raw.received && typeof raw.received === 'object' ? Object.values(raw.received) : [];
+   const received = raw.received && typeof raw.received === 'object' ? Object.values(raw.received) : [];
   return {
     ok: true,
     windowSeconds,
@@ -232,7 +235,8 @@ export function summariseReport(raw, windowSeconds = 86400) {
       windowSeconds: countOf(coverage.window_seconds) || windowSeconds,
       oldestEpoch: Number.isFinite(oldestEpoch) && oldestEpoch > 0 ? Math.floor(oldestEpoch) : null,
     },
-    violations,
+    coverageReported,
+    policySourceAvailable: POLICY_EVENT_SOURCE_AVAILABLE,
   };
 }
 

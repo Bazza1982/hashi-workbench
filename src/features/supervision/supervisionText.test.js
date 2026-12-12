@@ -82,6 +82,11 @@ test('the empty alert wording says ordinary activity is never listed', () => {
   for (const language of SUPERVISION_LANGUAGES) {
     const text = getSupervisionText(language);
     assert.ok(text.reportViolationsEmpty.includes(saysActivity[language]), language + ': ' + text.reportViolationsEmpty);
-    assert.ok(text.reportPolicySource.includes('{kinds}'), language + ': the source names the kinds');
+    // The source is reported as missing, in this language, and never as a
+    // placeholder list of kinds the backend cannot actually window.
+    assert.ok(text.reportPolicySourceUnavailable.length > 8, language + ': the source is named');
+    assert.equal(text.reportPolicySourceUnavailable.includes('{kinds}'), false, language + ': no kind placeholder');
+    assert.ok(text.reportViolationsUnavailable.includes('{') === false, language + ': no placeholder left');
+    assert.ok(text.reportCoverageUnreported.length > 8, language + ': the unreported coverage wording');
   }
 });

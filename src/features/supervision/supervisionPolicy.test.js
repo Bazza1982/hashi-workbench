@@ -167,22 +167,34 @@ test('a summary becomes report counts and only the policy kinds worth a look', (
   assert.equal(report.queuedCount, 3);
   assert.equal(report.managedInstances, 2);
   assert.equal(report.receivedTotal, 5);
-  assert.deepEqual(report.violations.map((row) => row.kind).sort(), ['clock_skew', 'state_modified']);
+  // Counters are not violations: the summary has no authorised event source.
+  assert.equal(report.policySourceAvailable, false);
+  assert.equal(report.violations, undefined);
 });
 
-// HASHI mixes ordinary activity into event_counts: task.failed is a task that
-// failed, not a policy deviation, and must never reach the alert entry.
-test('ordinary activity is never reported as a policy alert', () => {
+// The reviewed scenario: event_counts carries local lifetime counters
+// (clock_skew, state_modified) recorded long ago while the window received
+// nothing. Those counters are never cut by occurrence time, so presenting them
+// as this window's alerts is exactly the false alarm that was reported.
+test('lifetime local counters never surface as this window policy alerts', () => {
   const report = summariseReport({
     event_counts: {
       'task.completed': 12,
       'agent.started': 4,
       'task.failed': 3,
       'instance.online': 1,
+      clock_skew: 6,
       state_modified: 2,
     },
-  }, 86400);
-  assert.deepEqual(report.violations.map((row) => row.kind), ['state_modified']);
+    received: {},
+    received_window_seconds: 604800,
+    received_coverage: { counted: 0, window_seconds: 604800, oldest_epoch: null },
+  }, 604800);
+  assert.equal(report.policySourceAvailable, false);
+  assert.equal(report.violations, undefined);
+  // A counted zero from the backend stays visible; it is not the same as "no source".
+  assert.equal(report.coverageReported, true);
+  assert.deepEqual(report.receivedCoverage, { counted: 0, windowSeconds: 604800, oldestEpoch: null });
 });
 
 test('the receipt coverage the summary reports is carried through', () => {
@@ -197,21 +209,33 @@ test('the receipt coverage the summary reports is carried through', () => {
 test('a summary without coverage reports an empty one, never a made-up number', () => {
   const report = summariseReport({ received: { a: 1 } }, 604800);
   assert.deepEqual(report.receivedCoverage, { counted: 0, windowSeconds: 604800, oldestEpoch: null });
+  // Nothing was reported, which the surface shows differently from a counted zero.
+  assert.equal(report.coverageReported, false);
+});
+
+test('a counted zero keeps its window instead of reading as unreported', () => {
+  const report = summariseReport({
+    received: {},
+    received_coverage: { counted: 0, window_seconds: 604800, oldest_epoch: null },
+  }, 604800);
+  assert.equal(report.coverageReported, true);
+  assert.deepEqual(report.receivedCoverage, { counted: 0, windowSeconds: 604800, oldestEpoch: null });
 });
 
 test('a summary with routine kinds only reports no policy events', () => {
   const report = summariseReport({ event_counts: { heartbeat: 5, receipt: 1 } }, 86400);
-  assert.deepEqual(report.violations, []);
+  assert.equal(report.policySourceAvailable, false);
   assert.equal(report.eventCount, 0);
 });
 
 test('a body that is not a summary is reported as unread rather than as zero risk', () => {
   const report = summariseReport('nope', 86400);
   assert.equal(report.ok, false);
-  assert.deepEqual(report.violations, []);
+  assert.equal(report.coverageReported, false);
+  assert.equal(report.policySourceAvailable, false);
 });
 
 test('an unrecognised kind never becomes a policy alert', () => {
   const report = summariseReport({ event_counts: { ['x'.repeat(80)]: 1, heartbeat: 2 } }, 86400);
-  assert.deepEqual(report.violations, []);
+  assert.equal(report.policySourceAvailable, false);
 });

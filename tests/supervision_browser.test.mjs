@@ -336,8 +336,9 @@ test('a phone reads a report from the summary and never scrolls sideways', async
     await page.waitForSelector('[data-report-state="ready"]');
     assert.equal((await page.textContent('[data-report-fact="events"]')).trim(), '20');
     assert.equal((await page.textContent('[data-report-fact="queued"]')).trim(), '1');
-    const kinds = await page.$$eval('[data-violation-kind]', (nodes) => nodes.map((node) => node.getAttribute('data-violation-kind')));
-    assert.deepEqual(kinds, ['state_modified']);
+    // No entry lists alert rows any more: the summary cannot window policy
+    // events, so aggregate counters never become one (see the alert-entry test).
+    assert.equal(await page.locator('[data-violation-kind]').count(), 0);
     assert.deepEqual(fixture.summaries.at(-1), { instance: 'A', window: '86400' });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(overflow <= 0, 'the report must not scroll sideways, got ' + overflow);
@@ -378,17 +379,47 @@ test('the alert entry names its policy source and never lists ordinary activity'
     await page.click('[data-report-open="violations"]');
     await page.waitForSelector('[data-report-state="ready"]');
 
-    const source = (await page.textContent('[data-report-policy-source]')).trim();
-    assert.ok(source.includes('state_modified'), source);
-    assert.ok(source.includes('clock_skew'), source);
-
-    const kinds = await page.$$eval('[data-violation-kind]', (nodes) => nodes.map((node) => node.getAttribute('data-violation-kind')));
-    assert.deepEqual(kinds, ['state_modified']);
+    // The fixture answers with local lifetime counters (state_modified included)
+    // and reports for the window: none of that is a windowed policy event, so the
+    // entry must say the source is missing rather than count any of it.
+    const source = (await page.textContent('[data-report-policy-source="unavailable"]')).trim();
+    assert.ok(source.length > 8, source);
+    assert.equal(await page.locator('[data-report-violations="unavailable"]').count(), 1);
+    assert.equal(await page.locator('[data-violation-kind]').count(), 0);
+    // No counters at all on the alert entry: aggregate event_counts is not an alert.
+    assert.equal(await page.locator('[data-report-fact]').count(), 0);
 
     const body = await page.textContent('[data-report-state="ready"]');
-    for (const ordinary of ['task.completed', 'agent.started', 'task.failed', 'instance.online']) {
-      assert.ok(!body.includes(ordinary), ordinary + ' must never be listed as a policy alert');
+    for (const label of ['state_modified', 'clock_skew', 'task.completed', 'agent.started', 'task.failed', 'instance.online']) {
+      assert.ok(!body.includes(label), label + ' must never be listed as a policy alert');
     }
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a counted zero keeps its window and an unreported coverage says so', async () => {
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  try {
+    await ready(page);
+    // Z counted nothing: the window still has to be named, next to the zero.
+    await switchTo(page, 'Z');
+    await ready(page);
+    await page.locator('[role="tab"]', { hasText: '活动' }).click();
+    await page.click('[data-report-open="weekly"]');
+    await page.waitForSelector('[data-report-coverage]');
+    assert.equal((await page.textContent('[data-coverage="counted"]')).trim(), '0');
+    assert.equal((await page.textContent('[data-coverage="window"]')).trim(), '最近 7 天');
+    assert.equal(await page.locator('[data-coverage="oldest"]').count(), 0);
+
+    // U never mentions coverage at all, which must not read as a counted zero.
+    await switchTo(page, 'U');
+    await ready(page);
+    await page.locator('[role="tab"]', { hasText: '活动' }).click();
+    await page.click('[data-report-open="weekly"]');
+    await page.waitForSelector('[data-report-coverage="unreported"]');
+    assert.equal(await page.locator('[data-coverage="counted"]').count(), 0);
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
