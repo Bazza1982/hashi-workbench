@@ -53,6 +53,20 @@ test('host references do not copy or delete originals; missing and symlink repla
   catch (error) { if (error.code === 'EPERM') return; throw error; }
   assert.throws(() => store.open(item.file_id), { code: 'fileshare_unavailable' });
 });
+test('default store imposes no artificial total storage cap; explicit env cap is enforced', async t => {
+  const { store } = fixture(t, { env: {} });
+  assert.equal(store.maxTotalBytes, null);
+  const base = await server(t, store);
+  const body = await (await fetch(base)).json();
+  assert.equal(body.limits.storage_bytes, null);
+  await upload(store, 'default.txt', '0123456789');
+  assert.equal(store.list().length, 1);
+
+  const { store: envLimited } = fixture(t, { env: { HASHI_WORKBENCH_FILESHARE_MAX_TOTAL_BYTES: '10' } });
+  assert.equal(envLimited.maxTotalBytes, 10);
+  await upload(envLimited, 'one.txt', '123456');
+  await assert.rejects(() => upload(envLimited, 'two.txt', '12345'), { code: 'fileshare_quota_exceeded' });
+});
 test('interrupted or oversized uploads leave neither records nor partial files; quota is durable', async t => {
   const { store } = fixture(t, { maxFileBytes: 8, maxTotalBytes: 10 });
   await assert.rejects(() => upload(store, 'large.bin', '012345678'), { code: 'fileshare_too_large' });

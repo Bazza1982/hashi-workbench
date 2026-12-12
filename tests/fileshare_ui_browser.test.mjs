@@ -63,6 +63,8 @@ for (const theme of THEMES) {
       assert.equal(await items.count(), 8, 'browse, sources and new folder are plain rows; the low-value save-view action is gone');
       assert.deepEqual(await items.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).borderTopWidth)), Array(8).fill('0px'));
       assert.equal(await page.getByTestId('collection-summary').count(), 0, 'the unused collection settings gear button is gone');
+      assert.equal(await page.locator('.file-library-storage').count(), 0, 'the storage progress bar is gone');
+      assert.equal(await page.locator('.file-library-device-size').count(), 0, 'the device-copy size noise is gone');
       assert.equal(await page.getByRole('searchbox', { name: 'Search files' }).count(), 1);
       assert.equal(await page.locator('.file-library-agent-filter').count(), 1, 'direct agent filter is in the toolbar');
       assert.equal(await page.locator('.file-library-direction-filter').count(), 1, 'direct source/direction filter is in the toolbar');

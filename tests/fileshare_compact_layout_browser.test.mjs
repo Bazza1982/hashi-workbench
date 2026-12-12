@@ -78,6 +78,8 @@ test('the default library is a compact list with thumbnails, filenames and an un
   assert.ok(menuBox.x + menuBox.width <= rowBox.x + rowBox.width + 1, 'the menu stays inside its row');
   const body = await page.locator('body').innerText();
   for (const noise of ['Unindexed', 'Waiting to be indexed', 'Save view', 'Collection settings']) assert.ok(!body.includes(noise), 'noise is gone: ' + noise);
+  assert.equal(await page.locator('.file-library-storage').count(), 0, 'storage progress bar is not rendered');
+  assert.equal(await page.locator('.file-library-device-size').count(), 0, 'device-copy size line is not rendered');
   const allFiles = page.locator('.file-library-nav-item').filter({hasText: 'All files'});
   const badge = await allFiles.first().innerText();
   assert.ok(badge.includes('12'), 'the sidebar shows the same count as the page: ' + badge);

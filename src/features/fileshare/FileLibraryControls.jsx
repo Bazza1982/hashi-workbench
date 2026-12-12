@@ -61,7 +61,7 @@ export function LibrarySettings({library,text,baseText,onClose,onSave,busy}) {
   </section>
   <section className="fileshare-settings-section"><h3>{text.sectionRetention}</h3>
    <label>{text.retentionDays}<input type="number" min="1" max="365" value={draft.trash_days||30} onChange={event=>set("trash_days",Number(event.target.value))}/></label>
-   {library.storage?<p className="fileshare-settings-hint">{text.storage}: {formatFileBytes(library.storage.managed_bytes)} / {formatFileBytes(library.limits?.storage_bytes||0)} · {text.derived}: {formatFileBytes(library.storage.derived_bytes)}</p>:null}
+   {library.storage?<p className="fileshare-settings-hint">{text.storage}: {formatFileBytes(library.storage.managed_bytes)}{library.limits?.storage_bytes?` / ${formatFileBytes(library.limits.storage_bytes)}`:''} · {text.derived}: {formatFileBytes(library.storage.derived_bytes)}</p>:null}
   </section>
  </FileShareDialog>;
 }

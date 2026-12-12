@@ -60,7 +60,7 @@ export class FileLibraryUploads {
       let index=this.store.load(),row=this.row(id,index);
       if(row.status!=='uploading'||row.offset!==offset)fail('fileshare_upload_offset',409);
       this.reserve();
-      if(this.store.committedUploadBytes+this.store.recoveryReservedBytes+this.store.inflightBytes+length>this.store.maxTotalBytes)fail('fileshare_quota_exceeded',413);
+      if(this.store.maxTotalBytes!==null&&this.store.committedUploadBytes+this.store.recoveryReservedBytes+this.store.inflightBytes+length>this.store.maxTotalBytes)fail('fileshare_quota_exceeded',413);
       this.store.inflightBytes+=length;reserved=length;
       const target=this.pathname(row);
       if(fs.lstatSync(target).isSymbolicLink()||!fs.statSync(target).isFile())fail('fileshare_state_unreadable',500);
