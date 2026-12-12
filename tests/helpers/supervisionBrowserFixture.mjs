@@ -98,6 +98,7 @@ export async function createSupervisionBrowserFixture() {
   app.get('/bundle.js', (_req, res) => res.type('text/javascript').send(bundle));
   const productCss = [
     ['/tokens.generated.css', '../../src/design-system/tokens.generated.css'],
+    ['/theme-tokens.css', '../../src/design-system/theme-tokens.css'],
     ['/components.generated.css', '../../src/design-system/components.generated.css'],
     ['/styles.css', '../../src/styles.css'],
     ['/features/live-call/liveCall.css', '../../src/features/live-call/liveCall.css'],
@@ -258,6 +259,7 @@ export async function createSupervisionBrowserFixture() {
     res.type('html').send(`<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/tokens.generated.css">
+<link rel="stylesheet" href="/theme-tokens.css">
 <link rel="stylesheet" href="/components.generated.css">
 <link rel="stylesheet" href="/styles.css">
 <link rel="stylesheet" href="/bundle.css">

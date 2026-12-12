@@ -515,6 +515,8 @@ test('the console is drawn with the product theme, not bare markup', async () =>
         appThemed: Boolean(app && app.classList.contains('theme-teams')),
         htmlThemed: document.documentElement.className.includes('theme-teams'),
         surface: app ? getComputedStyle(app).getPropertyValue('--ui-surface-app').trim() : '',
+        panel: app ? getComputedStyle(app).getPropertyValue('--ui-surface-panel').trim() : '',
+        ink: app ? getComputedStyle(app).getPropertyValue('--ui-text-primary').trim() : '',
         painted: app ? getComputedStyle(app).backgroundColor : 'rgba(0, 0, 0, 0)',
         chips: toggles.length,
         toggles: toggles.map((node) => ({
@@ -527,7 +529,11 @@ test('the console is drawn with the product theme, not bare markup', async () =>
     assert.ok(look.sheets >= 4, `all product stylesheets load, got ${look.sheets}`);
     assert.equal(look.appThemed, true, 'the panel mounts under .app.theme-teams, the way App.jsx mounts a theme');
     assert.equal(look.htmlThemed, false, 'the document root carries no theme class of its own');
-    assert.ok(look.surface.length > 0, 'the design tokens resolve on the theme element');
+    // The Teams values themselves, not whatever the dark default resolves to: a chain without
+    // theme-tokens.css yields the base tokens and passes a mere "length > 0" check.
+    assert.equal(look.surface, '#F5F5F7', `the teams surface token is the real one, got "${look.surface}"`);
+    assert.equal(look.panel, '#FFFFFF', `the teams panel token is the real one, got "${look.panel}"`);
+    assert.equal(look.ink, '#242424', `the teams text token is the real one, got "${look.ink}"`);
     assert.notEqual(look.painted, 'rgba(0, 0, 0, 0)', 'the themed surface is painted');
     assert.ok(look.chips > 0, 'the switches render');
     for (const toggle of look.toggles) {
