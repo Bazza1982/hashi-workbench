@@ -896,6 +896,32 @@ test('a phone-width panel stacks the icon group instead of squeezing the display
   }
 });
 
+test('phone landscape and portrait keep the dock compact with finger-friendly tap targets', async () => {
+  for (const item of [
+    { label: 'phone landscape', width: 844, height: 390, maxWidth: 340, maxAreaPct: 22 },
+    { label: 'phone portrait', width: 390, height: 844, maxWidth: 344, maxAreaPct: 22 },
+  ]) {
+    const page = await browser.newPage({ viewport: { width: item.width, height: item.height }, hasTouch: true });
+    try {
+      await openDockAt(page, '?fourDisplays&mobile');
+      const grid = await dockGrid(page);
+      const rows = assertDockGrid(grid, item.label);
+      const pill = await page.locator('.vd-dock-pill').boundingBox();
+      const summary = await page.locator('.vd-display-picker > summary').boundingBox();
+      const action = await page.locator('.vd-dock-actions > button').first().boundingBox();
+      const areaPct = (grid.width * grid.height) / (item.width * item.height) * 100;
+      assert.equal(rows[0].items.length, 7, item.label + ': top bar stays on one sleek row');
+      assert.ok(grid.width <= item.maxWidth, `${item.label}: panel width ${grid.width} exceeds ${item.maxWidth}`);
+      assert.ok(areaPct <= item.maxAreaPct, `${item.label}: panel area ${areaPct.toFixed(1)}% exceeds ${item.maxAreaPct}%`);
+      assert.ok(summary.height >= 36 && summary.height <= 42, `${item.label}: single-line display picker height ${summary.height}`);
+      assert.ok(action.height >= 36 && action.height <= 42, `${item.label}: finger-friendly button height ${action.height}`);
+      assert.ok(pill.height <= 40, `${item.label}: collapsed pill height ${pill.height}`);
+    } finally {
+      await page.close();
+    }
+  }
+});
+
 test('the display picker previews keep their 16:9 size in the dock and in the phone sheet', async () => {
   // The one control height belongs to the dock grid. The picker menu is rendered
   // inside the panel too, so a blanket `height` rule used to squash every 16:9
