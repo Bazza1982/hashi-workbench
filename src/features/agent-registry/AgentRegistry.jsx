@@ -888,6 +888,8 @@ export default function AgentRegistry({
     setAddError('');
     setAddNotice('');
     setAddNoticeAgentId(null);
+    // A finished form must not hand its extras to the next Agent.
+    setAddExtraBackends([]);
     setAddOpen(true);
   };
 
