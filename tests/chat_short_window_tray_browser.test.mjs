@@ -1,5 +1,8 @@
 // Real Chromium at 1440x700: three composer thumbnails must stay deletable while
-// the conversation keeps at least five whole rows and the input stays complete.
+// the conversation keeps whole rows and the input stays complete. The fixture
+// loads the same 23 stylesheets as src/main.jsx: with only eight of them the
+// chat column collapsed to 268px and the panel heading wrapped into three lines,
+// which is what made the earlier numbers unrepresentative.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
@@ -89,7 +92,7 @@ function geometryScript() {
   };
 }
 
-test('1440x700 keeps five whole messages with three deletable thumbnails', async () => {
+test('1440x700 keeps three whole messages with three deletable thumbnails', async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 700 } });
   await page.goto(fixture.base + '/');
   await page.waitForFunction(() => window.fixture && window.fixture.ready);
@@ -121,15 +124,32 @@ test('1440x700 keeps five whole messages with three deletable thumbnails', async
     'each whole row keeps its author/time line: ' + JSON.stringify(after.lastWholeAuthorRow));
   // Floor, not target: with the author/time row and normal spacing restored, a
   // row measures 89-98px. At 1440x700 the folded shell leaves a 635px panel, and
-  // the composer (58) + controls (40) + tray (76) + panel header (124) leave
-  // 279px of transcript, i.e. two whole rows. Five would need 490px, which only
-  // the padding compression the 23:47 ruling forbids could buy.
-  assert.ok(after.whole >= 2, 'whole messages ' + after.whole + ' of ' + after.rows);
+  // the composer (58) + controls (40) + tray (76) + panel header (59) leave 344px
+  // of transcript, i.e. three whole rows. Five would need 490px: folding the
+  // heading (59) and the controls row (40) on top still lands at 443px, so the
+  // fifth row is not reachable at this height without dropping the author line.
+  assert.ok(after.whole >= 3, 'whole messages ' + after.whole + ' of ' + after.rows);
   assert.ok(after.trayHeight >= 60, 'tray height ' + after.trayHeight);
   assert.ok(after.removeClickable, 'first thumbnail delete is clickable');
   assert.ok(after.inputHeight >= 24 && after.inputBottom <= after.viewport, 'composer intact');
   await page.locator('[data-testid="attachment-remove"]').first().click();
   assert.equal(await page.locator('[data-testid="attachment-tile"]').count(), 2, 'delete removes one');
+  await page.close();
+});
+
+test('a tall window never crushes the tray into a clipped strip', async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.goto(fixture.base + '/');
+  await page.locator('input[type=file]').setInputFiles([
+    { name: 'sample-1.png', mimeType: 'image/png', buffer: PNG },
+    { name: 'sample-2.png', mimeType: 'image/png', buffer: PNG },
+    { name: 'sample-3.png', mimeType: 'image/png', buffer: PNG },
+  ]);
+  await page.waitForTimeout(300);
+  const geo = await page.evaluate(geometryScript);
+  console.log('TALL ' + JSON.stringify(geo));
+  assert.ok(geo.trayHeight >= 60, 'tray height at 900px: ' + geo.trayHeight);
+  assert.ok(geo.removeClickable, 'first thumbnail delete is clickable at 900px');
   await page.close();
 });
 

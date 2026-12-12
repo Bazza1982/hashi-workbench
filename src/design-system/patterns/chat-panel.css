@@ -2162,6 +2162,7 @@
    control is drawn on top of the picture. */
 .attachment-tray {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 8px;
   overflow-x: auto;
@@ -2312,14 +2313,3 @@
   line-height: 1;
 }
 
-/* Short desktop windows (1440x700 and friends): the tray is a fixed row of hit
-   targets, so the flex column can never crush it into a clipped strip.  Message
-   spacing and the author/time row are deliberately left alone here: the fifth
-   whole message is bought by folding the header, not by squeezing the transcript
-   (see workbench-header.css). */
-@media (max-height: 780px) {
-  .attachment-tray {
-    flex: 0 0 auto;
-    min-height: 76px;
-  }
-}
