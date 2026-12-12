@@ -282,3 +282,56 @@ test('a refused download is reported in place instead of navigating to the refus
   assert.match((await error.textContent()) || '', /download could not start/i);
   await page.close();
 });
+
+const detailsRow = async (page, name) => {
+  await page.getByRole('button', {name: 'File actions: ' + name, exact: true}).click();
+  await page.getByRole('button', {name: 'Details', exact: true}).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.waitFor();
+  return dialog;
+};
+
+test('details is a short read-only card that names the sender, never an editor', async () => {
+  const page = await open({width: 1440, height: 900});
+  const dialog = await detailsRow(page, 'voice-note-from-shenzhen-branch.mp3');
+  assert.equal(await dialog.locator('input, select, textarea').count(), 0, 'details offers no editable field');
+  assert.equal(await dialog.getByRole('button', {name: 'Save', exact: true}).count(), 0, 'details has nothing to save');
+  const source = await dialog.locator('.file-library-detail-source').innerText();
+  assert.match(source, /From Angie/, 'source names the agent that sent the file: ' + source);
+  assert.ok(!/Manual upload/.test(source), 'an agent file is never labelled a manual upload: ' + source);
+  const box = await dialog.boundingBox();
+  assert.ok(box.height <= 450, 'the card follows its content instead of filling the screen: ' + box.height);
+  await page.screenshot({path: shot('_fileshare_details_desktop.png')});
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state: 'detached'});
+  await page.getByRole('button', {name: 'warehouse-photo-0815.jpg', exact: true}).click();
+  const pane = page.locator('.file-library-preview-pane');
+  await pane.waitFor();
+  await pane.getByRole('button', {name: 'Details', exact: true}).click();
+  const fromPane = page.getByRole('dialog');
+  await fromPane.waitFor();
+  const paneBox = await fromPane.boundingBox();
+  assert.ok(paneBox.height <= 450, 'the preview pane opens the same short card: ' + paneBox.height);
+  await fromPane.getByRole('button', {name: 'Close', exact: true}).first().click();
+  await fromPane.waitFor({state: 'detached'});
+  await page.close();
+});
+
+test('on a phone the details sheet stays in the lower half and closes by button, Escape or backdrop', async () => {
+  const page = await open({width: 390, height: 844});
+  const dialog = await detailsRow(page, 'voice-note-from-shenzhen-branch.mp3');
+  const box = await dialog.boundingBox();
+  assert.ok(box.height <= 423, 'the sheet never covers more than half the screen: ' + box.height);
+  assert.ok(box.y + box.height >= 843, 'the sheet sits on the bottom edge: ' + box.y + '+' + box.height);
+  assert.ok(Math.abs(box.width - 390) <= 1, 'the sheet spans the viewport width: ' + box.width);
+  await page.screenshot({path: shot('_fileshare_details_mobile.png')});
+  await dialog.getByRole('button', {name: 'Close', exact: true}).first().click();
+  await dialog.waitFor({state: 'detached'});
+  const again = await detailsRow(page, 'voice-note-from-shenzhen-branch.mp3');
+  await page.mouse.click(195, 20);
+  await again.waitFor({state: 'detached'});
+  const third = await detailsRow(page, 'voice-note-from-shenzhen-branch.mp3');
+  await page.keyboard.press('Escape');
+  await third.waitFor({state: 'detached'});
+  await page.close();
+});

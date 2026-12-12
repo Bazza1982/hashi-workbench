@@ -65,20 +65,21 @@ export function LibrarySettings({library,text,baseText,onClose,onSave,busy}) {
   </section>
  </FileShareDialog>;
 }
-export function LibraryDetails({file,folders,text,baseText,language,onClose,onSave,onSource,onMatch,busy,readOnly,offline}) {
- const [draft,setDraft]=useState(()=>({notes:file.notes||'',tags:file.tags||[],folders:file.folders||[],version_group:file.version_group||''}));
- return <FileShareDialog title={text.details+': '+file.name} text={baseText} onClose={onClose} busy={busy} onSubmit={readOnly?undefined:()=>onSave({...draft,version_group:draft.version_group||null,expected_revision:file.revision})}>
-  <dl className="file-library-details"><dt>{text.original}</dt><dd>{file.original_name||file.name}</dd><dt>{text.content}</dt><dd>{text[file.content_status]||text.unavailable}</dd>
-   <dt>{text.source}</dt><dd>{text[file.retention]||text.manual}</dd></dl>
-  {file.retention_error||file.content_error?<p role="status">{fileLibraryFailureText(file.retention_error||file.content_error,text,baseText)}</p>:null}
-  <label>{text.tag}<input disabled={readOnly} value={draft.tags.join(', ')} onChange={event=>setDraft(current=>({...current,tags:event.target.value.split(',').map(value=>value.trim()).filter(Boolean)}))}/></label>
-  <label>{text.folders}<select multiple value={draft.folders} disabled={readOnly} onChange={event=>setDraft(current=>({...current,folders:selected(event)}))}>{folders.map(folder=><option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>
-  <label>{text.notes}<textarea disabled={readOnly} maxLength={8000} rows="4" value={draft.notes} onChange={event=>setDraft(current=>({...current,notes:event.target.value}))}/></label>
-  <label>{text.version}<input disabled={readOnly} value={draft.version_group} onChange={event=>setDraft(current=>({...current,version_group:event.target.value}))}/></label>
-  <details><summary>{text.content}</summary><FileLibrarySegments file={file} text={text} baseText={baseText} onSeek={onMatch} offline={offline}/></details>
-  <h3>{text.provenance}</h3>{(file.origins||[]).map(origin=><div className="file-library-origin" key={origin.source_key}>
-   <strong>{origin.agent_name||text.manual}</strong><time title={origin.original_timestamp||origin.timestamp}>{new Date(origin.timestamp).toLocaleString(language,{timeZoneName:'short'})}</time><span>{origin.filename}</span>
-   {origin.message_id?<button type="button" onClick={()=>onSource(origin)}>{text.openSource}</button>:null}
-  </div>)}<p>{text.externalCopies}</p>
+export function LibraryDetails({file,folders,text,baseText,language,onClose,onSource,busy}) {
+ const origin=(file.origins||[])[0];
+ const source=origin?.agent_name?(origin.direction==='sent'?text.toAgent+' '+origin.agent_name:text.fromAgent+' '+origin.agent_name):text.manual;
+ const extension=String(file.name||'').includes('.')?String(file.name).split('.').pop().toUpperCase():'';
+ const folderNames=(file.folders||[]).map(id=>(folders||[]).find(folder=>folder.id===id)?.name).filter(Boolean);
+ const status=file.retention_error||file.content_error?fileLibraryFailureText(file.retention_error||file.content_error,text,baseText):(file.content_status==='pending'?text.pending:file.content_status==='failed'?text.failed:null);
+ return <FileShareDialog title={text.details} text={baseText} onClose={onClose} busy={busy} closeIcon>
+  <strong className="file-library-detail-name" title={file.name}>{file.name}</strong>
+  <dl className="file-library-details">
+   <dt>{text.colSize}</dt><dd>{formatFileBytes(file.size)}{extension?' · '+extension:''}</dd>
+   <dt>{text.source}</dt><dd className="file-library-detail-source"><span>{source}</span>{origin?.timestamp?<time dateTime={origin.timestamp}>{new Date(origin.timestamp).toLocaleString(language,{timeZoneName:'short'})}</time>:null}{origin?.message_id?<button type="button" onClick={()=>onSource(origin)}>{text.openSource}</button>:null}</dd>
+   {folderNames.length?<><dt>{text.folders}</dt><dd>{folderNames.join(' · ')}</dd></>:null}
+   {file.notes?<><dt>{text.notes}</dt><dd className="file-library-detail-text">{file.notes}</dd></>:null}
+   {status?<><dt>{text.content}</dt><dd>{status}</dd></>:null}
+  </dl>
+  {(file.origins||[]).length>1?<p className="file-library-detail-more">{text.provenance}: {(file.origins||[]).length}</p>:null}
  </FileShareDialog>;
 }

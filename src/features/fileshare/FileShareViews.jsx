@@ -3,19 +3,20 @@ import {AttachmentViewer} from '../chat-panel/AttachmentViewer.jsx';
 import {fileShareText} from './fileShareText.js';
 import {sharedFileAttachment,shareRequest} from './fileShareClient.js';
 import {FILESHARE_ID,fileShareContentUrl,formatFileBytes} from '../../../shared/fileshare_contract.js';
-export function FileShareDialog({ title, text, children, onClose, onSubmit, submitLabel, busy = false, submitDisabled = false, wide = false }) {
+export function FileShareDialog({ title, text, children, onClose, onSubmit, submitLabel, busy = false, submitDisabled = false, wide = false, closeIcon = false }) {
   const ref = useRef(null);
   useEffect(() => {
     const node = ref.current, previous = document.activeElement;
     node.showModal?.();
     return () => { node.close?.(); previous?.focus?.(); };
   }, []);
-  return <dialog ref={ref} className={"fileshare-dialog" + (wide ? " is-wide" : "")} aria-label={title}
+  return <dialog ref={ref} className={"fileshare-dialog" + (wide ? " is-wide" : "") + (closeIcon ? " has-close" : "")} aria-label={title}
+    onClick={closeIcon ? event => { if (event.target === event.currentTarget && !busy) onClose(); } : undefined}
     onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <form onSubmit={event => { event.preventDefault(); if (!busy) onSubmit?.(); }}>
-      <h2>{title}</h2>{children}
+      {closeIcon ? <div className="fileshare-dialog-head"><h2>{title}</h2><button type="button" className="fileshare-dialog-close" aria-label={text.close || text.cancel} onClick={onClose} disabled={busy}>×</button></div> : <h2>{title}</h2>}{children}
       <div className="fileshare-dialog-actions">
-        <button type="button" data-ui-variant="quiet" onClick={onClose} disabled={busy}>{text.cancel}</button>
+        <button type="button" data-ui-variant="quiet" onClick={onClose} disabled={busy}>{closeIcon && !onSubmit ? (text.close || text.cancel) : text.cancel}</button>
         {onSubmit ? <button type="submit" disabled={busy || submitDisabled}>{submitLabel || text.save}</button> : null}
       </div>
     </form>
