@@ -201,6 +201,8 @@ test('a phone can pair, dispatch and leave using the shipped styles', async () =
     await page.getByText('09:00–17:00', { exact: true }).waitFor();
     assert.equal(await page.getByText('未上报', { exact: true }).count(), 2);
     assert.equal(await page.locator('[data-supervision-manage]').count(), 0);
+    // Managed instances read their administrator's reports; they get no report panel of their own.
+    assert.equal(await page.locator('[data-supervision-panel="activity"]').count(), 0);
     await fits();
     await page.getByRole('button', { name: '退出管理', exact: true }).click();
     await role('standalone');

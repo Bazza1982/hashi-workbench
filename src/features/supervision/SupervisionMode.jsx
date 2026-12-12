@@ -286,7 +286,10 @@ const activityRows = model
         </section>
       )}
 
-      <SupervisionReports instance={instance} language={language} />
+      {/* A managed instance takes its reports from its administrator; it keeps none of its own. */}
+      {model.role === 'managed' ? null : (
+        <SupervisionReports instance={instance} language={language} />
+      )}
     </main>
   );
 }
