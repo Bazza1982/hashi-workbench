@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { getSupervisionText } from './supervisionText.js';
-import { SUPERVISION_REPORTS, summariseReport } from './supervisionPolicy.js';
+import { SUPERVISION_REPORTS, reportFailure, summariseReport } from './supervisionPolicy.js';
 import { readSupervisionSummary } from './supervisionClient.js';
 
 function windowLabel(t, seconds) {
@@ -9,7 +9,7 @@ function windowLabel(t, seconds) {
   return t.reportWindowHours.replace('{n}', String(Math.round(seconds / 3600)));
 }
 
-function reportBody(t, state, entryId = '') {
+export function reportBody(t, state, entryId = '') {
   if (state.status === 'loading') {
     return <p className="supervision-hint" data-report-state="loading">{t.reportLoading}</p>;
   }
@@ -47,10 +47,30 @@ function reportBody(t, state, entryId = '') {
         <p className="supervision-hint" data-report-coverage="unreported">{t.reportCoverageUnreported}</p>
       )}
       {entryId === 'violations' ? (
-        <>
-          <p className="supervision-hint" data-report-policy-source="unavailable">{t.reportPolicySourceUnavailable}</p>
-          <p className="supervision-hint" data-report-violations="unavailable">{t.reportViolationsUnavailable}</p>
-        </>
+        report.policySourceAvailable ? (
+          report.policyAlerts.length ? (
+            <ul className="supervision-rows" data-report-violations="listed">
+              {report.policyAlerts.map((alert) => (
+                <li className="supervision-row" key={alert.kind + '-' + alert.occurredEpoch + '-' + alert.instance} data-report-alert={alert.kind}>
+                  <div className="supervision-row-main">
+                    <span className="supervision-row-title">{alert.kind === 'clock_skew' ? t.reportAlertClockSkew : t.reportAlertStateModified}</span>
+                    <span className="supervision-hint" data-report-alert-at={alert.occurredEpoch}>
+                      {new Date(alert.occurredEpoch * 1000).toLocaleString()}
+                      {alert.instance ? ' · ' + alert.instance : ''}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="supervision-hint" data-report-violations="empty">{t.reportViolationsEmpty}</p>
+          )
+        ) : (
+          <>
+            <p className="supervision-hint" data-report-policy-source="unavailable">{t.reportPolicySourceUnavailable}</p>
+            <p className="supervision-hint" data-report-violations="unavailable">{t.reportViolationsUnavailable}</p>
+          </>
+        )
       ) : null}
       {report.generatedAt ? (
         <p className="supervision-hint" data-report-generated>{t.reportGenerated} {report.generatedAt}</p>
@@ -87,9 +107,9 @@ export default function SupervisionReports({ instance, language = 'en', onUnauth
       setState({ status: 'ready', report: summariseReport(raw, windowSeconds), error: '' });
     } catch (error) {
       if (mine !== sequence.current) return;
-      const code = String(error && error.code ? error.code : '');
-      if (!code && error && error.status === 403 && typeof onUnauthorised === 'function') onUnauthorised();
-      setState({ status: 'failed', report: null, error: code || (error && error.status === 403 ? 'supervision_forbidden' : 'supervision_unavailable') });
+      const failure = reportFailure(error);
+      if (failure.unauthorised && typeof onUnauthorised === 'function') onUnauthorised();
+      setState({ status: 'failed', report: null, error: failure.code });
     }
   };
 

@@ -11,6 +11,8 @@ import {
   SUPERVISION_SWITCHES,
   summariseReport,
   SUPERVISION_REPORTS,
+  reportFailure,
+  policyAlertsOf,
 } from './supervisionPolicy.js';
 
 const text = { instanceManaged: 'Managed', instancePeer: 'Peer', instanceStatusUnknown: 'State not reported', controlEventAt: 'When' };
@@ -238,4 +240,46 @@ test('a body that is not a summary is reported as unread rather than as zero ris
 test('an unrecognised kind never becomes a policy alert', () => {
   const report = summariseReport({ event_counts: { ['x'.repeat(80)]: 1, heartbeat: 2 } }, 86400);
   assert.equal(report.policySourceAvailable, false);
+});
+
+// A refusal and a broken link look different to the person reading the report.
+test('a refused report is told apart from a broken link', () => {
+  assert.deepEqual(reportFailure({ code: 'not_authenticated', status: 401 }), {
+    unauthorised: true,
+    code: 'supervision_unauthorised',
+  });
+  assert.equal(reportFailure({ code: 'supervision_forbidden', status: 403 }).unauthorised, true);
+  const broken = reportFailure({ code: 'supervision_upstream_unavailable', status: 502 });
+  assert.equal(broken.unauthorised, false);
+  assert.equal(broken.code, 'supervision_upstream_unavailable');
+  const offline = reportFailure(new Error('offline'));
+  assert.equal(offline.unauthorised, false);
+  assert.equal(offline.code, 'supervision_unavailable');
+});
+
+// The alert entry draws from the occurrence-time list and nothing else.
+test('policy alerts keep the deviation kinds, with their own occurrence time', () => {
+  const raw = {
+    event_counts: { 'task.completed': 30, 'agent.started': 12, clock_skew: 3 },
+    policy_events: [
+      { kind: 'task.completed', occurred_at: 1796400000 },
+      { kind: 'clock_skew', occurred_at: 1796410000, instance: 'inst-a' },
+      { kind: 'state_modified', occurred_at: 1796420000, instance: 'inst-b' },
+      { kind: 'agent.started', occurred_at: 1796430000 },
+      { kind: 'clock_skew', occurred_at: 'not-a-number' },
+    ],
+  };
+  const report = summariseReport(raw, 604800);
+  assert.equal(report.policySourceAvailable, true);
+  assert.deepEqual(report.policyAlerts.map((alert) => alert.kind), ['state_modified', 'clock_skew']);
+  assert.deepEqual(report.policyAlerts.map((alert) => alert.occurredEpoch), [1796420000, 1796410000]);
+  assert.equal(report.policyAlerts[1].instance, 'inst-a');
+  assert.deepEqual(policyAlertsOf(raw).map((alert) => alert.kind), ['state_modified', 'clock_skew']);
+});
+
+test('a summary that never reports policy events is not read as zero alerts', () => {
+  const report = summariseReport({ event_counts: { clock_skew: 4, 'task.failed': 9 } }, 604800);
+  assert.equal(report.policySourceAvailable, false);
+  assert.deepEqual(report.policyAlerts, []);
+  assert.equal(policyAlertsOf({ event_counts: { clock_skew: 4 } }), null);
 });

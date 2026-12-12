@@ -451,3 +451,44 @@ test('the weekly report shows the receipt coverage and follows the instance', as
     await context.close();
   }
 });
+
+// The alert entry reads the occurrence-time policy list and nothing else.
+test('the alert entry lists windowed policy events and never ordinary activity', async () => {
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  try {
+    await ready(page);
+    await switchTo(page, 'P');
+    await page.getByRole('tab', { name: '活动' }).click();
+    await page.click('[data-report-open="violations"]');
+    await page.waitForSelector('[data-report-violations="listed"]');
+    const kinds = await page.$$eval('[data-report-alert]', (nodes) => nodes.map((node) => node.getAttribute('data-report-alert')));
+    assert.deepEqual(kinds, ['state_modified', 'clock_skew']);
+    const body = await page.textContent('[data-report-violations]');
+    for (const label of ['task.completed', 'agent.started']) {
+      assert.ok(!body.includes(label), label + ' must never be listed as a policy alert');
+    }
+    const instants = await page.$$eval('[data-report-alert-at]', (nodes) => nodes.map((node) => node.textContent.trim()));
+    assert.equal(instants.length, 2);
+    assert.ok(instants.every((value) => value.length > 4), 'each alert shows its own instant');
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+// A refusal must not read like a broken link.
+test('a report refused with 401 reads as unauthorised, not as a broken link', async () => {
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  try {
+    await ready(page);
+    await switchTo(page, 'D');
+    await page.getByRole('tab', { name: '活动' }).click();
+    await page.click('[data-report-open="daily"]');
+    await page.waitForSelector('[data-report-state="unauthorised"]');
+    const text = (await page.textContent('[data-report-state="unauthorised"]')).trim();
+    assert.ok(text.length > 0, 'the refusal says something');
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
