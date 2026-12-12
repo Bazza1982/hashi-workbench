@@ -158,6 +158,8 @@ if (!parameters.has('live')) window.fetch = async (_url, options) => {
   return json({});
 };
 const mobile = new URLSearchParams(location.search).has('mobile');
+// Defaults to en: the existing suites never pass the parameter.
+const language = new URLSearchParams(location.search).get('language') || 'en';
 document.body.classList.toggle('is-mobile', mobile);
 const fixtureRoot=createRoot(document.getElementById('root'));
 const settings={active:true,connectionId:parameters.has('multiDisplay')?'HASHI-MULTI':'HASHI1'};
@@ -165,16 +167,16 @@ function renderFixture(){
   if (parameters.has('remotes')) {
     const configuredRemotes = ['remote-1', 'remote-2', 'remote-3']
       .map((id, index) => ({ id, name: 'HASHI ' + (index + 1), enabled: true }));
-    fixtureRoot.render(<RemoteDesktopEntry language="en" mobile={mobile}
+    fixtureRoot.render(<RemoteDesktopEntry language={language} mobile={mobile}
       connections={configuredRemotes} onBack={() => {}} />);
     return;
   }
   if (parameters.has('live')) {
-    fixtureRoot.render(<RemoteDesktopEntry language="en" mobile={mobile} onBack={() => {}} />);
+    fixtureRoot.render(<RemoteDesktopEntry language={language} mobile={mobile} onBack={() => {}} />);
     return;
   }
   const desktop=<RemoteDesktopMode connectionId={settings.connectionId} connectionScope="test" active={settings.active}
-    language="en" mobile={mobile} readOnly={false} onBack={() => {}} onOpenSettings={() => { window.desktopTest.settingsOpened = true; }} />;
+    language={language} mobile={mobile} readOnly={false} onBack={() => {}} onOpenSettings={() => { window.desktopTest.settingsOpened = true; }} />;
   fixtureRoot.render(parameters.has('banner') ?
     <div className="app is-mobile" style={{display:'flex',flexDirection:'column',height:'100vh'}}>
       {desktop}<FeedbackBannerHost text={{title:'App',dismiss:'Dismiss'}} onDismiss={()=>{}}

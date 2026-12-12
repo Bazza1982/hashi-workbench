@@ -117,7 +117,7 @@
 :is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-notices>*{padding:4px 8px;border-radius:6px;font-size:12px;line-height:1.3;min-height:0}
 :is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-dock-extra .vd-toolbar{flex-wrap:wrap;overflow:visible}
 
-@media (max-width:600px),(max-height:520px),(pointer:coarse){
+@media (max-width:600px),(max-height:520px) and (pointer:coarse),(pointer:coarse){
   .vd-mode .vd-dock{--vd-ctl-h:38px;--vd-ctl-gap:6px}
   .vd-mode .vd-dock .vd-dock-pill{height:38px}
   .vd-mode .vd-dock .vd-dock-toggle{padding:0 10px;gap:6px}
@@ -132,10 +132,13 @@
   .vd-mode .vd-dock .vd-dock-panel .vd-dock-icon-btn{width:34px;height:var(--vd-ctl-h);min-height:var(--vd-ctl-h);padding:0;border-radius:8px}
   .vd-mode .vd-dock .vd-dock-panel .vd-dock-move{width:18px;height:var(--vd-ctl-h);min-height:var(--vd-ctl-h);padding:0}
   .vd-mode .vd-dock :is(.vd-dock-actions,.vd-touch-controls)>button{padding:0 10px;font-size:13px;line-height:1.15;border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* Buttons hug their labels: the equal-thirds grid turned "Type text" into a half-screen brick. Same 38px height and 6px gap, only the width stops stretching. */
+  .vd-mode .vd-dock .vd-dock-actions{display:flex;flex-wrap:wrap;gap:var(--vd-ctl-gap)}
+  .vd-mode .vd-dock .vd-dock-actions>button{flex:0 0 auto;min-width:0;grid-column:auto}
   .vd-mode .vd-dock .vd-notices{gap:4px}
   .vd-mode .vd-dock .vd-notices>*{padding:4px 8px;border-radius:6px;font-size:12px;line-height:1.3;min-height:0}
 }
-@media (max-height:520px) and (min-width:560px){
+@media (max-height:520px) and (min-width:560px) and (pointer:coarse){
   :is(.vd-mode,.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-dock-panel{max-width:min(336px,52vw)}
 }
 @container (max-width:315px){
