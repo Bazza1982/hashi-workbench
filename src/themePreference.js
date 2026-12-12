@@ -5,6 +5,7 @@ export const WORKBENCH_DEFAULT_THEME = 'dark';
 export const WORKBENCH_THEME_STORAGE_KEY = 'workbench-theme';
 
 const THEME_ALIASES = Object.freeze({
+  light: 'bright',
   apple: 'apple2',
   appleii: 'apple2',
   retro: 'cli',
@@ -14,12 +15,15 @@ const THEME_ALIASES = Object.freeze({
   windows: 'win32',
 });
 
-export function normalizeWorkbenchTheme(value) {
+/** Resolves a theme alias to a real id; anything unsupported is null. */
+export function resolveWorkbenchThemeId(value) {
   const normalized = String(value || '').trim().toLowerCase();
   const resolved = THEME_ALIASES[normalized] || normalized;
-  return WORKBENCH_THEME_IDS.includes(resolved)
-    ? resolved
-    : WORKBENCH_DEFAULT_THEME;
+  return WORKBENCH_THEME_IDS.includes(resolved) ? resolved : null;
+}
+
+export function normalizeWorkbenchTheme(value) {
+  return resolveWorkbenchThemeId(value) ?? WORKBENCH_DEFAULT_THEME;
 }
 
 function resolveStorage(storage) {
