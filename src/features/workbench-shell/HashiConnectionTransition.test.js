@@ -80,8 +80,10 @@ test('connection presentation separates instance reachability from Workbench gat
   };
   assert.equal(backendConnectionOptionDisabled(offlineWorkbench), false);
   assert.equal(backendConnectionStatusText(offlineWorkbench, ui), ui.backendWorkbenchOffline);
-  assert.equal(backendConnectionDisplayName({ id: 'hashi3', display_name: 'HASHI3 Test' }), 'HASHI3');
-  assert.equal(backendConnectionDisplayName({ id: 'intel', display_name: 'INTEL Workstation' }), 'INTEL');
+  assert.equal(backendConnectionDisplayName({ id: 'hashi3', display_name: 'HASHI3 Test' }), 'HASHI3 Test');
+  assert.equal(backendConnectionDisplayName({ id: 'hub_ff26835b', display_name: 'Barry Li的虚拟机' }), 'Barry Li的虚拟机');
+  assert.equal(backendConnectionDisplayName({ id: 'intel', display_name: '' }), 'INTEL');
+  assert.equal(backendConnectionDisplayName({ id: 'hashi4' }), 'HASHI4');
   assert.equal(backendConnectionStatusText({
     enabled: true,
     discovery_status: { instance_online: true, gateway_authenticated: false, gateway_status: 'network_error' },
