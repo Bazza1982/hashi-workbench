@@ -533,6 +533,7 @@ export function useWorkbenchController() {
   const connectionTransitionAttempt = useRef(0);
   const activeConnectionRef = useRef(null);
   const activeEndpointRef = useRef(null);
+  const ingressScopeResyncGenerationRef = useRef(-1);
   const sessionViewsRef = useRef(new SessionViews());
   const warmStorageRef = useRef(createConversationWarmStorage());
   const pendingWarmWritesRef = useRef(new Map());
@@ -1995,8 +1996,11 @@ export function useWorkbenchController() {
     const generation = runtimeGeneration.current;
     let backgroundCursor = 0;
     let hasPendingConfirmation = Boolean(ingressConfirmationPendingKey);
+    let halted = false;
+    let stopPolling = () => {};
     const refresh = async () => {
-      if (connectionSelectingRef.current || conversationPollingPausedRef.current) return;
+      if (halted || generation !== runtimeGeneration.current
+          || connectionSelectingRef.current || conversationPollingPausedRef.current) return;
       const candidates = ingressConfirmationSessionKey.split('\u0000').map(item => {
         const separator = item.indexOf(':');
         const agentId = item.slice(0, separator);
@@ -2015,21 +2019,38 @@ export function useWorkbenchController() {
       });
       hasPendingConfirmation = candidates.some(candidate => candidate.pending);
       backgroundCursor = selection.nextCursor;
+      let scopeMismatch = false;
       await Promise.all(selection.targets.map(({ agentId, sessionId }) => (
-        refreshIngressConfirmations(agentId, sessionId, generation).catch(() => {})
+        refreshIngressConfirmations(agentId, sessionId, generation).catch((error) => {
+          if (error?.status === 409) scopeMismatch = true;
+        })
       )));
+      if (!scopeMismatch) return;
+      halted = true;
+      stopPolling();
+      if (generation !== runtimeGeneration.current
+          || connectionSelectingRef.current
+          || ingressScopeResyncGenerationRef.current === generation) return;
+      ingressScopeResyncGenerationRef.current = generation;
+      void loadAgents(false).catch(() => {});
     };
-    return startMessagePolling(
+    stopPolling = startMessagePolling(
       refresh,
       () => refreshModeIngressConfirmationInterval(refreshMode, {
         pending: hasPendingConfirmation,
       }),
       { immediate:true },
     );
+    if (halted) stopPolling();
+    return () => {
+      halted = true;
+      stopPolling();
+    };
   }, [
     ingressConfirmationSessionKey,
     ingressConfirmationPendingKey,
     hashi.active_connection,
+    verifiedRouteGeneration,
     refreshMode,
     telegramActiveId,
   ]);
@@ -3168,7 +3189,9 @@ export function useWorkbenchController() {
     const response = await fetch(`/api/chat/ingress-confirmations?session_id=${encodeURIComponent(sessionId)}`, {
       cache:'no-store', headers:ingressConfirmationHeaders(connectionId),
     });
-    if (!response.ok) throw new Error(`HTTP_${response.status}`);
+    if (!response.ok) {
+      throw Object.assign(new Error(`HTTP_${response.status}`), { status: response.status });
+    }
     const payload = await response.json();
     if (payload?.ok !== true || payload.session_id !== sessionId || !Array.isArray(payload.confirmations)) {
       throw new Error('ingress_confirmation_response_invalid');
