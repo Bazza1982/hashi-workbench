@@ -377,7 +377,7 @@ for (const engine of engines) {
       name: 'removed-while-hidden.txt', mimeType: 'text/plain', buffer: Buffer.from('Synthetic hidden-tab removal'),
     });
     await expect.poll(() => fixture.read(scope).attachments?.length || 0).toBe(1);
-    await expect(b.locator('body')).toContainText('removed-while-hidden.txt');
+    await expect(b.getByRole('button', { name: 'removed-while-hidden.txt', exact: true })).toBeVisible();
     await a.locator('[data-draft-visibility]').click();
     await expect(a.locator('textarea')).toBeHidden();
     await b.getByRole('button', { name: /Remove.*removed-while-hidden\.txt/ }).click();
@@ -390,13 +390,13 @@ for (const engine of engines) {
     const response = await (await pull).response();
     assert.ok(response);
     assert.equal(await response.finished(), null);
-    await expect(a.locator('body')).not.toContainText('removed-while-hidden.txt');
+    await expect(a.getByRole('button', { name: 'removed-while-hidden.txt', exact: true })).toHaveCount(0);
     assert.equal(fixture.read(scope).attachments.length, 0);
     assert.equal(await a.evaluate(() => window.fixture.journal().edit_order), removedOrder,
       'Reentry is not a new attachment edit');
     await a.reload();
     await visible(a, 'Same text in both tabs');
-    await expect(a.locator('body')).not.toContainText('removed-while-hidden.txt');
+    await expect(a.getByRole('button', { name: 'removed-while-hidden.txt', exact: true })).toHaveCount(0);
     assert.equal(reopened(scope).attachments.length, 0);
     await noConflict(a, b);
   });
@@ -410,13 +410,13 @@ for (const engine of engines) {
     });
     await expect.poll(() => fixture.read(scope).attachments?.length || 0).toBe(1);
     const [attachment] = fixture.read(scope).attachments;
-    await expect(b.locator('body')).toContainText('retained.txt');
+    await expect(b.getByRole('button', { name: 'retained.txt', exact: true })).toBeVisible();
     await edit(b, 'B edited without removing the attachment');
     await saved(scope, 'B edited without removing the attachment');
     assert.equal(fixture.read(scope).attachments[0].attachment_id, attachment.attachment_id);
     await b.reload();
     await visible(b, 'B edited without removing the attachment');
-    await expect(b.locator('body')).toContainText('retained.txt');
+    await expect(b.getByRole('button', { name: 'retained.txt', exact: true })).toBeVisible();
     await a.close();
     await edit(b, 'Still attached after closing A');
     await saved(scope, 'Still attached after closing A');
@@ -430,7 +430,7 @@ for (const engine of engines) {
     await expect.poll(() => fixture.read(scope).attachments?.length || 0).toBe(0);
     await b.reload();
     await visible(b, 'Still attached after closing A');
-    await expect(b.locator('body')).not.toContainText('retained.txt');
+    await expect(b.getByRole('button', { name: 'retained.txt', exact: true })).toHaveCount(0);
     assert.equal(reopened(scope).attachments.length, 0, 'Explicit removal survives refresh without resurrection');
     await noConflict(b);
   });
