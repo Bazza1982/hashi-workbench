@@ -141,3 +141,69 @@ test('a phone keeps the thumbnails at 72px without side-scrolling the page', asy
     await page.close();
   }
 });
+
+test('shrinking a tall window to 700px folds the chrome without a reload', async () => {
+  const page = await openPage('/?case=shell', { width: 1440, height: 1000 });
+  try {
+    const header = page.locator('header.wb-head');
+    assert.equal(await header.getAttribute('data-details'), 'open');
+    assert.equal(await page.locator('[data-testid="header-details-toggle"]').isVisible(), false);
+
+    await page.setViewportSize({ width: 1440, height: 700 });
+    await page.waitForFunction(() => document.querySelector('header.wb-head')?.dataset.details === 'closed');
+    const folded = await box(page, 'header.wb-head');
+    assert.ok(folded.height <= 64, 'folded header height after resize ' + folded.height);
+    assert.equal(await page.locator('header.wb-head .header-right').evaluate((n) => getComputedStyle(n).display), 'none');
+
+    // A short window still opens on demand, and that choice survives a resize
+    // that stays inside the same regime.
+    await page.locator('[data-testid="header-details-toggle"]').click();
+    await page.waitForFunction(() => document.querySelector('header.wb-head')?.dataset.details === 'open');
+    await page.setViewportSize({ width: 1440, height: 760 });
+    assert.equal(await header.getAttribute('data-details'), 'open', 'the manual expansion survives a resize inside the short regime');
+  } finally {
+    await page.close();
+  }
+});
+
+test('the lightbox keeps the keyboard inside and hands focus back to the tray', async () => {
+  const page = await openPage('/?case=tray', { width: 1440, height: 700 });
+  try {
+    await page.locator('[data-testid="attachment-open"]').first().click();
+    const dialog = page.locator('[data-testid="attachment-lightbox"]');
+    await dialog.waitFor();
+    const inside = () => page.evaluate(() => {
+      const root = document.querySelector('[data-testid="attachment-lightbox"]');
+      return Boolean(root && root.contains(document.activeElement));
+    });
+    for (let i = 0; i < 6; i += 1) await page.keyboard.press('Tab');
+    assert.equal(await inside(), true, 'Tab stays inside the dialog instead of reaching the tray behind it');
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press('Shift+Tab');
+    assert.equal(await inside(), true, 'Shift+Tab stays inside the dialog too');
+
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    const restored = await page.evaluate(() => ({
+      testid: document.activeElement?.getAttribute('data-testid') || '',
+      label: document.activeElement?.getAttribute('aria-label') || '',
+    }));
+    assert.equal(restored.testid, 'attachment-open', 'Escape returns focus to the thumbnail that opened the preview');
+    assert.equal(restored.label, 'garden.png');
+
+    // Deleting the previewed file hands focus to a neighbour, never to the mask.
+    await page.locator('[data-testid="attachment-open"]').nth(1).click();
+    await dialog.waitFor();
+    await page.locator('[data-testid="attachment-lightbox-delete"]').click();
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    const afterDelete = await page.evaluate(() => ({
+      testid: document.activeElement?.getAttribute('data-testid') || '',
+      inTray: Boolean(document.querySelector('[data-testid="attachment-tray"]')?.contains(document.activeElement)),
+    }));
+    assert.equal(afterDelete.testid, 'attachment-open', 'focus lands on a neighbouring thumbnail after a delete');
+    assert.equal(afterDelete.inTray, true);
+    assert.equal(await page.locator('[data-testid="attachment-tile"]').count(), 2);
+  } finally {
+    await page.close();
+  }
+});

@@ -34,7 +34,7 @@ export default function AttachmentTray({ attachments, ui, hint, onRemove, onOpen
   return (
     <div className="attachment-tray" data-testid="attachment-tray">
       {tiles.map((tile) => (
-        <div key={tile.id} className="attachment-tile" data-testid="attachment-tile">
+        <div key={tile.id} className="attachment-tile" data-testid="attachment-tile" data-attachment-id={tile.id}>
           <button
             type="button"
             className="attachment-tile-open"

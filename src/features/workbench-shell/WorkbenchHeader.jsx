@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useHeightFold } from './useHeightFold.js';
 import { fileShareText } from '../fileshare/fileShareText.js';
 import { remoteDesktopText } from '../remote-desktop/remoteDesktopText.js';
 import { getBlackboardText } from '../blackboard/blackboardText.js';
@@ -30,9 +31,7 @@ export default function WorkbenchHeader({
   }, [theme]);
   // The shell chrome folds on short windows so the conversation keeps the room;
   // the toggle below is the way back to the full row of controls.
-  const [detailsOpen, setDetailsOpen] = useState(() => (
-    typeof window === 'undefined' ? true : window.innerHeight >= 900
-  ));
+  const [detailsOpen, setDetailsOpen] = useHeightFold();
   // Ignored instances are saved with `enabled: false`. They stay out of the
   // switcher as pickable targets (the active one stays so the select can still
   // show its value), but the diagnostics panel keeps the full list: that is

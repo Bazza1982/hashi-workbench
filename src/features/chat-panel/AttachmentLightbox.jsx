@@ -15,6 +15,10 @@ export default function AttachmentLightbox({ attachments, index, ui, closeLabel,
   const count = attachments.length;
   const current = attachments[index] || null;
   const name = attachmentFileName(current);
+  const rootRef = useRef(null);
+  const openerRef = useRef(null);
+  const latestRef = useRef({ id: null, index: 0 });
+  latestRef.current = { id: current?.id || null, index };
 
   const step = useCallback((direction) => {
     if (count < 2) return;
@@ -23,6 +27,31 @@ export default function AttachmentLightbox({ attachments, index, ui, closeLabel,
 
   useEffect(() => {
     const onKeyDown = (event) => {
+      // The preview is modal: Tab cycles inside it instead of walking the
+      // tray behind the mask, which would let a keyboard user delete blind.
+      if (event.key === 'Tab') {
+        const root = rootRef.current;
+        if (root) {
+          const nodes = Array.from(root.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))
+            .filter((node) => !node.disabled && node.offsetParent !== null);
+          if (nodes.length) {
+            const first = nodes[0];
+            const last = nodes[nodes.length - 1];
+            const active = document.activeElement;
+            if (!root.contains(active)) {
+              event.preventDefault();
+              (event.shiftKey ? last : first).focus({ preventScroll: true });
+            } else if (!event.shiftKey && active === last) {
+              event.preventDefault();
+              first.focus({ preventScroll: true });
+            } else if (event.shiftKey && active === first) {
+              event.preventDefault();
+              last.focus({ preventScroll: true });
+            }
+          }
+        }
+        return;
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
         onClose?.();
@@ -42,10 +71,32 @@ export default function AttachmentLightbox({ attachments, index, ui, closeLabel,
     closeRef.current?.focus({ preventScroll: true });
   }, [index]);
 
+  // Closing hands the keyboard back where it came from: the thumbnail that
+  // opened the preview, a neighbour when that one was deleted, else the composer.
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    openerRef.current = document.activeElement;
+    return () => {
+      const opener = openerRef.current;
+      if (opener && document.contains(opener) && !opener.disabled) {
+        opener.focus({ preventScroll: true });
+        return;
+      }
+      const { id, index: at } = latestRef.current;
+      const tiles = Array.from(document.querySelectorAll('[data-attachment-id]'));
+      const tile = (id ? tiles.find((node) => node.dataset.attachmentId === id) : null)
+        || tiles[Math.min(at || 0, Math.max(tiles.length - 1, 0))];
+      const target = tile?.querySelector('[data-testid="attachment-open"]')
+        || document.querySelector('[data-testid="composer-input"]');
+      target?.focus?.({ preventScroll: true });
+    };
+  }, []);
+
   if (!current) return null;
 
   return (
     <div
+      ref={rootRef}
       className="attachment-lightbox"
       data-testid="attachment-lightbox"
       role="dialog"

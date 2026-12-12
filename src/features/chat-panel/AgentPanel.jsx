@@ -1,4 +1,5 @@
 import { useVoiceRecorder } from './useVoiceRecorder.js';
+import { useHeightFold } from '../workbench-shell/useHeightFold.js';
 import AttachmentTray from './AttachmentTray.jsx';
 import AttachmentLightbox from './AttachmentLightbox.jsx';
 import {
@@ -2203,9 +2204,7 @@ export function AgentPanel({
   const [draftPreviewIndex, setDraftPreviewIndex] = useState(null);
   // Short windows earn their space back: the runtime row starts folded and the
   // gear in the heading row opens it on demand.
-  const [compactControlsOpen, setCompactControlsOpen] = useState(() => (
-    typeof window === 'undefined' ? true : window.innerHeight >= 900
-  ));
+  const [compactControlsOpen, setCompactControlsOpen] = useHeightFold();
   const removeAttachment = (id) => {
     setSendError(null);
     const current = attachmentsRef.current;
@@ -3242,6 +3241,7 @@ export function AgentPanel({
       <div hidden={draftReadOnly} className={`composer-field${composerExpansionVisible ? ' has-expand-toggle' : ''}${input || canUndoClear ? ' has-clear-toggle' : ''}`}>
         <CallEntryNote text={callEntryNote} />
         <textarea
+          data-testid="composer-input"
           ref={composerIme.attach}
           rows={mobileComposer ? 1 : undefined}
           enterKeyHint={mobileComposer ? 'enter' : undefined}
