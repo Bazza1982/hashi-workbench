@@ -86,6 +86,10 @@ function resolveStorage(storage) {
 }
 
 export function readWorkbenchTheme(storage, logger = console) {
+  // A palette handed over in the URL belongs to this launch: it outranks a value
+  // an earlier visit left in storage, even when writing the new one failed
+  // (private mode, quota). Choosing a palette in the app clears it again.
+  if (runtimeThemeOverride) return runtimeThemeOverride;
   try {
   if (runtimeThemeOverride) return runtimeThemeOverride;
     const stored = resolveStorage(storage)?.getItem(WORKBENCH_THEME_STORAGE_KEY) || '';
@@ -110,6 +114,9 @@ export function persistWorkbenchTheme(
 ) {
   if (theme !== runtimeThemeOverride) clearRuntimeThemeOverride();
   const theme = normalizeWorkbenchTheme(value);
+  // A choice made inside the app ends the launch handover's precedence, so the
+  // browser is free to show and store something else.
+  clearRuntimeThemeOverride();
   try {
     resolveStorage(storage)?.setItem(WORKBENCH_THEME_STORAGE_KEY, theme);
     logger.info('[hashi.workbench.theme] applied', {

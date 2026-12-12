@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   applyUrlThemeOverride,
   clearRuntimeThemeOverride,
+  persistWorkbenchTheme,
   readWorkbenchTheme,
   WORKBENCH_THEME_STORAGE_KEY,
   resolveWorkbenchThemeId,
@@ -100,7 +101,7 @@ test('a blocked storage still applies the theme the URL asked for', () => {
   }
 });
 
-test('a launch theme never displaces a palette the browser already stored', () => {
+test('a launch theme outranks a palette the browser already stored', () => {
   const storage = {
     getItem(key) {
       return key === WORKBENCH_THEME_STORAGE_KEY ? 'bright' : null;
@@ -118,7 +119,42 @@ test('a launch theme never displaces a palette the browser already stored', () =
   try {
     assert.equal(applyUrlThemeOverride(options), 'cli');
     const quiet = { warn() {}, error() {}, info() {} };
-    assert.equal(readWorkbenchTheme(storage, quiet), 'bright');
+    // Regression: a readable legacy value must not shadow the explicit handover,
+    // which is exactly the case when writing the new value throws.
+    assert.equal(readWorkbenchTheme(storage, quiet), 'cli');
+    assert.equal(storage.getItem(WORKBENCH_THEME_STORAGE_KEY), 'bright');
+  } finally {
+    clearRuntimeThemeOverride();
+  }
+});
+
+test('a palette chosen in the app ends the launch theme precedence', () => {
+  const values = new Map([[WORKBENCH_THEME_STORAGE_KEY, 'dark']]);
+  const readable = {
+    getItem: (key) => (values.has(key) ? values.get(key) : null),
+    setItem: (key, value) => values.set(key, value),
+  };
+  const blocked = {
+    getItem: (key) => (values.has(key) ? values.get(key) : null),
+    setItem() {
+      throw new Error('quota exceeded');
+    },
+  };
+  const options = {
+    search: '?theme=teams',
+    storage: blocked,
+    history: { replaceState() {} },
+    location: { pathname: '/workbench', search: '?theme=teams', hash: '' },
+  };
+  const quiet = { warn() {}, error() {}, info() {} };
+  try {
+    assert.equal(applyUrlThemeOverride(options), 'teams');
+    // The older value is readable and the new write throws: the URL still wins.
+    assert.equal(readWorkbenchTheme(blocked, quiet), 'teams');
+    persistWorkbenchTheme('cli', { storage: readable, logger: quiet, source: 'state' });
+    // Once a person picks a palette, the handover stops shadowing it.
+    assert.equal(readWorkbenchTheme(readable, quiet), 'cli');
+    assert.equal(readable.getItem(WORKBENCH_THEME_STORAGE_KEY), 'cli');
   } finally {
     clearRuntimeThemeOverride();
   }
