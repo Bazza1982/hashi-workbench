@@ -135,3 +135,30 @@ export function selectRegistryAgents(
     hasMore: matching.length > AGENT_REGISTRY_PAGE_SIZE,
   };
 }
+
+/**
+ * Create-agent "other allowed backends".
+ *
+ * Nothing extra picked leaves the field out entirely: an older HASHI instance
+ * never receives an unknown field and the default backend still implies its own
+ * models. Extras picked put the default backend first, so switching the default
+ * backend can never drop it from the list the agent is allowed to use.
+ */
+export function extraAllowedBackendsFor(defaultBackend, selected, backends) {
+  const picked = Array.isArray(selected) ? selected : [];
+  const catalogue = Array.isArray(backends) ? backends : [];
+  return picked.filter(
+    (item) => typeof item === 'string' && item !== defaultBackend && catalogue.includes(item),
+  );
+}
+
+export function allowedBackendsForSubmit(defaultBackend, selected, backends) {
+  const extras = extraAllowedBackendsFor(defaultBackend, selected, backends);
+  if (!defaultBackend || !extras.length) return [];
+  return [defaultBackend, ...extras];
+}
+
+export function withAllowedBackends(body, selection) {
+  if (!Array.isArray(selection) || !selection.length) return body;
+  return { ...body, allowed_backends: [...selection] };
+}

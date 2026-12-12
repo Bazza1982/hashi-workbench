@@ -95,6 +95,7 @@
     "test:e2e:settings": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/settings_editable_anywhere_browser.test.mjs",
     "test:supervision": "node scripts/run_node_tests.mjs --test src/features/supervision/supervisionText.test.js src/features/supervision/supervisionPolicy.test.js src/features/supervision/supervisionOps.test.js server/supervision_routes.test.js",
     "test:blackboard-autolink": "node scripts/run_node_tests.mjs --test src/features/chat-panel/blackboardAutolink.test.js tests/blackboard_autolink_browser.test.mjs",
+    "test:e2e:allowed-backends": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/allowed_backends_browser.test.mjs",
     "test:e2e:agent-header-wrap": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/agent_header_mobile_wrap_browser.test.mjs"
   },
   "dependencies": {
