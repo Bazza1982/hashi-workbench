@@ -3187,17 +3187,12 @@ export function AgentPanel({
         locale={ui.chatMessageLocale} onClear={clearSelectedQuotedReply}
         className="composer-quoted-reply" /> : null}
 
-      {!draftReadOnly && (input || attachments.length) && (draftPersistenceError
-        || ['syncing', 'saved', 'offline'].includes(draftSyncState.syncStatus)) ? (
+      {!draftReadOnly && (input || attachments.length) && (draftPersistenceError || draftSyncState.syncStatus === 'offline') ? (
         <span
-          className={`composer-draft-status${!draftPersistenceError && draftSyncState.syncStatus === 'saved' ? ' is-dot' : ''}`}
+          className="composer-draft-status"
           role={draftPersistenceError ? 'alert' : 'status'}
-          aria-label={!draftPersistenceError && draftSyncState.syncStatus === 'saved' ? draftText.draftSaved : undefined}
         >
-          {draftPersistenceError ? draftText.draftSaveFailed
-            : draftSyncState.syncStatus === 'syncing' ? draftText.draftSyncing
-              : draftSyncState.syncStatus === 'offline' ? draftText.draftOffline
-                : null}
+          {draftPersistenceError ? draftText.draftSaveFailed : draftText.draftOffline}
         </span>
       ) : null}
 
