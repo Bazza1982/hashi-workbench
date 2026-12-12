@@ -15,6 +15,25 @@ const THEME_ALIASES = Object.freeze({
   windows: 'win32',
 });
 
+/**
+ * Palette handed over for this boot only. A `?theme=` launch writes it before
+ * React mounts, so a blocked localStorage (private mode, quota, managed policy)
+ * still starts in the requested palette instead of the fallback default.
+ */
+let runtimeThemeOverride = null;
+
+/** Readable alias kept for the launch handover and its callers. */
+export const resolveWorkbenchThemeId = resolveWorkbenchTheme;
+
+export function setRuntimeThemeOverride(value) {
+  runtimeThemeOverride = resolveWorkbenchTheme(value);
+  return runtimeThemeOverride;
+}
+
+export function clearRuntimeThemeOverride() {
+  runtimeThemeOverride = null;
+}
+
 export function resolveWorkbenchTheme(value) {
   const normalized = String(value || '').trim().toLowerCase();
   if (!normalized) return null;
@@ -44,6 +63,7 @@ export function applyUrlThemeOverride({
     if (!raw || !raw.trim()) return null;
     const theme = resolveWorkbenchTheme(raw);
     if (!theme) return null;
+    setRuntimeThemeOverride(theme);
     try {
       storage?.setItem?.(storageKey, theme);
     } catch {
@@ -67,6 +87,7 @@ function resolveStorage(storage) {
 
 export function readWorkbenchTheme(storage, logger = console) {
   try {
+  if (runtimeThemeOverride) return runtimeThemeOverride;
     const stored = resolveStorage(storage)?.getItem(WORKBENCH_THEME_STORAGE_KEY) || '';
     const theme = normalizeWorkbenchTheme(stored);
     if (stored && stored !== theme) {
@@ -78,7 +99,8 @@ export function readWorkbenchTheme(storage, logger = console) {
     return theme;
   } catch (error) {
     logger.error('[hashi.workbench.theme] preference read failed; using Dark', error);
-    return WORKBENCH_DEFAULT_THEME;
+    return WORKBENCH_DEFAULT_THEME;    logger.error('[hashi.workbench.theme] preference read failed; using Dark', error);
+    return runtimeThemeOverride || WORKBENCH_DEFAULT_THEME;
   }
 }
 
@@ -86,6 +108,7 @@ export function persistWorkbenchTheme(
   value,
   { storage, logger = console, source = 'unknown' } = {},
 ) {
+  if (theme !== runtimeThemeOverride) clearRuntimeThemeOverride();
   const theme = normalizeWorkbenchTheme(value);
   try {
     resolveStorage(storage)?.setItem(WORKBENCH_THEME_STORAGE_KEY, theme);
