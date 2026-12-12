@@ -15,10 +15,10 @@ export function FileShareDialog({ title, text, children, onClose, onSubmit, subm
     onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <form onSubmit={event => { event.preventDefault(); if (!busy) onSubmit?.(); }}>
       {closeIcon ? <div className="fileshare-dialog-head"><h2>{title}</h2><button type="button" className="fileshare-dialog-close" aria-label={text.close || text.cancel} onClick={onClose} disabled={busy}>×</button></div> : <h2>{title}</h2>}{children}
-      <div className="fileshare-dialog-actions">
-        <button type="button" data-ui-variant="quiet" onClick={onClose} disabled={busy}>{closeIcon && !onSubmit ? (text.close || text.cancel) : text.cancel}</button>
+      {closeIcon && !onSubmit ? null : <div className="fileshare-dialog-actions">
+        <button type="button" data-ui-variant="quiet" onClick={onClose} disabled={busy}>{text.cancel}</button>
         {onSubmit ? <button type="submit" disabled={busy || submitDisabled}>{submitLabel || text.save}</button> : null}
-      </div>
+      </div>}
     </form>
   </dialog>;
 }
