@@ -16,7 +16,10 @@ export default function AttachmentLightbox({ attachments, index, ui, closeLabel,
   const current = attachments[index] || null;
   const name = attachmentFileName(current);
   const rootRef = useRef(null);
-  const openerRef = useRef(null);
+  // Captured on the first render: the dialog focuses its close button in an
+  // effect, so reading document.activeElement any later points inside the preview.
+  const openerRef = useRef(typeof document !== 'undefined' ? document.activeElement : null);
+  const openedIdRef = useRef(current?.id || null);
   const latestRef = useRef({ id: null, index: 0 });
   latestRef.current = { id: current?.id || null, index };
 
@@ -75,16 +78,16 @@ export default function AttachmentLightbox({ attachments, index, ui, closeLabel,
   // opened the preview, a neighbour when that one was deleted, else the composer.
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
-    openerRef.current = document.activeElement;
     return () => {
       const opener = openerRef.current;
       if (opener && document.contains(opener) && !opener.disabled) {
         opener.focus({ preventScroll: true });
         return;
       }
-      const { id, index: at } = latestRef.current;
+      const { index: at } = latestRef.current;
       const tiles = Array.from(document.querySelectorAll('[data-attachment-id]'));
-      const tile = (id ? tiles.find((node) => node.dataset.attachmentId === id) : null)
+      const openedId = openedIdRef.current;
+      const tile = (openedId ? tiles.find((node) => node.dataset.attachmentId === openedId) : null)
         || tiles[Math.min(at || 0, Math.max(tiles.length - 1, 0))];
       const target = tile?.querySelector('[data-testid="attachment-open"]')
         || document.querySelector('[data-testid="composer-input"]');

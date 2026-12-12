@@ -207,3 +207,26 @@ test('the lightbox keeps the keyboard inside and hands focus back to the tray', 
     await page.close();
   }
 });
+
+test('paging inside the preview still hands the keyboard back to the thumbnail that opened it', async () => {
+  const page = await openPage('/?case=tray', { width: 1440, height: 700 });
+  try {
+    const trigger = page.locator('[data-testid="attachment-open"]').first();
+    assert.equal(await trigger.getAttribute('title'), 'garden.png');
+    await trigger.click();
+    await page.locator('[data-testid="attachment-lightbox"]').waitFor();
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.querySelector('.attachment-lightbox-image')?.alt === 'harbour.png');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('[data-testid="attachment-lightbox"]'));
+    const focused = await page.evaluate(() => {
+      const node = document.activeElement;
+      const tile = node?.closest?.('[data-attachment-id]');
+      return { title: node?.getAttribute?.('title') || '', id: tile?.dataset?.attachmentId || '' };
+    });
+    assert.equal(focused.title, 'garden.png', 'focus returns to the thumbnail that opened the preview');
+    assert.notEqual(focused.id, '', 'the focus target is still a thumbnail in the tray');
+  } finally {
+    await page.close();
+  }
+});
