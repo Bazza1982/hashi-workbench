@@ -500,3 +500,35 @@ test('a report refused with 401 reads as unauthorised, not as a broken link', as
     await context.close();
   }
 });
+
+test('the console is drawn with the product theme, not bare markup', async () => {
+  const { context, page, errors } = await open({ width: 1280, height: 800 });
+  try {
+    await ready(page);
+    const look = await page.evaluate(() => ({
+      sheets: document.styleSheets.length,
+      themed: document.documentElement.className.includes('theme-teams'),
+      surface: getComputedStyle(document.documentElement).getPropertyValue('--ui-surface-app').trim(),
+      body: getComputedStyle(document.body).backgroundColor,
+      chips: document.querySelectorAll('.supervision-chips .supervision-switch').length,
+      toggles: Array.from(document.querySelectorAll('.supervision-chips .supervision-switch')).map((node) => ({
+        pressed: node.getAttribute('aria-pressed'),
+        text: node.textContent.trim().replace(/\s+/gu, ' '),
+        track: Boolean(node.querySelector('.supervision-switch-track')),
+      })),
+    }));
+    assert.ok(look.sheets >= 4, `all product stylesheets load, got ${look.sheets}`);
+    assert.equal(look.themed, true, 'the page carries the real theme class');
+    assert.ok(look.surface.length > 0, 'the design tokens resolve');
+    assert.notEqual(look.body, 'rgba(0, 0, 0, 0)', 'the body is painted');
+    assert.ok(look.chips > 0, 'the switches render');
+    for (const toggle of look.toggles) {
+      assert.ok(toggle.track, 'every switch draws a single track');
+      assert.equal(/\b(On|Off)\b/u.test(toggle.text), false, `no On/Off wording, got "${toggle.text}"`);
+      assert.ok(['true', 'false'].includes(toggle.pressed), 'each switch reports its state');
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});

@@ -5,6 +5,7 @@
 // read, and that the console fits a phone viewport without sideways scroll.
 import express from 'express';
 import { build } from 'esbuild';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -95,6 +96,16 @@ export async function createSupervisionBrowserFixture() {
   });
 
   app.get('/bundle.js', (_req, res) => res.type('text/javascript').send(bundle));
+  const productCss = [
+    ['/tokens.generated.css', '../../src/design-system/tokens.generated.css'],
+    ['/components.generated.css', '../../src/design-system/components.generated.css'],
+    ['/styles.css', '../../src/styles.css'],
+    ['/features/live-call/liveCall.css', '../../src/features/live-call/liveCall.css'],
+  ];
+  for (const [route, file] of productCss) {
+    app.get(route, (_req, res) => res.type('text/css').send(fs.readFileSync(here(file), 'utf8')));
+  }
+
   app.get('/bundle.css', (_req, res) => res.type('text/css').send(styles));
 
   app.get('/api/v1/supervision', async (req, res) => {
@@ -244,8 +255,11 @@ export async function createSupervisionBrowserFixture() {
   app.get('/ctl/state', (_req, res) => res.json({ reads, writes }));
 
   app.get('/', (req, res) => {
-    res.type('html').send(`<!doctype html><html><head><meta charset="utf-8">
+    res.type('html').send(`<!doctype html><html class="theme-teams" data-theme="teams"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/tokens.generated.css">
+<link rel="stylesheet" href="/components.generated.css">
+<link rel="stylesheet" href="/styles.css">
 <link rel="stylesheet" href="/bundle.css">
 <title>supervision</title></head><body><div id="root"></div>
 <script type="module" src="/bundle.js"></script></body></html>`);

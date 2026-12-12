@@ -217,17 +217,26 @@ const activityRows = model
           <ul className="supervision-rows supervision-chips">
             {model.switches.map((entry) => (
               <li className="supervision-row" key={entry.name} data-supervision-switch={entry.name}>
-                <span className="supervision-row-name">{switchLabel(t, entry.name)}</span>
-                <span className="supervision-state">{entry.on ? t.switchOn : t.switchOff}</span>
-                {model.readOnly ? null : (
+                {model.readOnly ? (
+                  <span className={`supervision-switch is-static${entry.on ? ' is-on' : ' is-off'}`} aria-pressed={entry.on}>
+                    <span className="supervision-row-name">{switchLabel(t, entry.name)}</span>
+                    <span className="supervision-switch-track" aria-hidden="true">
+                      <span className="supervision-switch-knob" />
+                    </span>
+                  </span>
+                ) : (
                   <button
                     type="button"
-                    className="supervision-switch"
+                    className={`supervision-switch ${entry.on ? 'is-on' : 'is-off'}`}
                     aria-pressed={entry.on}
+                    aria-busy={saving === entry.name ? 'true' : 'false'}
                     disabled={Boolean(saving)}
                     onClick={() => toggle(entry.name, !entry.on)}
                   >
-                    {saving === entry.name ? t.switchSaving : entry.on ? t.switchOff : t.switchOn}
+                    <span className="supervision-row-name">{switchLabel(t, entry.name)}</span>
+                    <span className="supervision-switch-track" aria-hidden="true">
+                      <span className="supervision-switch-knob" />
+                    </span>
                   </button>
                 )}
               </li>
