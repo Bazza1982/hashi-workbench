@@ -2157,37 +2157,49 @@
   max-height: 100%;
 }
 
-/* Attachment tray: one row of real 72px thumbnails replaces the chip strip plus
-   the duplicated preview grid. Names live in the tooltip, so only the remove
-   control is drawn on top of the picture. */
+/* Attachment tray: one row of compact 72x56 thumbnails replaces the chip strip
+   plus the duplicated preview grid. Names live in the tooltip, and the circular
+   remove button sits slightly protruding at the top-right corner. */
 .attachment-tray {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-start;
+  gap: 10px;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 2px 0;
-  max-height: 88px;
+  padding: 6px 8px 4px 0;
+  max-height: 76px;
   scrollbar-width: thin;
 }
 .attachment-tile {
   position: relative;
   flex: 0 0 auto;
   width: 72px;
-  height: 72px;
-  border-radius: 10px;
-  overflow: hidden;
-  background: rgba(127, 127, 127, 0.14);
+  height: 56px;
+  border-radius: 8px;
+  overflow: visible;
 }
+.attachment-tray .attachment-tile .attachment-tile-open,
 .attachment-tile-open {
   display: block;
   width: 100%;
   height: 100%;
+  min-width: 0;
+  min-height: 0;
   padding: 0;
-  border: 0;
-  background: none;
+  overflow: hidden;
+  border: 1px solid var(--ui-border-subtle, rgba(0, 0, 0, 0.14));
+  border-radius: 8px;
+  background: rgba(127, 127, 127, 0.12);
   cursor: zoom-in;
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.attachment-tray .attachment-tile .attachment-tile-open:hover,
+.attachment-tile-open:hover {
+  border-color: var(--ui-border-strong, rgba(0, 0, 0, 0.28));
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+  transform: translateY(-1px);
 }
 .attachment-tile-open img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .attachment-tile-ext {
@@ -2201,20 +2213,36 @@
   letter-spacing: 0.04em;
   opacity: 0.75;
 }
+.attachment-tray .attachment-tile .attachment-tile-remove,
 .attachment-tile-remove {
   position: absolute;
-  top: 2px;
-  right: 2px;
+  top: -6px;
+  right: -6px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 20px;
   height: 20px;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 1 / 1;
+  box-sizing: border-box;
   padding: 0;
-  border: 0;
+  border: 2px solid var(--ui-surface-panel, var(--ui-surface-card, #fff));
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.62);
+  background: rgba(24, 24, 27, 0.84);
   color: #fff;
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 600;
   line-height: 1;
   cursor: pointer;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+.attachment-tray .attachment-tile .attachment-tile-remove:hover,
+.attachment-tile-remove:hover {
+  background: rgba(24, 24, 27, 0.96);
+  transform: scale(1.06);
 }
 .attachment-tray-hint { flex: 0 0 auto; font-size: 11px; opacity: 0.6; white-space: nowrap; }
 
@@ -2239,10 +2267,18 @@
 .attachment-lightbox-bar { display: flex; align-items: center; gap: 10px; color: #fff; font-size: 12px; }
 .attachment-lightbox-name { max-width: 60ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attachment-lightbox-count { opacity: 0.7; }
+.attachment-lightbox .attachment-lightbox-bar .attachment-lightbox-delete,
+.attachment-lightbox .attachment-lightbox-bar .attachment-lightbox-close,
 .attachment-lightbox-delete,
 .attachment-lightbox-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 28px;
   height: 28px;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 1 / 1;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -2261,12 +2297,20 @@
   background: #000;
 }
 .attachment-lightbox-file { padding: 48px 32px; color: #fff; background: rgba(255, 255, 255, 0.08); border-radius: 10px; }
+.attachment-lightbox .attachment-lightbox-body .attachment-lightbox-nav,
 .attachment-lightbox-nav {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 40px;
   height: 40px;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 1 / 1;
+  padding: 0;
   border: 0;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.16);
@@ -2285,31 +2329,22 @@
 /* Runtime row folds on short windows; the gear in the heading row is the way back. */
 .panel-controls-toggle { display: none; }
 @media (max-height: 900px) {
-  .panel-heading-row .panel-controls-toggle {
+  .panel-heading-row .panel-controls-toggle,
+  .panel .panel-heading-row .panel-controls-toggle {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex: 0 0 auto;
     width: 28px;
     height: 28px;
+    min-width: 0;
+    min-height: 0;
+    aspect-ratio: 1 / 1;
     padding: 0;
     border-radius: 8px;
     font-size: 14px;
     line-height: 1;
   }
   .panel-heading-row[data-controls="closed"] .runtime-controls { display: none; }
-}
-
-/* A steady saved draft is a dot, not a sentence. */
-.composer-draft-status.is-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  padding: 0;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.45;
-  font-size: 0;
-  line-height: 1;
 }
 

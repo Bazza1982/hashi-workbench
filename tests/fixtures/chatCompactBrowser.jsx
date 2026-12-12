@@ -4,21 +4,25 @@ import AttachmentTray from '../../src/features/chat-panel/AttachmentTray.jsx';
 import AttachmentLightbox from '../../src/features/chat-panel/AttachmentLightbox.jsx';
 import WorkbenchHeader from '../../src/features/workbench-shell/WorkbenchHeader.jsx';
 import { WORKBENCH_UI_TEXT } from '../../src/features/workbench-shell/workbenchText.js';
+import '../../src/design-system/tokens.generated.css';
 import '../../src/design-system/patterns/chat-panel.css';
 import '../../src/design-system/patterns/workbench-header.css';
+import '../../src/design-system/patterns/adaptive-workbench.css';
 
 const ui = WORKBENCH_UI_TEXT.en;
 
-function swatch(color) {
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96">'
-    + '<rect width="96" height="96" fill="' + color + '"/></svg>';
+function swatch(color, width = 96, height = 96, accent = '#ffffff') {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '">'
+    + '<rect width="' + width + '" height="' + height + '" fill="' + color + '"/>'
+    + '<circle cx="' + Math.round(width / 2) + '" cy="' + Math.round(height / 2) + '" r="' + Math.round(Math.min(width, height) / 4) + '" fill="' + accent + '" fill-opacity="0.35"/>'
+    + '</svg>';
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
 }
 
 const SEED = [
-  { id: 'a1', type: 'upload', file: { name: 'garden.png' }, previewUrl: swatch('#3f7f5f') },
-  { id: 'a2', type: 'upload', file: { name: 'harbour.png' }, previewUrl: swatch('#2f5f8f') },
-  { id: 'a3', type: 'upload', file: { name: 'lantern.png' }, previewUrl: swatch('#8f5f2f') },
+  { id: 'a1', type: 'upload', file: { name: 'garden.png' }, previewUrl: swatch('#3f7f5f', 160, 90) },
+  { id: 'a2', type: 'upload', file: { name: 'harbour.png' }, previewUrl: swatch('#2f5f8f', 90, 140) },
+  { id: 'a3', type: 'upload', file: { name: 'light-capture.png' }, previewUrl: swatch('#f5f7fa', 120, 80, '#2563eb') },
 ];
 
 function TrayCase() {
@@ -51,7 +55,6 @@ function TrayCase() {
     </div>
   );
 }
-
 
 function BeforeCase() {
   return (
@@ -103,6 +106,51 @@ function ShellCase() {
   );
 }
 
+function RegularComposerCase() {
+  const [items, setItems] = useState(SEED);
+  const [index, setIndex] = useState(null);
+  return (
+    <div className="app is-regular" data-theme="light" style={{ height: 'auto', minHeight: 280, padding: 16, background: '#eef2f7', boxSizing: 'border-box' }}>
+      <div className="panel" style={{ maxWidth: 460, boxSizing: 'border-box' }}>
+        <div className="panel-heading-row" data-controls="closed" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <span className="title">Chloe (MSI)</span>
+          <button type="button" className="panel-controls-toggle" data-testid="runtime-controls-toggle">⚙</button>
+        </div>
+        <AttachmentTray
+          attachments={items}
+          ui={ui}
+          hint=""
+          onRemove={(id) => setItems((list) => list.filter((item) => item.id !== id))}
+          onOpen={(next) => setIndex(next)}
+        />
+        <div className="composer-field">
+          <textarea
+            data-testid="composer-input"
+            rows={2}
+            style={{ boxSizing: 'border-box' }}
+            defaultValue="Check these 3 screenshots please"
+          />
+        </div>
+        {index !== null && items[index] ? (
+          <AttachmentLightbox
+            attachments={items}
+            index={index}
+            ui={ui}
+            closeLabel={ui.dismissNotice || 'Close'}
+            onClose={() => setIndex(null)}
+            onIndex={(next) => setIndex(next)}
+            onRemove={(id) => {
+              const remaining = items.length - 1;
+              setItems((list) => list.filter((item) => item.id !== id));
+              setIndex(remaining <= 0 ? null : Math.min(index, remaining - 1));
+            }}
+          />
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 const params = new URLSearchParams(window.location.search);
 const root = createRoot(document.getElementById('root'));
 const mode = params.get('case');
@@ -112,5 +160,10 @@ if (mode === 'before') {
   link.href = '/old.css';
   document.head.append(link);
 }
-root.render(mode === 'shell' ? <ShellCase /> : mode === 'before' ? <BeforeCase /> : <TrayCase />);
+root.render(
+  mode === 'shell' ? <ShellCase />
+    : mode === 'before' ? <BeforeCase />
+      : mode === 'regular' ? <RegularComposerCase />
+        : <TrayCase />,
+);
 window.fixture = { ready: true };

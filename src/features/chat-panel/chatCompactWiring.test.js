@@ -18,10 +18,11 @@ test('the composer mounts the tray and the lightbox instead of the old strip', a
   assert.doesNotMatch(source, /draftText\.draftAttachmentsSynced/, 'the sync sentence is gone');
 });
 
-test('a steady saved draft renders a dot, not a sentence', async () => {
+test('normal draft syncing and saved states stay silent without pushing the composer apart', async () => {
   const source = await read('./AgentPanel.jsx');
-  assert.match(source, /composer-draft-status\$\{.*is-dot/);
-  assert.match(source, /aria-label=\{!draftPersistenceError && draftSyncState\.syncStatus === 'saved' \? draftText\.draftSaved : undefined\}/);
+  assert.doesNotMatch(source, /draftText\.draftSyncing/, 'Syncing draft does not occupy a standalone row');
+  assert.doesNotMatch(source, /composer-draft-status\$\{.*is-dot/, 'saved draft dot row is gone');
+  assert.match(source, /draftPersistenceError \? draftText\.draftSaveFailed : draftText\.draftOffline/);
 });
 
 test('the runtime row folds behind a gear and the header folds behind a toggle', async () => {

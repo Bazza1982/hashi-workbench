@@ -27,19 +27,20 @@ async function openPage(path, viewport) {
 
 const box = async (page, selector) => page.locator(selector).first().boundingBox();
 
-test('three image attachments take one row of 72px thumbnails, not a chip strip', async () => {
+test('three image attachments take one row of 72x56 thumbnails, not a chip strip', async () => {
   const page = await openPage('/?case=tray', { width: 1440, height: 700 });
   try {
     assert.equal(await page.locator('[data-testid="attachment-tile"]').count(), 3);
     const tray = await box(page, '[data-testid="attachment-tray"]');
-    assert.ok(tray.height <= 100, 'tray height ' + tray.height + ' stays under the 100px budget');
+    assert.ok(tray.height <= 76, 'tray height ' + tray.height + ' stays under the 76px budget');
 
     for (const tile of await page.locator('[data-testid="attachment-tile"]').all()) {
       const size = await tile.boundingBox();
       assert.ok(Math.abs(size.width - 72) <= 1, 'tile width ' + size.width);
-      assert.ok(Math.abs(size.height - 72) <= 1, 'tile height ' + size.height);
+      assert.ok(Math.abs(size.height - 56) <= 1, 'tile height ' + size.height);
     }
 
+    await page.waitForFunction(() => Array.from(document.querySelectorAll('[data-testid="attachment-tile"] img')).every((img) => img.complete && img.naturalWidth > 0));
     const images = await page.locator('[data-testid="attachment-tile"] img').evaluateAll(
       (nodes) => nodes.map((node) => ({ src: node.getAttribute('src') || '', width: node.naturalWidth })),
     );
@@ -136,9 +137,66 @@ test('a phone keeps the thumbnails at 72px without side-scrolling the page', asy
     const tile = await box(page, '[data-testid="attachment-tile"]');
     assert.ok(Math.abs(tile.width - 72) <= 1, 'phone tile width ' + tile.width);
     const tray = await box(page, '[data-testid="attachment-tray"]');
-    assert.ok(tray.height <= 100, 'phone tray height ' + tray.height);
+    assert.ok(tray.height <= 76, 'phone tray height ' + tray.height);
   } finally {
     await page.close();
+  }
+});
+
+test('.app.is-regular coarse pointer keeps remove buttons circular, images unstretched, and no draft-sync spacer row', async () => {
+  const context = await browser.newContext({ viewport: { width: 960, height: 700 }, hasTouch: true });
+  const page = await context.newPage();
+  try {
+    await page.goto(fixture.base + '/?case=regular');
+    await page.waitForFunction(() => window.fixture?.ready);
+    await page.waitForFunction(() => Array.from(document.querySelectorAll('[data-testid="attachment-tile"] img')).every((img) => img.complete && img.naturalWidth > 0));
+
+    const tray = await box(page, '[data-testid="attachment-tray"]');
+    const composer = await box(page, '[data-testid="composer-input"]');
+    assert.ok(tray.height <= 76, 'regular tray height ' + tray.height + ' <= 76');
+    assert.ok(Math.abs(tray.x - composer.x) <= 2, 'tray left-aligns with composer: ' + tray.x + ' vs ' + composer.x);
+
+    // Remove buttons stay a crisp 20x20 circle even under .app.is-regular coarse pointer.
+    for (const btn of await page.locator('[data-testid="attachment-remove"]').all()) {
+      const rect = await btn.boundingBox();
+      assert.ok(Math.abs(rect.width - rect.height) <= 1, 'remove button circular: ' + rect.width + 'x' + rect.height);
+      assert.ok(rect.width >= 18 && rect.width <= 22, 'remove button width ' + rect.width);
+    }
+
+    // Thumbnails use object-fit: cover inside a rounded opener button without aspect-ratio stretching.
+    const thumbs = await page.locator('.attachment-tile-open').evaluateAll((nodes) => nodes.map((btn) => {
+      const img = btn.querySelector('img');
+      const btnStyle = getComputedStyle(btn);
+      const imgStyle = img ? getComputedStyle(img) : null;
+      return {
+        borderRadius: parseFloat(btnStyle.borderRadius) || 0,
+        objectFit: imgStyle?.objectFit || '',
+        naturalWidth: img?.naturalWidth || 0,
+        naturalHeight: img?.naturalHeight || 0,
+      };
+    }));
+    assert.equal(thumbs.length, 3);
+    for (const thumb of thumbs) {
+      assert.ok(thumb.borderRadius >= 6, 'tile border-radius ' + thumb.borderRadius);
+      assert.equal(thumb.objectFit, 'cover', 'thumbnail uses object-fit: cover');
+      assert.ok(thumb.naturalWidth > 0 && thumb.naturalHeight > 0, 'image decoded');
+    }
+
+    // No standalone Syncing draft... row between tray and composer.
+    const panelText = await page.locator('.panel').innerText();
+    assert.ok(!/Syncing draft/i.test(panelText), 'no Syncing draft text in panel');
+    assert.equal(await page.locator('.composer-draft-status').count(), 0, 'no standalone draft-status row');
+    assert.ok(composer.y - (tray.y + tray.height) <= 20, 'tray sits directly above composer without spacer row');
+
+    // Lightbox icon buttons also stay circular under .app.is-regular coarse pointer.
+    await page.locator('[data-testid="attachment-open"]').first().click();
+    await page.locator('[data-testid="attachment-lightbox"]').waitFor();
+    for (const selector of ['[data-testid="attachment-lightbox-delete"]', '[data-testid="attachment-lightbox-close"]', '[data-testid="attachment-lightbox-next"]']) {
+      const rect = await box(page, selector);
+      assert.ok(Math.abs(rect.width - rect.height) <= 1, selector + ' stays circular: ' + rect.width + 'x' + rect.height);
+    }
+  } finally {
+    await context.close();
   }
 });
 
