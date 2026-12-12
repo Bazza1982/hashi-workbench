@@ -3,7 +3,7 @@ import { requestCanvasNavigation } from '../canvas-mode/canvasPolicy.js';
 import { mobileView } from './mobileLayoutPolicy.js';
 
 export function useAdaptiveWorkbenchNavigation({
-  adaptive, route, navigate, layout, setLayout, telegramActiveId, setTelegramActiveId,
+  adaptive, route, navigate, layout, setLayout, telegramActiveId, setTelegramActiveId, agents,
 }) {
   const routeView = adaptive ? mobileView(route) : layout;
   const view = layout === 'simple' ? 'simple' : routeView;
@@ -24,9 +24,14 @@ export function useAdaptiveWorkbenchNavigation({
     }
   };
 
+  const routeAgentAvailable = Boolean(route.agentId)
+    && (!Array.isArray(agents) || agents.some((agent) => agent?.id === route.agentId));
+
   useEffect(() => {
-    if (adaptive && route.agentId && route.agentId !== telegramActiveId) setTelegramActiveId(route.agentId);
-  }, [adaptive, route.agentId, telegramActiveId, setTelegramActiveId]);
+    if (adaptive && routeAgentAvailable && route.agentId !== telegramActiveId) {
+      setTelegramActiveId(route.agentId);
+    }
+  }, [adaptive, route.agentId, routeAgentAvailable, telegramActiveId, setTelegramActiveId]);
 
   return { view, presentedAgentId, openChat, navigateFromMinato };
 }

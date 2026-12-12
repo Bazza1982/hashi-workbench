@@ -86,7 +86,7 @@ export default function App() {
   const { mobile, regular, adaptive, layoutMode, route, navigate, back, navigationMotion } = useMobileWorkbench();
   const mobileText = getMobileWorkbenchText(language);
   const { view, presentedAgentId, openChat, navigateFromMinato } = useAdaptiveWorkbenchNavigation({
-    adaptive, route, navigate, layout, setLayout, telegramActiveId, setTelegramActiveId,
+    adaptive, route, navigate, layout, setLayout, telegramActiveId, setTelegramActiveId, agents,
   });
   // Blackboard is a peer of Chat/Canvas: its entry overrides the layout view
   // and nothing in Chat or Canvas learns about it.
