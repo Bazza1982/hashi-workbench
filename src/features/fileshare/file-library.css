@@ -455,8 +455,8 @@
 /* FileShare: details is a compact read-only card (2026-12 review) */
 .file-library-detail-name { display: block; margin-bottom: var(--ui-space-2); font-weight: 600; overflow-wrap: anywhere; }
 .file-library-details { grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; }
-.file-library-detail-source { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; min-width: 0; }
-.file-library-detail-source > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-library-detail-source { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.file-library-detail-source > span { flex: 0 0 auto; max-width: 100%; white-space: nowrap; }
 .file-library-detail-source time { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-text-secondary); }
 .file-library-detail-source button { flex: none; }
 .file-library-detail-text { white-space: pre-wrap; }
