@@ -3,7 +3,6 @@ import test from 'node:test';
 
 import {
   normalizeSupervision,
-  supervisionTabs,
   supervisionCounts,
   supervisionSwitches,
   mergeSwitchReceipt,
@@ -50,7 +49,6 @@ test('off is the default for a switch the instance never reported', () => {
 test('a managed instance gets the read-only surface and no dispatch tabs', () => {
   const model = normalizeSupervision({ role: 'managed', administrator: { instance: 'inst-a' } }, text);
   assert.equal(model.readOnly, true);
-  assert.deepEqual(supervisionTabs(model), ['overview']);
   assert.equal(model.administrator.instance, 'inst-a');
 });
 
@@ -61,11 +59,6 @@ test('managed control keeps reported enforcement and leaves missing control unkn
   assert.deepEqual(normalizeSupervision({ role: 'managed', overlay: { control: policy } }).managedControl, {
     enforced: false, locked: ['model.local'], window: '09:00–17:00',
   });
-});
-
-test('an administrator gets all five tabs, reports included', () => {
-  const model = normalizeSupervision({ role: 'administrator' }, text);
-  assert.deepEqual(supervisionTabs(model), ['overview', 'instances', 'configuration', 'control', 'activity']);
 });
 
 test('an instance row without a reported state says so instead of guessing', () => {

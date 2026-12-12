@@ -55,29 +55,6 @@
   font-size: var(--ui-font-size-metadata);
 }
 
-.supervision-tabs {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  border-bottom: 1px solid var(--ui-border-subtle);
-}
-
-.supervision-tab {
-  border: 0;
-  background: transparent;
-  color: var(--ui-text-secondary);
-  padding: 8px 12px;
-  min-height: 40px;
-  font-size: 0.875rem;
-  border-bottom: 2px solid transparent;
-  cursor: pointer;
-}
-
-.supervision-tab[aria-selected='true'] {
-  color: var(--ui-text-primary);
-  border-bottom-color: var(--ui-accent);
-}
-
 .supervision-panel {
   display: flex;
   flex-direction: column;
@@ -133,31 +110,67 @@
   padding: 0 8px;
 }
 
-.supervision-state {
-  margin-left: auto;
-  font-size: var(--ui-font-size-metadata);
-  color: var(--ui-text-secondary);
-}
-
+/* One control per switch: the label and a single track, no second word. */
 .supervision-switch {
-  min-width: 88px;
-  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--ui-control-height-compact);
+  padding: 0 10px;
   border-radius: 999px;
   border: 1px solid var(--ui-border-subtle);
   background: var(--ui-surface-raised);
-  color: var(--ui-text-primary);
+  color: var(--ui-text-secondary);
   font-size: var(--ui-font-size-metadata);
   cursor: pointer;
 }
 
-.supervision-switch[aria-pressed='true'] {
-  background: var(--ui-surface-selected);
-  border-color: var(--ui-accent);
+.supervision-switch.is-on {
+  color: var(--ui-text-primary);
+  border-color: var(--ui-brand-primary);
+}
+
+.supervision-switch-track {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-border-subtle);
+  background: var(--ui-surface-app);
+}
+
+.supervision-switch-knob {
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ui-text-secondary);
+  transform: translateY(-50%);
+}
+
+.supervision-switch.is-on .supervision-switch-track {
+  background: var(--ui-brand-primary);
+  border-color: var(--ui-brand-primary);
+}
+
+.supervision-switch.is-on .supervision-switch-knob {
+  left: 18px;
+  background: var(--ui-surface-app);
+}
+
+.supervision-switch.is-static {
+  cursor: default;
 }
 
 .supervision-switch:disabled {
-  opacity: 0.6;
   cursor: progress;
+}
+
+.supervision-switch:disabled .supervision-switch-knob {
+  opacity: 0.6;
 }
 
 .supervision-notice {
@@ -191,9 +204,6 @@
     align-items: flex-start;
   }
 
-  .supervision-state {
-    margin-left: 0;
-  }
 }
 
 /* Management surface: pairing, dispatch and per-instance actions. Inputs stay
@@ -253,4 +263,51 @@
   .supervision-fieldset textarea {
     inline-size: 100%;
   }
+}
+
+/* One page now: switches sit side by side as compact chips instead of three
+   full-width rows, and the management form waits behind its own summary. */
+.supervision-chips {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.supervision-chips .supervision-row {
+  flex: 0 1 auto;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+}
+
+.supervision-chips .supervision-row-name {
+  font-weight: 500;
+}
+
+.supervision-chips .supervision-switch {
+  width: auto;
+  min-height: 28px;
+  padding: 0 10px;
+}
+
+.supervision-manage {
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: 10px;
+  background: var(--ui-surface-raised);
+  padding: 0 10px;
+}
+
+.supervision-manage > summary {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  cursor: pointer;
+  color: var(--ui-text-secondary);
+  font-size: 0.875rem;
+}
+
+.supervision-manage .supervision-panel {
+  padding: 0 0 8px;
+  border: 0;
+  background: transparent;
 }

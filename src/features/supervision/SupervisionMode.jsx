@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { countsLine, getSupervisionText, switchLabel } from './supervisionText.js';
-import { normalizeSupervision, supervisionTabs, supervisionCounts, mergeSwitchReceipt } from './supervisionPolicy.js';
+import { normalizeSupervision, supervisionCounts, mergeSwitchReceipt } from './supervisionPolicy.js';
 import { isCurrentRead, nextReadSequence } from './supervisionOps.js';
 import { readSupervision, setSupervisionSwitch } from './supervisionClient.js';
 import SupervisionReports from './SupervisionReports.jsx';
@@ -20,19 +20,10 @@ function timestamp(value, locale) {
   }
 }
 
-const TAB_COPY = {
-  overview: 'tabOverview',
-  instances: 'tabInstances',
-  configuration: 'tabConfiguration',
-  control: 'tabControl',
-  activity: 'tabActivity',
-};
-
 export default function SupervisionMode({ instance, language = 'en', locale = 'en', onExit } = {}) {
   const t = useMemo(() => getSupervisionText(language), [language]);
   const ot = useMemo(() => supervisionOpsText(language), [language]);
   const [state, setState] = useState({ status: 'loading', raw: null, error: '' });
-  const [tab, setTab] = useState('overview');
   const [saving, setSaving] = useState('');
   const [saveError, setSaveError] = useState('');
   const alive = useRef(true);
@@ -89,14 +80,9 @@ export default function SupervisionMode({ instance, language = 'en', locale = 'e
   }, [load]);
 
   const model = useMemo(() => (state.raw ? normalizeSupervision(state.raw, t) : null), [state.raw, t]);
-  const tabs = supervisionTabs(model);
   const counts = supervisionCounts(model);
 
-  useEffect(() => {
-    if (model && !tabs.includes(tab)) setTab('overview');
-  }, [model, tabs, tab]);
-
-  const toggle = useCallback(async (name, next) => {
+    const toggle = useCallback(async (name, next) => {
     if (!model || activeInstance.current !== instance || activeSave.current) return;
     const request = Symbol();
     activeSave.current = request;
@@ -175,102 +161,28 @@ export default function SupervisionMode({ instance, language = 'en', locale = 'e
   // payload carries about what is being controlled here.
   const overlaySections = model && model.overlay ? Object.keys(model.overlay).sort() : [];
 
-  const body = () => {
-    // Reports are their own panel: they read a different HASHI route and must not
-    // wait for the snapshot this tab already has.
-    if (tab === 'activity') {
-      return <SupervisionReports instance={instance} language={language} />;
-    }
-    if (tab === 'instances') {
-      const rows = [...model.managed, ...model.peers];
-      return (
-        <section className="supervision-panel" aria-label={t.tabInstances}>
-          <h2 className="supervision-section-title">{t.instancesTitle}</h2>
-          {rows.length === 0 ? <p className="supervision-empty">{t.instancesEmpty}</p> : <ul className="supervision-rows">{rows.map(rowFor)}</ul>}
-          <SupervisionOps instance={instance} model={model} language={language} onChanged={load} />
-        </section>
-      );
-    }
-    if (tab === 'configuration') {
-      return (
-        <section className="supervision-panel" aria-label={t.tabConfiguration}>
-          <h2 className="supervision-section-title">{t.configurationTitle}</h2>
-          <SupervisionOps instance={instance} model={model} language={language} onChanged={load} />
-          {model.lastApply ? (
-            <ul className="supervision-rows">
-              <li className="supervision-row">
-                <span className="supervision-row-name">{t.lastApply}</span>
-                <span className="supervision-state">
-                  {model.lastApply.result || t.applyNone}
-                  {model.lastApply.at ? ` · ${timestamp(model.lastApply.at, locale)}` : ''}
-                </span>
-              </li>
-            </ul>
-          ) : <p className="supervision-empty">{t.configurationEmpty}</p>}
-        </section>
-      );
-    }
-    if (tab === 'control') {
-      return (
-        <section className="supervision-panel" aria-label={t.tabControl}>
-          <h2 className="supervision-section-title">{t.controlTitle}</h2>
-          {model.events.length === 0 ? <p className="supervision-empty">{t.controlEmpty}</p> : (
-            <ul className="supervision-rows">
-              {model.events.map((entry, index) => (
-                <li className="supervision-row" key={`event:${index}`}>
-                  <span className="supervision-row-name">{entry.kind || '—'}</span>
-                  <span className="supervision-state">
-                    {entry.result || '—'}
-                    {entry.at ? ` · ${timestamp(entry.at, locale)}` : ''}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      );
-    }
-    return (
-      <div className="supervision-panel">
-        {model.readOnly ? (
-          <section className="supervision-notice" data-supervision-managed="readonly">
-            <strong>{t.managedTitle}</strong>
-            <p>{model.administrator ? `${model.administrator.instance}` : t.managedEmpty}</p>
-            <p>{t.managedBody}</p>
-            <p data-supervision-managed-sections>
-              {t.managedOverlay}: {overlaySections.length ? overlaySections.join(', ') : t.managedOverlayNone}
-            </p>
-          </section>
-        ) : null}
-        {model.readOnly ? <SupervisionOps instance={instance} model={model} language={language} onChanged={load} /> : null}
-        <section className="supervision-panel" aria-label={t.switchesTitle}>
-          <h2 className="supervision-section-title">{t.switchesTitle}</h2>
-          {model.switches.length === 0 ? <p className="supervision-empty">{t.switchesEmpty}</p> : (
-            <ul className="supervision-rows">
-              {model.switches.map((entry) => (
-                <li className="supervision-row" key={entry.name} data-supervision-switch={entry.name}>
-                  <span className="supervision-row-name">{switchLabel(t, entry.name)}</span>
-                  <span className="supervision-state">{entry.on ? t.switchOn : t.switchOff}</span>
-                  {model.readOnly ? null : (
-                    <button
-                      type="button"
-                      className="supervision-switch"
-                      aria-pressed={entry.on}
-                      disabled={Boolean(saving)}
-                      onClick={() => toggle(entry.name, !entry.on)}
-                    >
-                      {saving === entry.name ? t.switchSaving : entry.on ? t.switchOff : t.switchOn}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {saveError ? <p className="supervision-empty">{t.switchFailed} <code>{saveError}</code></p> : null}
-        </section>
-      </div>
-    );
-  };
+const instanceRows = model ? [...model.managed, ...model.peers] : [];
+// Everything that already happened lives in one list: the last dispatch and the
+// reported events. When both are empty the whole section is not rendered, so an
+// idle console has no placeholder block.
+const activityRows = model
+  ? [
+      ...(model.lastApply
+        ? [
+            {
+              key: 'apply',
+              name: t.lastApply,
+              state: `${model.lastApply.result || t.applyNone}${model.lastApply.at ? ` · ${timestamp(model.lastApply.at, locale)}` : ''}`,
+            },
+          ]
+        : []),
+      ...(model.events || []).map((entry, index) => ({
+        key: `event:${index}`,
+        name: entry.kind || '',
+        state: `${entry.result || '—'}${entry.at ? ` · ${timestamp(entry.at, locale)}` : ''}`,
+      })),
+    ]
+  : [];
 
   return (
     <main className="supervision-mode" data-supervision-state="ready" data-supervision-role={model.role}>
@@ -286,21 +198,98 @@ export default function SupervisionMode({ instance, language = 'en', locale = 'e
         {model.updatedAt ? <span>{t.updatedAt}: {timestamp(model.updatedAt, locale)}</span> : null}
         <span data-supervision-counts>{countsLine(t, counts, model.switches.length)}</span>
       </div>
-      <div className="supervision-tabs" role="tablist" aria-label={t.title}>
-        {tabs.map((name) => (
-          <button
-            key={name}
-            type="button"
-            role="tab"
-            className="supervision-tab"
-            aria-selected={tab === name}
-            onClick={() => setTab(name)}
-          >
-            {t[TAB_COPY[name]]}
-          </button>
-        ))}
-      </div>
-      {body()}
+      {model.readOnly ? (
+        <section className="supervision-notice" data-supervision-managed="readonly">
+          <strong>{t.managedTitle}</strong>
+          <p>{model.administrator ? `${model.administrator.instance}` : t.managedEmpty}</p>
+          <p>{t.managedBody}</p>
+          <p data-supervision-managed-sections>
+            {t.managedOverlay}: {overlaySections.length ? overlaySections.join(', ') : t.managedOverlayNone}
+          </p>
+        </section>
+      ) : null}
+
+      <section className="supervision-panel" aria-label={t.switchesTitle}>
+        <h2 className="supervision-section-title">{t.switchesTitle}</h2>
+        {model.switches.length === 0 ? (
+          <p className="supervision-empty">{t.switchesEmpty}</p>
+        ) : (
+          <ul className="supervision-rows supervision-chips">
+            {model.switches.map((entry) => (
+              <li className="supervision-row" key={entry.name} data-supervision-switch={entry.name}>
+                {model.readOnly ? (
+                  <span
+                    className={`supervision-switch is-static${entry.on ? ' is-on' : ' is-off'}`}
+                    role="switch"
+                    aria-checked={entry.on}
+                    aria-readonly="true"
+                  >
+                    <span className="supervision-row-name">{switchLabel(t, entry.name)}</span>
+                    <span className="supervision-switch-track" aria-hidden="true">
+                      <span className="supervision-switch-knob" />
+                    </span>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className={`supervision-switch ${entry.on ? 'is-on' : 'is-off'}`}
+                    aria-pressed={entry.on}
+                    aria-busy={saving === entry.name ? 'true' : 'false'}
+                    disabled={Boolean(saving)}
+                    onClick={() => toggle(entry.name, !entry.on)}
+                  >
+                    <span className="supervision-row-name">{switchLabel(t, entry.name)}</span>
+                    <span className="supervision-switch-track" aria-hidden="true">
+                      <span className="supervision-switch-knob" />
+                    </span>
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {saveError ? (
+          <p className="supervision-empty">
+            {t.switchFailed} <code>{saveError}</code>
+          </p>
+        ) : null}
+      </section>
+
+      <section className="supervision-panel" aria-label={t.instancesTitle}>
+        <h2 className="supervision-section-title">{t.instancesTitle}</h2>
+        {instanceRows.length === 0 ? (
+          <p className="supervision-empty">{t.instancesEmpty}</p>
+        ) : (
+          <ul className="supervision-rows">{instanceRows.map(rowFor)}</ul>
+        )}
+        {model.readOnly ? (
+          <SupervisionOps instance={instance} model={model} language={language} onChanged={load} />
+        ) : (
+          <details className="supervision-manage" data-supervision-manage>
+            <summary>{ot.pairTitle}</summary>
+            <SupervisionOps instance={instance} model={model} language={language} onChanged={load} />
+          </details>
+        )}
+      </section>
+
+      {activityRows.length === 0 ? null : (
+        <section className="supervision-panel" aria-label={t.tabActivity} data-supervision-activity>
+          <h2 className="supervision-section-title">{t.tabActivity}</h2>
+          <ul className="supervision-rows">
+            {activityRows.map((entry) => (
+              <li className="supervision-row" key={entry.key}>
+                <span className="supervision-row-name">{entry.name}</span>
+                <span className="supervision-state">{entry.state}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* A managed instance takes its reports from its administrator; it keeps none of its own. */}
+      {model.role === 'managed' ? null : (
+        <SupervisionReports instance={instance} language={language} />
+      )}
     </main>
   );
 }

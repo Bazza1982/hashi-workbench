@@ -115,7 +115,6 @@ export default function SupervisionReports({ instance, language = 'en', onUnauth
 
   return (
     <div className="supervision-reports" data-supervision-panel="activity">
-      <p className="supervision-hint">{t.activityIntro}</p>
       <ul className="supervision-rows">
         {SUPERVISION_REPORTS.map((entry) => (
           <li className="supervision-row" key={entry.id} data-report={entry.id}>

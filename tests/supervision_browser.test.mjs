@@ -146,7 +146,13 @@ test('the console fits a phone viewport without sideways scroll', async () => {
 test('a phone can pair, dispatch and leave using the shipped styles', async () => {
   const { context, page, errors } = await open({ width: 390, height: 844 });
   const role = (value) => page.waitForSelector(`main[data-supervision-role="${value}"]`);
-  const tab = (name) => page.getByRole('tab', { name });
+  // One page now: the management surface lives behind a single summary.
+  const openManage = async () => {
+    const details = page.locator('[data-supervision-manage]');
+    if (!(await details.evaluate((node) => node.open))) {
+      await page.locator('[data-supervision-manage] > summary').click();
+    }
+  };
   const fits = async () => {
     const dimensions = await page.locator('main.supervision-mode').evaluate((main) => ({
       page: document.documentElement.scrollWidth,
@@ -159,7 +165,7 @@ test('a phone can pair, dispatch and leave using the shipped styles', async () =
   };
   try {
     await role('administrator');
-    await tab('实例').click();
+    await openManage();
     await page.getByRole('button', { name: '生成邀请码' }).click();
     const invitation = page.locator('[data-supervision-invitation] code');
     await invitation.waitFor();
@@ -167,7 +173,7 @@ test('a phone can pair, dispatch and leave using the shipped styles', async () =
 
     await switchTo(page, 'M');
     await role('standalone');
-    await tab('实例').click();
+    await openManage();
     const form = page.locator('.supervision-form');
     assert.equal(await form.evaluate((node) => getComputedStyle(node).display), 'grid');
     await page.getByRole('textbox', { name: '管理员地址' }).fill('https://fixture.invalid:8766');
@@ -178,14 +184,14 @@ test('a phone can pair, dispatch and leave using the shipped styles', async () =
 
     await switchTo(page, 'A');
     await role('administrator');
-    await tab('配置').click();
+    await openManage();
     await page.getByRole('checkbox', { name: 'M', exact: true }).check();
     await page.getByRole('textbox', { name: '模型 默认模型' }).fill('fixture-model');
     await fits();
     const dispatched = page.waitForResponse((res) => res.url().includes('/dispatch?instance=A') && res.ok());
     await page.getByRole('button', { name: '下发', exact: true }).click();
     await dispatched;
-    await tab('实例').click();
+    await openManage();
     await page.locator('[data-supervision-receipt="set"]').filter({ hasText: 'model' }).waitFor();
 
     await switchTo(page, 'M');
@@ -194,13 +200,15 @@ test('a phone can pair, dispatch and leave using the shipped styles', async () =
     assert.equal(await page.locator('[data-supervision-locked]').textContent(), 'model.local');
     await page.getByText('09:00–17:00', { exact: true }).waitFor();
     assert.equal(await page.getByText('未上报', { exact: true }).count(), 2);
-    assert.equal(await tab('配置').count(), 0);
+    assert.equal(await page.locator('[data-supervision-manage]').count(), 0);
+    // Managed instances read their administrator's reports; they get no report panel of their own.
+    assert.equal(await page.locator('[data-supervision-panel="activity"]').count(), 0);
     await fits();
     await page.getByRole('button', { name: '退出管理', exact: true }).click();
     await role('standalone');
     await switchTo(page, 'A');
     await role('administrator');
-    await tab('实例').click();
+    await openManage();
     assert.equal(await page.getByRole('checkbox', { name: 'M', exact: true }).count(), 0);
     assert.deepEqual(errors, []);
   } finally {
@@ -212,15 +220,20 @@ test('the management tabs stay mounted and a save lock does not follow the opera
   const { context, page, errors } = await open({ width: 390, height: 844 });
   try {
     await ready(page);
-    // [P1] Opening either management tab used to throw (canInvite was never wired).
-    await page.getByRole('tab', { name: '实例' }).click();
+    // [P1] The management surface used to throw when it was opened (canInvite
+    // was never wired). It now lives behind one summary on the same page.
+    const openManage = async () => {
+      const details = page.locator('[data-supervision-manage]');
+      if (!(await details.evaluate((node) => node.open))) {
+        await page.locator('[data-supervision-manage] > summary').click();
+      }
+    };
+    await openManage();
     await page.waitForSelector('[data-supervision-ops="administrator"]', { timeout: 5000 });
-    await page.getByRole('tab', { name: '配置' }).click();
     await page.waitForSelector('[data-supervision-ops="administrator"]', { timeout: 5000 });
     assert.deepEqual(errors, [], 'opening the management tabs throws nothing');
 
     // [P2] A save lock belongs to the instance that started it.
-    await page.getByRole('tab', { name: '概览' }).click();
     await fixture.holdWrite();
     await page.locator('.supervision-switch').first().click();
     await page.waitForFunction(
@@ -245,7 +258,7 @@ test('the Chinese page names every fleet switch and labels the header counts', a
   const { context, page, errors } = await open({ width: 390, height: 844 });
   try {
     await ready(page);
-    const names = await page.$$eval('.supervision-row-name', (els) => els.map((el) => el.textContent.trim()));
+    const names = await page.$$eval('.supervision-chips .supervision-row-name', (els) => els.map((el) => el.textContent.trim()));
     assert.deepEqual(names, ['管理权限', '远程控制', '集中监管']);
     assert.ok(!names.some((name) => ['administration', 'control', 'supervision'].includes(name)));
 
@@ -304,9 +317,15 @@ test('a successful dispatch never invents a peer count', async () => {
   try {
     await ready(page);
     const role = (value) => page.waitForSelector(`main[data-supervision-role="${value}"]`);
-    const tab = (name) => page.getByRole('tab', { name });
+    // One page now: the management surface lives behind a single summary.
+  const openManage = async () => {
+    const details = page.locator('[data-supervision-manage]');
+    if (!(await details.evaluate((node) => node.open))) {
+      await page.locator('[data-supervision-manage] > summary').click();
+    }
+  };
     await role('administrator');
-    await tab('配置').click();
+    await openManage();
     await page.getByRole('checkbox', { name: 'M', exact: true }).check();
     await page.getByRole('textbox', { name: '模型 默认模型' }).fill('fixture-model');
     const dispatched = page.waitForResponse((res) => res.url().includes('/dispatch?instance=A'));
@@ -314,7 +333,7 @@ test('a successful dispatch never invents a peer count', async () => {
     const response = await dispatched;
     assert.equal(response.status(), 200);
     assert.deepEqual((await response.json()).receipts, { M: { ok: true, applied: ['model'] } });
-    await tab('实例').click();
+    await openManage();
     await page.locator('[data-supervision-receipt="set"]').filter({ hasText: 'model' }).waitFor();
     const counts = (await page.locator('[data-supervision-counts]').textContent()).trim();
     assert.equal(counts, '开关 3/3 · 受管 2');
@@ -329,7 +348,6 @@ test('a phone reads a report from the summary and never scrolls sideways', async
   const { context, page, errors } = await open({ width: 390, height: 844 });
   try {
     await ready(page);
-    await page.locator('[role="tab"]', { hasText: '活动' }).click();
     await page.waitForSelector('[data-supervision-panel="activity"]');
     assert.equal((await page.textContent('[data-report="daily"] .supervision-row-title')).trim(), '日报（24 小时）');
     await page.click('[data-report-open="daily"]');
@@ -354,7 +372,6 @@ test('an instance that refuses reports says so instead of showing zeros', async 
     await ready(page);
     await switchTo(page, 'B');
     await ready(page);
-    await page.locator('[role="tab"]', { hasText: '活动' }).click();
     await page.click('[data-report-open="weekly"]');
     await page.waitForSelector('[data-report-state="unauthorised"]');
     const shown = await page.textContent('[data-report-state="unauthorised"]');
@@ -374,7 +391,6 @@ test('the alert entry names its policy source and never lists ordinary activity'
   const { context, page, errors } = await open({ width: 390, height: 844 });
   try {
     await ready(page);
-    await page.locator('[role="tab"]', { hasText: '活动' }).click();
     await page.waitForSelector('[data-supervision-panel="activity"]');
     await page.click('[data-report-open="violations"]');
     await page.waitForSelector('[data-report-state="ready"]');
@@ -406,7 +422,6 @@ test('a counted zero keeps its window and an unreported coverage says so', async
     // Z counted nothing: the window still has to be named, next to the zero.
     await switchTo(page, 'Z');
     await ready(page);
-    await page.locator('[role="tab"]', { hasText: '活动' }).click();
     await page.click('[data-report-open="weekly"]');
     await page.waitForSelector('[data-report-coverage]');
     assert.equal((await page.textContent('[data-coverage="counted"]')).trim(), '0');
@@ -416,7 +431,6 @@ test('a counted zero keeps its window and an unreported coverage says so', async
     // U never mentions coverage at all, which must not read as a counted zero.
     await switchTo(page, 'U');
     await ready(page);
-    await page.locator('[role="tab"]', { hasText: '活动' }).click();
     await page.click('[data-report-open="weekly"]');
     await page.waitForSelector('[data-report-coverage="unreported"]');
     assert.equal(await page.locator('[data-coverage="counted"]').count(), 0);
@@ -430,7 +444,6 @@ test('the weekly report shows the receipt coverage and follows the instance', as
   const { context, page, errors } = await open({ width: 1280, height: 800 });
   try {
     await ready(page);
-    await page.locator('[role="tab"]', { hasText: '活动' }).click();
     await page.click('[data-report-open="weekly"]');
     await page.waitForSelector('[data-report-coverage]');
     assert.equal(fixture.summaries.at(-1).window, '604800');
@@ -442,7 +455,6 @@ test('the weekly report shows the receipt coverage and follows the instance', as
     // B refuses reports: the coverage must not survive the switch.
     await switchTo(page, 'B');
     await ready(page);
-    await page.locator('[role="tab"]', { hasText: '活动' }).click();
     await page.click('[data-report-open="weekly"]');
     await page.waitForSelector('[data-report-state="unauthorised"]');
     assert.equal(await page.locator('[data-report-coverage]').count(), 0);
@@ -458,7 +470,6 @@ test('the alert entry lists windowed policy events and never ordinary activity',
   try {
     await ready(page);
     await switchTo(page, 'P');
-    await page.getByRole('tab', { name: '活动' }).click();
     await page.click('[data-report-open="violations"]');
     await page.waitForSelector('[data-report-violations="listed"]');
     const kinds = await page.$$eval('[data-report-alert]', (nodes) => nodes.map((node) => node.getAttribute('data-report-alert')));
@@ -482,11 +493,90 @@ test('a report refused with 401 reads as unauthorised, not as a broken link', as
   try {
     await ready(page);
     await switchTo(page, 'D');
-    await page.getByRole('tab', { name: '活动' }).click();
     await page.click('[data-report-open="daily"]');
     await page.waitForSelector('[data-report-state="unauthorised"]');
     const text = (await page.textContent('[data-report-state="unauthorised"]')).trim();
     assert.ok(text.length > 0, 'the refusal says something');
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('the console is drawn with the product theme, not bare markup', async () => {
+  const { context, page, errors } = await open({ width: 1280, height: 800 });
+  try {
+    await ready(page);
+    const look = await page.evaluate(() => {
+      const app = document.querySelector('.app');
+      const toggles = Array.from(document.querySelectorAll('.supervision-chips .supervision-switch'));
+      return {
+        sheets: document.styleSheets.length,
+        appThemed: Boolean(app && app.classList.contains('theme-teams')),
+        htmlThemed: document.documentElement.className.includes('theme-teams'),
+        surface: app ? getComputedStyle(app).getPropertyValue('--ui-surface-app').trim() : '',
+        panel: app ? getComputedStyle(app).getPropertyValue('--ui-surface-panel').trim() : '',
+        ink: app ? getComputedStyle(app).getPropertyValue('--ui-text-primary').trim() : '',
+        painted: app ? getComputedStyle(app).backgroundColor : 'rgba(0, 0, 0, 0)',
+        chips: toggles.length,
+        toggles: toggles.map((node) => ({
+          state: node.getAttribute('aria-checked') ?? node.getAttribute('aria-pressed'),
+          text: node.textContent.trim().replace(/\s+/gu, ' '),
+          track: Boolean(node.querySelector('.supervision-switch-track')),
+        })),
+      };
+    });
+    assert.ok(look.sheets >= 4, `all product stylesheets load, got ${look.sheets}`);
+    assert.equal(look.appThemed, true, 'the panel mounts under .app.theme-teams, the way App.jsx mounts a theme');
+    assert.equal(look.htmlThemed, false, 'the document root carries no theme class of its own');
+    // The Teams values themselves, not whatever the dark default resolves to: a chain without
+    // theme-tokens.css yields the base tokens and passes a mere "length > 0" check.
+    assert.equal(look.surface, '#F5F5F7', `the teams surface token is the real one, got "${look.surface}"`);
+    assert.equal(look.panel, '#FFFFFF', `the teams panel token is the real one, got "${look.panel}"`);
+    assert.equal(look.ink, '#242424', `the teams text token is the real one, got "${look.ink}"`);
+    assert.notEqual(look.painted, 'rgba(0, 0, 0, 0)', 'the themed surface is painted');
+    assert.ok(look.chips > 0, 'the switches render');
+    for (const toggle of look.toggles) {
+      assert.ok(toggle.track, 'every switch draws a single track');
+      assert.equal(/\b(On|Off)\b/u.test(toggle.text), false, `no On/Off wording, got "${toggle.text}"`);
+      assert.ok(['true', 'false'].includes(toggle.state), 'each switch reports its state');
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a managed board announces each read-only switch as a read-only switch', async () => {
+  // The fixture reports `managed` as soon as the administrator paired this instance;
+  // the hook stands in for that pairing so this case only has to read the panel.
+  const paired = await fetch(`${fixture.origin}/__test/managed?instance=A`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ instance: 'M', role: 'managed' }),
+  });
+  assert.equal(paired.ok, true, 'the fixture can put M under management');
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  try {
+    await ready(page);
+    await switchTo(page, 'M');
+    await page.waitForSelector('main[data-supervision-role="managed"]');
+    const switches = await page.evaluate(() => Array.from(
+      document.querySelectorAll('.supervision-chips .supervision-switch'),
+    ).map((node) => ({
+      role: node.getAttribute('role'),
+      checked: node.getAttribute('aria-checked'),
+      readOnly: node.getAttribute('aria-readonly'),
+      interactive: node.tagName === 'BUTTON',
+      name: node.textContent.trim().replace(/\s+/gu, ' '),
+    })));
+    assert.equal(switches.length, 3, 'the managed board shows its three switches');
+    for (const entry of switches) {
+      assert.equal(entry.interactive, false, `${entry.name} is read-only, not a control`);
+      assert.equal(entry.role, 'switch', `${entry.name} is announced as a switch`);
+      assert.equal(entry.readOnly, 'true', `${entry.name} is announced as read-only`);
+      assert.ok(['true', 'false'].includes(entry.checked), `${entry.name} exposes its on/off state`);
+    }
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
