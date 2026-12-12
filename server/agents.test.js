@@ -186,6 +186,46 @@ test('initial projection keeps only the effective HERV3 choices needed by this A
   assert.equal(Object.hasOwn(module.runtimeAgentSummary(raw),'allowedBackends'),false);
 });
 
+test('an effective HERV3 catalogue qualifies the legacy row for model and effort controls', async () => {
+  const { workbenchConfigAgent } = await import('./agents.js');
+  const { backendCatalogueForAgent, effortOptionsForModel, providerModelChoicesForBackend } =
+    await import('../src/features/chat-panel/modelCataloguePolicy.js');
+  const raw = {
+    id: 'scoped', active_backend: 'her-v3', provider: 'deepseek', model: 'deepseek-flash',
+    presentation_status: { engine: 'her-v3', effort: 'high' },
+    allowed_backends: [{ engine: 'her-v2', model: 'role-configured' }],
+    backend_catalogue: { ok: true, backends: { 'her-v3': { available: true, providers: {
+      deepseek: {
+        available: true,
+        models: ['deepseek-flash', 'deepseek-v4-pro'],
+        model_efforts: {
+          'deepseek-flash': ['off', 'high', 'max'],
+          'deepseek-v4-pro': ['off', 'high', 'max'],
+        },
+      },
+      other: { available: true, models: ['no-effort'], model_efforts: { 'no-effort': [] } },
+    } } } },
+  };
+  const view = workbenchConfigAgent(raw);
+  const effective = backendCatalogueForAgent(
+    { 'her-v3': { providers: { unrelated: { available: true, models: ['ungranted'] } } } },
+    view.allowedBackends,
+  );
+  assert.equal(view.allowedBackends[0].engine, 'her-v3');
+  assert.deepEqual(
+    providerModelChoicesForBackend(effective, 'her-v3').map(choice => choice.model),
+    ['deepseek-flash', 'deepseek-v4-pro', 'no-effort'],
+  );
+  assert.deepEqual(effortOptionsForModel(effective, 'her-v3', 'deepseek-v4-pro', {}, 'deepseek'),
+    ['off', 'high', 'max']);
+  assert.deepEqual(effortOptionsForModel(effective, 'her-v3', 'no-effort', {}, 'other'), []);
+  assert.equal(view.presentation_status.effort, 'high');
+  assert.equal(raw.allowed_backends[0].engine, 'her-v2');
+
+  const fixedRole = workbenchConfigAgent({ ...raw, active_backend: 'her-v2', backend_catalogue: undefined });
+  assert.equal(fixedRole.allowedBackends[0].engine, 'her-v2');
+});
+
 for(const catalogue of [undefined,{ok:false,backends:{}},{ok:true,backends:{}},
   {ok:true,backends:{'her-v3':{available:false,providers:{deepseek:{available:true,models:['not-qualified']}}}}}]){
   test('missing or unconfirmed Agent catalogue never becomes a global Provider grant: '+JSON.stringify(catalogue),async()=>{

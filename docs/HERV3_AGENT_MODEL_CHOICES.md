@@ -4,6 +4,8 @@ Existing Agents use the effective Provider/model/effort catalogue owned by HASHI
 
 Workbench deliberately omits the full per-Agent backend catalogue from initial roster/config payloads and omits all selection grants from frequent runtime summaries. The initial projection now keeps only the effective HERV3 Provider choices inside the corresponding `allowedBackends` row. It copies public selection fields, excludes unrelated Engine catalogues and unknown fields, and does not alter HASHI's metadata. An absent, unconfirmed, or unavailable HERV3 catalogue produces no selectable Providers. The current selection remains visible when it cannot be qualified, with model switching disabled.
 
+Some Workers report a legacy `her-v2` declaration alongside an effective `her-v3` catalogue or an active `her-v3` selection. When there is no canonical declaration, Workbench uses the canonical engine for that projected row and takes choices only from the effective per-Agent catalogue. This preserves fixed-role behavior for Agents outside HERV3.
+
 The real AgentPanel uses these compact Agent-specific choices for both Provider/model and exact effort controls. Unavailable or disabled Providers cannot supply choices or effort fallbacks. Existing CLI model opt-ins and legacy fixed-role controls remain unchanged. Selection failures still reconcile to the applied runtime configuration and are never replayed automatically.
 
 This consumer fix does not repair or widen legacy persisted permissions. A legacy configuration repair must recover its intended grants and retain the existing revision/owner checks; missing policy alone is not evidence of the intended models or Providers.

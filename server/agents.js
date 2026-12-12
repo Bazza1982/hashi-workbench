@@ -358,12 +358,18 @@ export function workbenchConfigAgent(agent) {
   const source = normalizeWorkbenchAgentIdentity(agent || {});
   const { backend_catalogue: backendCatalogue, allowed_backends: legacyAllowedBackends, ...rest } = source;
   const allowedBackends = rest.allowedBackends || legacyAllowedBackends || [];
+  const hasCanonicalHer = allowedBackends.some(row => row?.engine === 'her-v3');
+  const hasEffectiveHer = backendCatalogue?.ok === true && Boolean(backendCatalogue.backends?.['her-v3']);
+  const projectsLegacyHer = !hasCanonicalHer && (hasEffectiveHer || activeBackendForAgent(source) === 'her-v3');
   return {
     ...rest,
     // The full catalogue is intentionally absent from roster payloads. HERV3
-    // still needs the owner's per-Agent Provider/model/effort choices.
-    allowedBackends: allowedBackends.map(row => row?.engine === 'her-v3'
-      ? { ...row, providers: compactHerProviders(backendCatalogue) } : row),
+    // Workers may still use her-v2 for the declared HERV3 grant.
+    allowedBackends: allowedBackends.map(row => (
+      row?.engine === 'her-v3' || (projectsLegacyHer && row?.engine === 'her-v2')
+        ? { ...row, engine: 'her-v3', providers: compactHerProviders(backendCatalogue) }
+        : row
+    )),
   };
 }
 
