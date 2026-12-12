@@ -250,6 +250,9 @@ export function chatSendErrorFromResponseBody(body, status) {
     payload = body ? JSON.parse(body) : null;
   } catch {}
   const code = safeString(payload?.error_code || payload?.code);
+  if (code === 'agent_no_internet' && Number(status) === 503) {
+    return new ChatSendError(code, 503, { code });
+  }
   const attachmentRejection = attachmentRejectionDetails(payload, code, status);
   if (attachmentRejection) return new ChatSendError(code, Number(status), attachmentRejection);
   const failureDetail = operationFailureDetails(payload);
@@ -283,6 +286,9 @@ export function chatSendErrorSnapshot(error) {
     ? error.details
     : error;
   const status = Number(error?.status || source.status) || 0;
+  if (code === 'agent_no_internet') {
+    return { code, status: status || 503 };
+  }
   const attachmentRejection = attachmentRejectionDetails(source, code, status);
   if (attachmentRejection) return { code, status, ...attachmentRejection };
   const failureDetail = operationFailureDetails(source.failureDetail);
@@ -369,6 +375,13 @@ export function compatibilitySendErrorText(error, ui = {}) {
   }
   return ui.sendRejectedVersionIncompatible
     || 'The connection is working, but this HASHI version is not compatible with the current Workbench, so the message was not sent. Update and restart HASHI before sending again.';
+}
+
+export function noInternetSendErrorText(error, ui = {}) {
+  const details = chatSendErrorSnapshot(error);
+  if (details?.code !== 'agent_no_internet') return null;
+  return ui.sendFailedNoInternet
+    || 'No internet connection. This agent requires internet access. Switch to a local model (Ollama / HLI) or reconnect to the internet.';
 }
 
 export function admissionSendErrorText(error, ui = {}) {

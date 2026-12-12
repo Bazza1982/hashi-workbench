@@ -46,12 +46,13 @@ function searchable(agent) {
 export function selectControlPanelAgents(
   agents,
   stateMap,
-  { query = '', status = 'all', sort = 'status' } = {},
+  { query = '', status = 'all', sort = 'status', internetReachable = true } = {},
 ) {
   const wanted = String(query || '').trim().toLocaleLowerCase();
-  const statusRank = { active: 0, degraded: 1, stopped: 2, inactive: 3 };
+  const statusRank = { active: 0, starting: 1, no_internet: 2, degraded: 3, stopped: 4, inactive: 5 };
+  const statusOptions = { internetReachable };
   return [...(agents || [])].filter((agent) => {
-    const agentStatus = agentRegistryStatus(agent);
+    const agentStatus = agentRegistryStatus(agent, statusOptions);
     const matchesStatus = status === 'all'
       || status === agentStatus
       || (status === 'active' && agent.isActive && agentStatus !== 'stopped')
@@ -68,8 +69,8 @@ export function selectControlPanelAgents(
         - (controlPanelPreview(stateMap?.[left.id]).time || 0);
       if (delta) return delta;
     }
-    const statusDelta = (statusRank[agentRegistryStatus(left)] ?? 9)
-      - (statusRank[agentRegistryStatus(right)] ?? 9);
+    const statusDelta = (statusRank[agentRegistryStatus(left, statusOptions)] ?? 9)
+      - (statusRank[agentRegistryStatus(right, statusOptions)] ?? 9);
     if (statusDelta) return statusDelta;
     return (left.displayName || left.name || left.id || '')
       .localeCompare(right.displayName || right.name || right.id || '');

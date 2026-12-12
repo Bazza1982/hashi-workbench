@@ -92,6 +92,8 @@ import { createFileLibraryProcessor } from './fileshare_library_processor.js';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createGpuSampler } from './gpu_metrics.js';
+import { createInternetReachabilityProbe } from './internet_reachability.js';
+import { agentRequiresInternet } from '../src/features/agent-registry/agentRegistryPolicy.js';
 import { fileURLToPath } from 'node:url';
 import {
   getAgents,
@@ -1377,6 +1379,23 @@ app.use((req, res, next) => {
 });
 
 const gpuSampler = createGpuSampler();
+const internetReachability = createInternetReachabilityProbe();
+internetReachability.start();
+
+function rejectOfflineCloudChatIfNeeded(res, agentId, text) {
+  if (internetReachability.isReachable()) return false;
+  if (/^\/\S/u.test(String(text || '').trim())) return false;
+  const targetAgent = getEffectiveAgents().find(
+    (entry) => entry.id === agentId || entry.name === agentId,
+  );
+  if (!targetAgent || !agentRequiresInternet(targetAgent)) return false;
+  res.status(503).json({
+    ok: false,
+    error_code: 'agent_no_internet',
+    error: 'No internet connection. This agent requires internet access. Switch to a local model (Ollama / HLI) or reconnect to the internet.',
+  });
+  return true;
+}
 
 function readTranscriptRecent(filePath, limit = 50) {
   if (!fs.existsSync(filePath)) return { messages: [], offset: 0 };
@@ -2852,6 +2871,7 @@ app.post('/api/hashi/connections/:connectionId/diagnostics', express.json({ limi
 
 app.get('/api/runtime-summary', async (_req, res) => {
   res.set('Cache-Control', 'no-store');
+  const internetReachable = internetReachability.isReachable();
   try {
     await fetchBridgeAgents({ forceIdentity: true });
     return res.json({
@@ -2860,6 +2880,7 @@ app.get('/api/runtime-summary', async (_req, res) => {
       runtimeRunId: RUNTIME_RUN_ID,
       sourceCommit: SOURCE_COMMIT,
       sourceBranch: SOURCE_BRANCH,
+      internet_reachable: internetReachable,
       agents: getRuntimeAgentSummaries(),
     });
   } catch (error) {
@@ -2869,6 +2890,7 @@ app.get('/api/runtime-summary', async (_req, res) => {
       runtimeRunId: RUNTIME_RUN_ID,
       sourceCommit: SOURCE_COMMIT,
       sourceBranch: SOURCE_BRANCH,
+      internet_reachable: internetReachable,
       agents: getRuntimeAgentSummaries(),
       warning: String(error.message || error),
     });
@@ -2919,6 +2941,7 @@ app.get('/api/config', async (req, res) => {
   );
   const localOnly = req.query.local_only === '1';
   if (localOnly) res.set('Cache-Control', 'no-store');
+  const internetReachable = internetReachability.isReachable();
   try {
     if (!localOnly) {
       await fetchBridgeAgents({ forceIdentity: true });
@@ -2932,6 +2955,7 @@ app.get('/api/config', async (req, res) => {
       repositoryRoot: REPOSITORY_ROOT,
       sourceCommit: SOURCE_COMMIT,
       sourceBranch: SOURCE_BRANCH,
+      internet_reachable: internetReachable,
       agents: getWorkbenchConfigAgents(),
     });
   } catch (error) {
@@ -2944,6 +2968,7 @@ app.get('/api/config', async (req, res) => {
       repositoryRoot: REPOSITORY_ROOT,
       sourceCommit: SOURCE_COMMIT,
       sourceBranch: SOURCE_BRANCH,
+      internet_reachable: internetReachable,
       agents: getWorkbenchConfigAgents(),
       warning: String(error.message || error),
     });
@@ -4486,6 +4511,7 @@ app.post('/api/chat', upload.any(), chatUploadSizeErrorHandler(MAX_CHAT_UPLOAD_B
       const caption = req.body.caption || '';
       const mediaType = req.body.media_type || '';
       if (!agentId) return res.status(400).json({ error: 'agentId is required' });
+      if (rejectOfflineCloudChatIfNeeded(res, agentId, text || caption)) return;
       if (req.body.path_attachments && req.body.path_attachments !== '[]') {
         const response = target && await chatBridgeRequest('/api/v1/capabilities');
         const capabilities = response?.ok ? await response.json() : null;
@@ -4606,6 +4632,7 @@ app.post('/api/chat', upload.any(), chatUploadSizeErrorHandler(MAX_CHAT_UPLOAD_B
 
     const { agentId, text } = req.body || {};
     if (!agentId || !text) return res.status(400).json({ error: 'agentId and text are required' });
+    if (rejectOfflineCloudChatIfNeeded(res, agentId, text)) return;
 
     debugLog.record('chat.outbound.prepared', {
       agent_id: agentId,
@@ -4910,6 +4937,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     if (shutdownStarted) return;
     shutdownStarted = true;
     fileLibraryCollector.stop();
+    internetReachability.stop();
     hashiSseBridge?.stop();
     hashiAutoDiscovery.stop();
     hashiMdnsDiscovery.stop();

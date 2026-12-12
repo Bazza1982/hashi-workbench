@@ -49,6 +49,7 @@ export default function SimpleLayout({
               variant="simple"
               simpleText={simpleText}
               agent={agent}
+              internetReachable={controller.internetReachable}
               backendCatalogue={backendCatalogue}
               session={sessions[agent.id]}
               state={state}

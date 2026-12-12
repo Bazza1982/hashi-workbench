@@ -38,7 +38,8 @@ import { captureConversationAnchor, restoreConversationAnchor } from './conversa
 import { isShadowAgentAwaitingReply } from '../chat-mode/conversationPolicy.js';
 import chatResourcePolicy from '../../../electron/chat_resource_policy.mjs';
 import EditableAgentIdentity from '../agent-registry/EditableAgentIdentity.jsx';
-import { agentRegistryStatus } from '../agent-registry/agentRegistryPolicy.js';
+import { agentRegistryStatus, agentRequiresInternet } from '../agent-registry/agentRegistryPolicy.js';
+import { getAgentRegistryText } from '../agent-registry/agentRegistryText.js';
 import PinnedMessageBar from './PinnedMessageBar.jsx';
 import ComposerIcon from './ComposerIcon.jsx';
 import { useComposerIme } from './useComposerIme.js';
@@ -63,6 +64,7 @@ import { runtimeConfigurationFromAgent } from '../workbench-runtime/runtimeSelec
 import { activeChatRequestId } from './chatRequestPolicy.js';
 import {
   hchatReplyAuthorLabel,
+  isCommandInput,
   isVoiceTransportOnlyMessage,
   messageActionCapabilities,
   normalizeContentFormat,
@@ -78,11 +80,13 @@ import { playAudioFeedback, unlockAudioFeedback } from '../ui-experience/audioFe
 import { requestActivityDigestPresentation } from './requestActivityDigest.js';
 import { thinkingDisplay } from './requestActivityPresentation.js';
 import {
+  ChatSendError,
   chatSendErrorSnapshot,
   commandDraftRestore,
   admissionSendErrorText,
   commandSendErrorText,
   compatibilitySendErrorText,
+  noInternetSendErrorText,
   transferSendErrorText,
 } from './chatSendError.js';
 import { AttachmentViewer } from './AttachmentViewer.jsx';
@@ -192,6 +196,8 @@ function formatSendError(error, ui = {}) {
   if (error === 'empty') return ui.sendFailedEmpty || '请输入消息或选择附件后再发送。';
   const operationText = operationFailureMessage(error?.details?.failureDetail || error?.failureDetail);
   if (operationText) return operationText;
+  const noInternetText = noInternetSendErrorText(error, ui);
+  if (noInternetText) return noInternetText;
   const admissionText = admissionSendErrorText(error, ui);
   if (admissionText) return admissionText;
   const commandText = commandSendErrorText(error, ui);
@@ -1453,8 +1459,11 @@ export function AgentPanel({
   liveCall = null,
   call = null,
   refreshMode = 'normal',
+  internetReachable = true,
 }) {
   const displayName = agent.displayName || agent.name;
+  const agentStatus = agentRegistryStatus(agent, { internetReachable });
+  const agentStatusText = getAgentRegistryText(language);
   const historyReadOnly = Boolean(historyNavigation?.readOnly || readOnly);
   // Drafts are owned by Workbench and remain editable while the chat backend
   // is unavailable. Archived history remains genuinely read-only.
@@ -2369,6 +2378,10 @@ export function AgentPanel({
       setAttachmentError('reselect');
       return;
     }
+    if (internetReachable === false && agentRequiresInternet(agent) && !isCommandInput(text)) {
+      setSendError(new ChatSendError('agent_no_internet', 503));
+      return;
+    }
     setSendError(null);
     // Resume/create the shared context while this direct user gesture is still
     // active. The accepted-send cue can then play reliably after async I/O.
@@ -2841,7 +2854,11 @@ export function AgentPanel({
       {!simpleMode ? <div className="panel-header">
         <div className="panel-heading-row">
           <div className="title">
-            <span className={`status-dot ${agent.online ? 'green' : 'red'}`} />
+            <span
+              className={`status-dot ${agentStatus === 'active' ? 'green' : agentStatus === 'no_internet' || agentStatus === 'degraded' || agentStatus === 'starting' ? 'yellow' : 'red'}`}
+              title={agentStatusText[agentStatus]}
+              aria-label={agentStatusText[agentStatus]}
+            />
             <div className="chat-agent-identity">
               <EditableAgentIdentity agent={agent} onSave={readOnly ? undefined : onSaveIdentity} ui={ui} connectionId={connectionId} connectionScope={connectionScope} />
               <span className="agent-id" dir="ltr"><code>{agent.id}</code></span>

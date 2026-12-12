@@ -74,6 +74,7 @@ export default function ChatMode({
   call = null,
   refreshMode = 'normal',
   panelLayout = null,
+  internetReachable = true,
 }) {
   const statusText = getAgentRegistryText(language);
   const groupText = getControlPanelText(language);
@@ -558,7 +559,7 @@ export default function ChatMode({
             const chatState = stateMap[agent.id];
             const loadLabel = conversationLoadLabel(chatState, ui, Boolean(preview));
             const isCurrent = activeAgentId === agent.id;
-            const state = agentRegistryStatus(agent);
+            const state = agentRegistryStatus(agent, { internetReachable });
             const time = mobileMessageTime(timestamp, language);
             const unread = unreadByAgent[agent.id];
             const hasUnread = unread?.count > 0;
@@ -583,7 +584,7 @@ export default function ChatMode({
                       <span className="telegram-chat-name" dir="auto">{rowDisplayName}</span>
                       {time ? <time className="telegram-chat-time mobile-chat-time" dateTime={timestamp}>{time}</time> : null}
                       <span className="telegram-chat-state">
-                        <span className={`status-dot ${state === 'active' ? 'green' : state === 'degraded' || state === 'starting' ? 'yellow' : 'red'}`} aria-hidden="true" />
+                        <span className={`status-dot ${state === 'active' ? 'green' : state === 'no_internet' || state === 'degraded' || state === 'starting' ? 'yellow' : 'red'}`} aria-hidden="true" />
                         <span className="telegram-chat-state-label">{statusText[state]}</span>
                       </span>
                     </div>
