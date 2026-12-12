@@ -1,8 +1,18 @@
-// Real Chromium at 1440x700: three composer thumbnails must stay deletable while
-// the conversation keeps whole rows and the input stays complete. The fixture
-// loads the same 23 stylesheets as src/main.jsx: with only eight of them the
-// chat column collapsed to 268px and the panel heading wrapped into three lines,
+// Real Chromium: three composer thumbnails must stay deletable while the
+// conversation keeps whole rows and the input stays complete. The fixture loads
+// the same 23 stylesheets as src/main.jsx: with only eight of them the chat
+// column collapsed to 268px and the panel heading wrapped into three lines,
 // which is what made the earlier numbers unrepresentative.
+//
+// Height budget at 1440px wide, measured against the product stylesheets with a
+// 98px row (message + sender/time line): the transcript gets 344px at 700, 442px
+// at 800, 512px at 900, 576px at 960 and 616px at 1000. Five whole rows need
+// 490px. The 700px window spends 49 (header) + 59 (panel head) + 76 (tray) +
+// 58 (composer) + 40 (controls) + ~66 (padding and gaps) = 348px on chrome, so it
+// can show three whole rows and not five: closing that gap would mean shrinking
+// the row, the thumbnails or hiding sender and time, which the ruling forbids.
+// The 700px case therefore asserts three whole rows, and the original five-row
+// acceptance is pinned at 960px, the shortest window where it actually holds.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
@@ -150,6 +160,24 @@ test('a tall window never crushes the tray into a clipped strip', async () => {
   console.log('TALL ' + JSON.stringify(geo));
   assert.ok(geo.trayHeight >= 60, 'tray height at 900px: ' + geo.trayHeight);
   assert.ok(geo.removeClickable, 'first thumbnail delete is clickable at 900px');
+  await page.close();
+});
+
+test('1440x960 fits the original five whole messages with three thumbnails', async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+  await page.goto(fixture.base + '/');
+  await page.waitForFunction(() => window.fixture && window.fixture.ready);
+  await page.locator('.msg').first().waitFor();
+  await page.locator('input[type=file]').setInputFiles([
+    { name: 'sample-1.png', mimeType: 'image/png', buffer: PNG },
+    { name: 'sample-2.png', mimeType: 'image/png', buffer: PNG },
+    { name: 'sample-3.png', mimeType: 'image/png', buffer: PNG },
+  ]);
+  await page.locator('[data-testid="attachment-tile"]').first().waitFor();
+  await page.waitForTimeout(250);
+  const after = await page.evaluate(geometryScript);
+  assert.ok(after.whole >= 5, 'whole messages ' + after.whole + ' of ' + after.rows);
+  assert.ok(after.trayHeight >= 60, 'tray height at 960px: ' + after.trayHeight);
   await page.close();
 });
 
