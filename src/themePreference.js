@@ -73,9 +73,10 @@ export function persistWorkbenchTheme(
   { storage, logger = console, source = 'unknown' } = {},
 ) {
   const theme = normalizeWorkbenchTheme(value);
-  // A choice made inside the app ends the launch handover's precedence, so the
-  // browser is free to show and store something else.
-  clearRuntimeThemeOverride();
+  // A choice that differs from the launch handover ends its precedence. Persisting
+  // the handover's own value must not: the controller echoes the starting theme
+  // once on mount, and a blocked write there must not drop the override.
+  if (theme !== runtimeThemeOverride) clearRuntimeThemeOverride();
   try {
     resolveStorage(storage)?.setItem(WORKBENCH_THEME_STORAGE_KEY, theme);
     logger.info('[hashi.workbench.theme] applied', {

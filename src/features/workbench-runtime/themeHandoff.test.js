@@ -151,6 +151,10 @@ test('a palette chosen in the app ends the launch theme precedence', () => {
     assert.equal(applyUrlThemeOverride(options), 'teams');
     // The older value is readable and the new write throws: the URL still wins.
     assert.equal(readWorkbenchTheme(blocked, quiet), 'teams');
+    // The controller echoes the starting theme on mount; with storage blocked that
+    // echo must not throw the handover away.
+    persistWorkbenchTheme('teams', { storage: blocked, logger: quiet, source: 'state' });
+    assert.equal(readWorkbenchTheme(blocked, quiet), 'teams');
     persistWorkbenchTheme('cli', { storage: readable, logger: quiet, source: 'state' });
     // Once a person picks a palette, the handover stops shadowing it.
     assert.equal(readWorkbenchTheme(readable, quiet), 'cli');
