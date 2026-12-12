@@ -267,10 +267,6 @@ export function FileLibraryMode({initialLibrary,language='en',agents=[],connecti
       <button type="button" onClick={()=>{setQuery(saved.filters.q||'');applyFilters(saved.filters);}}>{saved.name}</button>
       <button type="button" disabled={offline||busy} aria-label={text.removeView+': '+saved.name} onClick={()=>void perform(()=>shareMutation('/library/views','POST',{id:saved.id,expected_revision:saved.revision,remove:true}))}>×</button></div>)}
     </details>
-    {library.storage?<div className="file-library-storage">
-     <div className="file-library-storage-copy"><span>{text.storage}</span><small>{formatFileBytes(library.storage.managed_bytes)} / {formatFileBytes(library.limits?.storage_bytes||0)}</small></div>
-     <progress max={library.limits?.storage_bytes||1} value={library.storage.managed_bytes||0} aria-label={text.storage}/></div>:null}
-    <small className="file-library-device-size">{text.offlineSize}: {formatFileBytes(deviceFiles.reduce((sum,file)=>sum+file.size,0))}</small>
    </nav>
    <section className="file-library-results" aria-label={text.all}>
     <div className="fileshare-toolbar file-library-toolbar">

@@ -73,9 +73,9 @@ original reference that points into managed storage still reserves those actual 
 Resumable and prepared transfers stay protected across restart. Derived search files,
 metadata, staging and retained managed bytes are included in reported library usage.
 
-Defaults: 8 GiB per uploaded file, 64 GiB of managed uploaded files, four concurrent
+Defaults: 8 GiB per uploaded file, no artificial total storage cap (bounded by host disk space), four concurrent
 uploads, 10,000 entries, a 30-minute upload deadline. Configure positive byte
-limits with `HASHI_WORKBENCH_FILESHARE_MAX_FILE_BYTES` and
+limits with `HASHI_WORKBENCH_FILESHARE_MAX_FILE_BYTES` and optional
 `HASHI_WORKBENCH_FILESHARE_MAX_TOTAL_BYTES`.
 ZIP downloads allow up to 64 files and 2 GiB; archive bytes stream to the response.
 Larger files use individual downloads; this version does not generate ZIP64 archives.

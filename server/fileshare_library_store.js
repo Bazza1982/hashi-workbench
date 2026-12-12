@@ -265,9 +265,13 @@ export class FileLibraryStore extends FileShareStore {
       if(Buffer.byteLength(JSON.stringify(locator))>2048)fail('fileshare_content_invalid');
       return {text:value,locator};
     });
-    const usage=this.storageUsage(index),budget=this.maxTotalBytes-(usage.managed_bytes-usage.derived_bytes)-this.inflightBytes;
-    if(clean.length&&budget<128*1024)fail('fileshare_quota_exceeded',413);
-    this.initialize();this.contentIndex.replace(id,clean,{maxBytes:Math.max(budget,usage.derived_bytes)});
+    let maxBytes;
+    if(this.maxTotalBytes!==null){
+      const usage=this.storageUsage(index),budget=this.maxTotalBytes-(usage.managed_bytes-usage.derived_bytes)-this.inflightBytes;
+      if(clean.length&&budget<128*1024)fail('fileshare_quota_exceeded',413);
+      maxBytes=Math.max(budget,usage.derived_bytes);
+    }
+    this.initialize();this.contentIndex.replace(id,clean,{maxBytes});
     record.content_status=status;record.content_error=error_code?text(error_code,120):null;
     if(status==='ready'||status==='partial'){record.indexed_token=this.contentToken(record);delete record.content_retry_at;}
     else if(status==='failed')record.content_retry_at=new Date(Date.now()+30000).toISOString();

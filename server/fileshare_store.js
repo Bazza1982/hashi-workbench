@@ -6,7 +6,6 @@ import { FILESHARE_ID, fileShareMediaType, fileSharePreviewKind } from '../share
 
 const DEFAULT_STATE = fileURLToPath(new URL('../state/workbench/', import.meta.url));
 const DEFAULT_FILE_BYTES = 8 * 1024 ** 3;
-const DEFAULT_TOTAL_BYTES = 64 * 1024 ** 3;
 // Longer than the upload deadline; live uploads in this process are always protected.
 const RECOVERY_GRACE_MS = 60 * 60 * 1000;
 const activeManagedFiles = new Map();
@@ -33,7 +32,7 @@ export class FileShareStore {
     this.stagingRoot = path.join(this.root, 'staging');
     this.indexPath = path.join(this.root, 'index.json');
     this.maxFileBytes = limit(maxFileBytes ?? env.HASHI_WORKBENCH_FILESHARE_MAX_FILE_BYTES, DEFAULT_FILE_BYTES);
-    this.maxTotalBytes = limit(maxTotalBytes ?? env.HASHI_WORKBENCH_FILESHARE_MAX_TOTAL_BYTES, DEFAULT_TOTAL_BYTES);
+    this.maxTotalBytes = limit(maxTotalBytes ?? env.HASHI_WORKBENCH_FILESHARE_MAX_TOTAL_BYTES, null);
     this.inflightBytes = 0;
     this.activeUploads = 0;
     if (!activeManagedFiles.has(this.root)) activeManagedFiles.set(this.root, new Set());
@@ -161,7 +160,7 @@ export class FileShareStore {
   addRecord(record) {
     const index = this.load();
     if (Object.keys(index.files).length >= 10000) fail('fileshare_limit', 'The file library is full.', 413);
-    if (record.source === 'upload' && this.total(index) + record.size > this.maxTotalBytes) fail('fileshare_quota_exceeded', 'The shared storage limit has been reached.', 413);
+    if (this.maxTotalBytes !== null && record.source === 'upload' && this.total(index) + record.size > this.maxTotalBytes) fail('fileshare_quota_exceeded', 'The shared storage limit has been reached.', 413);
     index.files[record.file_id] = record;
     this.save(index);
     return this.describe(record);
@@ -188,7 +187,7 @@ export class FileShareStore {
         bytes += chunk.length;
         this.inflightBytes += chunk.length;
         if (bytes > this.maxFileBytes) fail('fileshare_too_large', 'This file exceeds the upload limit.', 413);
-        if (this.committedUploadBytes + this.recoveryReservedBytes + this.inflightBytes > this.maxTotalBytes) fail('fileshare_quota_exceeded', 'The shared storage limit has been reached.', 413);
+        if (this.maxTotalBytes !== null && this.committedUploadBytes + this.recoveryReservedBytes + this.inflightBytes > this.maxTotalBytes) fail('fileshare_quota_exceeded', 'The shared storage limit has been reached.', 413);
         await handle.writeFile(chunk);
       }
       if (declaredSize !== undefined && Number(declaredSize) !== bytes) fail('fileshare_upload_incomplete', 'The file upload did not finish.', 400);
