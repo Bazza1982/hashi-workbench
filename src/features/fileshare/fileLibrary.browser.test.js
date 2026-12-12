@@ -98,13 +98,15 @@ test('desktop preview remains beside the results, can expand, and restores the r
  await page.getByRole('button',{name:'Full screen',exact:true}).click();await page.locator('[data-fileshare-cell="A520"]').waitFor();
  await page.keyboard.press('Escape');await page.locator('.file-library-preview-pane').waitFor({state:'detached'});assert.equal(await page.locator('.file-library-mode').evaluate(node=>node.scrollTop),before);
 });
-test('notes edited during playback and nested folder changes are visible on a second device',async t=>{
+test('saved notes stay read-only in details and nested folder changes are visible on a second device',async t=>{
  const page=await open(t);await search(page,'timepoint-needle');await page.getByRole('button',{name:'timed-recording.wav',exact:true}).click();
  await page.getByRole('button',{name:'Play',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('audio').paused);
- await menu(page,'timed-recording.wav');await page.getByRole('button',{name:'Details',exact:true}).click();
- await page.getByRole('textbox',{name:'Notes',exact:true}).fill('shared-note-during-playback');
- const record=store.detail(fixtures.audio.file_id);store.organize(record.file_id,{expected_revision:record.revision,expected_activity_revision:record.activity_revision,playback_position:223});
- await page.getByRole('dialog').getByRole('button',{name:'Save',exact:true}).click();await page.getByRole('dialog').waitFor({state:'detached'});assert.equal(store.detail(record.file_id).notes,'shared-note-during-playback');
+ await menu(page,'timed-recording.wav');
+ const record=store.detail(fixtures.audio.file_id);store.organize(record.file_id,{expected_revision:record.revision,expected_activity_revision:record.activity_revision,notes:'shared-note-during-playback'});
+ await page.reload();await search(page,'timepoint-needle');await menu(page,'timed-recording.wav');await page.getByRole('button',{name:'Details',exact:true}).click();
+ assert.equal(await page.getByRole('textbox',{name:'Notes',exact:true}).count(),0,'details never offers the notes editor');
+ assert.match(await page.getByRole('dialog').innerText(),/shared-note-during-playback/);
+ await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).first().click();await page.getByRole('dialog').waitFor({state:'detached'});
  await page.getByRole('button',{name:/New folder/}).click();await page.getByRole('dialog').getByRole('textbox',{name:'Name',exact:true}).fill('Shared folder');await page.getByRole('dialog').getByRole('button',{name:'Save',exact:true}).click();await page.getByRole('dialog').waitFor({state:'detached'});
  await page.getByRole('button',{name:/New folder/}).click();await page.getByRole('dialog').getByRole('textbox',{name:'Name',exact:true}).fill('Nested folder');
  const parent=store.query().folders.find(row=>row.name==='Shared folder');await page.getByRole('dialog').getByLabel('Parent folder',{exact:true}).selectOption(parent.id);await page.getByRole('dialog').getByRole('button',{name:'Save',exact:true}).click();await page.getByRole('dialog').waitFor({state:'detached'});

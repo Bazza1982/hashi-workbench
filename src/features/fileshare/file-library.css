@@ -451,3 +451,20 @@
   }
   .file-library-mode .file-library-files.is-list .fileshare-actions{grid-column:1 / -1;grid-row:3}
 }
+
+/* FileShare: details is a compact read-only card (2026-12 review) */
+.file-library-detail-name { display: block; margin-bottom: var(--ui-space-2); font-weight: 600; overflow-wrap: anywhere; }
+.file-library-details { grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; }
+.file-library-detail-source { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.file-library-detail-source > span { flex: 0 0 auto; max-width: 100%; white-space: nowrap; }
+.file-library-detail-source time { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-text-secondary); }
+.file-library-detail-source button { flex: none; }
+.file-library-detail-text { white-space: pre-wrap; }
+.file-library-detail-more { margin: var(--ui-space-2) 0 0; color: var(--ui-text-secondary); }
+.fileshare-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-2); }
+.fileshare-dialog-head h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.fileshare-dialog-close { flex: 0 0 auto; width: 44px; height: 44px; min-height: 44px; font-size: 22px; line-height: 1; border: 0; background: transparent; color: var(--ui-text-secondary); }
+
+@media (max-width: 760px) {
+  .fileshare-dialog:has(.file-library-details) { position: fixed; inset: auto 0 0; width: 100%; max-width: 100%; max-height: 50dvh; margin: 0; border-radius: 20px 20px 0 0; box-sizing: border-box; overflow-y: auto; padding-bottom: calc(var(--ui-space-4) + env(safe-area-inset-bottom, 0px)); }
+}
