@@ -1,4 +1,8 @@
-import { resolveWorkbenchThemeId, WORKBENCH_THEME_STORAGE_KEY } from '../../themePreference.js';
+import {
+  resolveWorkbenchThemeId,
+  setRuntimeThemeOverride,
+  WORKBENCH_THEME_STORAGE_KEY,
+} from '../../themePreference.js';
 
 export const WORKBENCH_LANGUAGE_IDS = Object.freeze([
   'ar',
@@ -111,10 +115,13 @@ export function applyUrlThemeOverride({
     if (!raw || !raw.trim()) return null;
     const theme = resolveWorkbenchThemeId(raw);
     if (!theme) return null;
+    // Keep the palette in memory as well: a blocked storage write must not
+    // drop a theme the URL explicitly asked for.
+    setRuntimeThemeOverride(theme);
     try {
       storage?.setItem?.(storageKey, theme);
     } catch {
-      // private mode / storage blocked — URL handoff must not block boot
+      // private mode / storage blocked — the in-memory override still applies
     }
     if (history?.replaceState && location?.pathname) {
       params.delete('theme');

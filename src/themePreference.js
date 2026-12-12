@@ -30,20 +30,37 @@ function resolveStorage(storage) {
   return storage === undefined ? globalThis.localStorage : storage;
 }
 
+/**
+ * Palette handed over for this boot only. A `?theme=` launch writes it before
+ * React mounts, so a blocked localStorage (private mode, quota, managed policy)
+ * still starts in the requested palette instead of the fallback default.
+ */
+let runtimeThemeOverride = null;
+
+export function setRuntimeThemeOverride(value) {
+  runtimeThemeOverride = resolveWorkbenchThemeId(value);
+  return runtimeThemeOverride;
+}
+
+export function clearRuntimeThemeOverride() {
+  runtimeThemeOverride = null;
+}
+
 export function readWorkbenchTheme(storage, logger = console) {
   try {
     const stored = resolveStorage(storage)?.getItem(WORKBENCH_THEME_STORAGE_KEY) || '';
-    const theme = normalizeWorkbenchTheme(stored);
-    if (stored && stored !== theme) {
-      logger.warn('[hashi.workbench.theme] unsupported stored theme; using Dark', {
+    const resolved = resolveWorkbenchThemeId(stored);
+    if (resolved) return resolved;
+    if (stored) {
+      logger.warn('[hashi.workbench.theme] unsupported stored theme; falling back', {
         stored_theme_length: String(stored).length,
-        fallback_theme: theme,
+        fallback_theme: runtimeThemeOverride || WORKBENCH_DEFAULT_THEME,
       });
     }
-    return theme;
+    return runtimeThemeOverride || WORKBENCH_DEFAULT_THEME;
   } catch (error) {
-    logger.error('[hashi.workbench.theme] preference read failed; using Dark', error);
-    return WORKBENCH_DEFAULT_THEME;
+    logger.error('[hashi.workbench.theme] preference read failed; falling back', error);
+    return runtimeThemeOverride || WORKBENCH_DEFAULT_THEME;
   }
 }
 
