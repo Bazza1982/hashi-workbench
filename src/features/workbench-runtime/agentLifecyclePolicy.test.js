@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  AGENT_LIFECYCLE_RECONCILE_INTERVAL_MS,
   agentLifecyclePendingText,
   agentLifecycleReached,
   agentLifecycleResponseOutcome,
@@ -114,4 +115,58 @@ test('reconciliation stops immediately when the authoritative lifecycle reports 
   assert.equal(result.lastError?.code, 'agent_lifecycle_failed');
   assert.match(result.lastError?.message || '', /worker_boot_failed/);
   assert.equal(polls, 1);
+});
+
+test('202 starting creation resolves on the 2nd 1.5s fast poll and stops polling', async () => {
+  assert.equal(AGENT_LIFECYCLE_RECONCILE_INTERVAL_MS, 1_500);
+  assert.equal(
+    agentLifecycleResponseOutcome({ status: 202, ok: true }, { ok: true, lifecycle: { status: 'starting' } }),
+    'pending',
+  );
+  const waits = [];
+  let clock = 0;
+  let polls = 0;
+  const snapshots = [
+    { agents: [{ id: 'nova', is_active: true, online: false, status: 'starting' }] },
+    { agents: [{ id: 'nova', is_active: true, online: true, status: 'online' }] },
+  ];
+  const result = await reconcileAgentLifecycle({
+    agentId: 'nova',
+    targetActive: true,
+    fetchConfig: async () => snapshots[Math.min(polls++, snapshots.length - 1)],
+    wait: async (duration) => {
+      waits.push(duration);
+      clock += duration;
+    },
+    now: () => clock,
+  });
+
+  assert.equal(result.status, 'succeeded');
+  assert.equal(result.attempts, 2);
+  assert.equal(polls, 2);
+  assert.deepEqual(waits, [1_500], 'polls at 1.5s cadence without waiting for the 60s background refresh');
+});
+
+test('reconciliation cancels immediately mid-flight when isCurrent flips false with zero leaked follow-up polls', async () => {
+  let current = true;
+  let polls = 0;
+  let waitCalls = 0;
+  const result = await reconcileAgentLifecycle({
+    agentId: 'nova',
+    targetActive: true,
+    isCurrent: () => current,
+    fetchConfig: async () => {
+      polls += 1;
+      current = false;
+      return { agents: [{ id: 'nova', is_active: true, online: false, status: 'starting' }] };
+    },
+    wait: async () => {
+      waitCalls += 1;
+    },
+    now: () => 0,
+  });
+
+  assert.equal(result.status, 'cancelled');
+  assert.equal(polls, 1);
+  assert.equal(waitCalls, 0, 'must not sleep or schedule another poll after cancellation');
 });

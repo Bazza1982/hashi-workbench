@@ -74,7 +74,7 @@ export default function App() {
     refreshAgents, refreshing, requestTranscriptRefresh, restartAction, restartProgress, pendingRestartReference, recentConversationTimes, runAgentCommand, runCommandInteraction, resumeRestartObservation, saveAgentIdentity, ensureCommandCatalogue,
     selected, selectedAgents, selectedSessions, selectHashiConnection, sendMessage, sendVoiceMessage, sessions, showInactiveAgents,
     unreadByAgent, captureRendered, acknowledgeRendered, markAgentsRead, prepareOutgoingMessage, markPreparedMessageFailed, setLanguage, setLayout, setRefreshMode, setShowInactiveAgents, setTelegramActiveId, setPresentedAgentIds, setTheme, stateMap, system,
-    systemRestartAvailability, telegramActiveId, telegramMirror, theme, toggleAgentActive, ui, updateAgentSelection, loadOlderMessages,
+    systemRestartAvailability, telegramActiveId, telegramMirror, theme, toggleAgentActive, trackAgentLifecycle, ui, updateAgentSelection, loadOlderMessages,
   } = controller;
   const offlineRead = useOfflineRead({ agents, sessions, stateMap, hashi, system, selectedSessions }); const offlineMode = offlineRead.readOnly; const userProfile = useUserProfile();
   const cachedStateMap = useMemo(() => cachedConversationPresentation(stateMap, offlineRead.cachedStateMap, agents, sessions),
@@ -272,6 +272,7 @@ export default function App() {
   const instanceLabel = system?.instance?.name || activeConnection?.display_name || displayConnection?.display_name || displayConnectionId || 'HASHI';
   const runCommand = offlineMode ? undefined : runAgentCommand;
   const toggleActive = offlineMode ? undefined : toggleAgentActive;
+  const trackLifecycle = offlineMode ? undefined : trackAgentLifecycle;
   const saveIdentity = offlineMode ? undefined : saveAgentIdentity;
   const send = offlineMode ? undefined : sendMessage; const sendStarted = offlineMode ? undefined : prepareOutgoingMessage; const sendFailed = offlineMode ? undefined : markPreparedMessageFailed;
   const sendVoice = offlineMode ? undefined : sendVoiceMessage;
@@ -492,7 +493,7 @@ export default function App() {
               onSystemRestart={handleSystemRestart} readOnly={offlineMode}
               showSystemActions={false}
               onSelectionChange={updateAgentSelection}
-              onSaveIdentity={saveIdentity} onToggleActive={toggleActive} onAgentDeleted={handleAgentDeleted}
+              onSaveIdentity={saveIdentity} onToggleActive={toggleActive} onTrackAgentLifecycle={trackLifecycle} onAgentDeleted={handleAgentDeleted}
               connectionId={displayConnectionId} connectionScope={displayScope}
               defaultOpen openAddOnMount={openAddOnMount} presentation="drawer"
               initialAgentId={agentId} initialAction={action}

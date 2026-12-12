@@ -821,6 +821,9 @@ export function useWorkbenchController() {
   // This lets Alice and Bob run concurrently without one invalidating the other.
   const agentLifecycleInFlight = useRef(new Map());
   const agentLifecycleSequence = useRef(0);
+  useEffect(() => () => {
+    agentLifecycleInFlight.current.clear();
+  }, []);
   const systemRestartInFlight = useRef(false);
   const restartTarget = useRef(null);
   const restartReceiptObserver = useRef(null);
@@ -3533,24 +3536,11 @@ export function useWorkbenchController() {
     reportRuntimeEvent('agent_identity_saved');
   }
 
-  async function toggleAgentActive(id, isActive) {
+  function beginLifecycleOperation(id, targetActive) {
     const generation = runtimeGeneration.current;
     const connectionId = activeConnectionRef.current || 'default';
     const endpoint = activeEndpointRef.current || '';
     const identity = connectionViewIdentity(hashi, viewIdentityRef.current);
-    const scopedRemote = Boolean(hashi.active_connection);
-    const invocationScope = scopedRemote ? {
-      connection_id: connectionId,
-      endpoint_fingerprint: fingerprintText(endpoint),
-      authorization_namespace: identity.authorization,
-      authenticated_instance_id: identity.instance,
-    } : null;
-    const scopeComplete = !scopedRemote || (
-      invocationScope.connection_id
-      && endpoint
-      && invocationScope.authorization_namespace
-      && invocationScope.authenticated_instance_id
-    );
     const operationId = `agent-lifecycle-${Date.now()}-${++agentLifecycleSequence.current}`;
     const scopeKey = JSON.stringify([
       connectionId,
@@ -3560,7 +3550,7 @@ export function useWorkbenchController() {
       generation,
       id,
     ]);
-    if (agentLifecycleInFlight.current.has(scopeKey)) return { status: 'busy' };
+    if (agentLifecycleInFlight.current.has(scopeKey)) return null;
     const operation = {
       operationId,
       scopeKey,
@@ -3578,11 +3568,11 @@ export function useWorkbenchController() {
       && identity.authorization === viewIdentityRef.current.authorization
       && identity.instance === viewIdentityRef.current.instance
       && !connectionSelectingRef.current;
-    const lifecycleEntry = (pending, error, targetActive = isActive) => ({
+    const lifecycleEntry = (pending, error, nextTargetActive = targetActive) => ({
       agentId: id,
       pending,
       error,
-      targetActive,
+      targetActive: nextTargetActive,
       operationId,
       scopeKey,
       generation,
@@ -3591,7 +3581,113 @@ export function useWorkbenchController() {
       authorization: identity.authorization,
       instance: identity.instance,
     });
+    const release = () => {
+      if (agentLifecycleInFlight.current.get(scopeKey)?.operationId === operationId) {
+        agentLifecycleInFlight.current.delete(scopeKey);
+      }
+    };
     setLifecycleEntry(id, lifecycleEntry(true, false));
+    return {
+      operationId,
+      scopeKey,
+      generation,
+      connectionId,
+      endpoint,
+      identity,
+      isCurrent,
+      lifecycleEntry,
+      release,
+    };
+  }
+
+  function runLifecycleReconciliation(op, {
+    id,
+    targetActive,
+    fetchConfig,
+    hydrateOnFailure = false,
+  }) {
+    void reconcileAgentLifecycle({
+      agentId: id,
+      targetActive,
+      fetchConfig,
+      isCurrent: op.isCurrent,
+    }).then(async (reconciled) => {
+      if (!op.isCurrent()) return;
+      if (reconciled.status === 'succeeded') {
+        if (reconciled.config?.agents) hydrateAgents(reconciled.config.agents);
+        try { await loadAgents(false); }
+        catch (error) {
+          reportRuntimeEvent('agent_lifecycle_refresh_failed', {
+            exception_type: exceptionType(error),
+          });
+        }
+        if (!targetActive) {
+          setSelected((prev) => prev.filter((agentId) => agentId !== id));
+        }
+        clearLifecycleEntry(id, op.scopeKey);
+        reportRuntimeEvent('agent_lifecycle_reconciled', {
+          target_state: targetActive ? 'active' : 'inactive',
+          attempts: reconciled.attempts,
+        });
+      } else if (reconciled.status === 'cancelled') {
+        clearLifecycleEntry(id, op.scopeKey);
+        reportRuntimeEvent('agent_lifecycle_reconciliation_cancelled', {
+          target_state: targetActive ? 'active' : 'inactive',
+        });
+      } else {
+        if (hydrateOnFailure && reconciled.config?.agents) {
+          hydrateAgents(reconciled.config.agents);
+        }
+        setLifecycleEntry(id, op.lifecycleEntry(false, true));
+        reportRuntimeEvent('agent_lifecycle_change_failed', {
+          status: 0,
+          target_state: targetActive ? 'active' : 'inactive',
+          exception_type: reconciled.lastError ? exceptionType(reconciled.lastError) : 'OutcomeUnknown',
+        });
+      }
+    }).catch((error) => {
+      if (!op.isCurrent()) return;
+      setLifecycleEntry(id, op.lifecycleEntry(false, true));
+      reportRuntimeEvent('agent_lifecycle_change_failed', {
+        status: 0,
+        target_state: targetActive ? 'active' : 'inactive',
+        exception_type: exceptionType(error),
+      });
+    }).finally(() => {
+      op.release();
+    });
+  }
+
+  function trackAgentLifecycle(id, targetActive = true) {
+    if (!id) return { status: 'ignored' };
+    const nextTargetActive = Boolean(targetActive);
+    const op = beginLifecycleOperation(id, nextTargetActive);
+    if (!op) return { status: 'busy' };
+    runLifecycleReconciliation(op, {
+      id,
+      targetActive: nextTargetActive,
+      fetchConfig: () => fetchJson('/api/config'),
+      hydrateOnFailure: true,
+    });
+    return { status: 'pending' };
+  }
+
+  async function toggleAgentActive(id, isActive) {
+    const op = beginLifecycleOperation(id, isActive);
+    if (!op) return { status: 'busy' };
+    const scopedRemote = Boolean(hashi.active_connection);
+    const invocationScope = scopedRemote ? {
+      connection_id: op.connectionId,
+      endpoint_fingerprint: fingerprintText(op.endpoint),
+      authorization_namespace: op.identity.authorization,
+      authenticated_instance_id: op.identity.instance,
+    } : null;
+    const scopeComplete = !scopedRemote || (
+      invocationScope.connection_id
+      && op.endpoint
+      && invocationScope.authorization_namespace
+      && invocationScope.authenticated_instance_id
+    );
     let reconciliationStarted = false;
     const lifecycleRequest = async () => {
       if (!scopeComplete) {
@@ -3631,8 +3727,8 @@ export function useWorkbenchController() {
         reportRuntimeEvent('agent_lifecycle_outcome_unknown', {
           target_state: isActive ? 'active' : 'inactive',
         });
-        void reconcileAgentLifecycle({
-          agentId: id,
+        runLifecycleReconciliation(op, {
+          id,
           targetActive: isActive,
           fetchConfig: async () => {
             const check = await lifecycleRequest();
@@ -3645,60 +3741,16 @@ export function useWorkbenchController() {
             }
             return { agents: check.payload?.agent ? [check.payload.agent] : [] };
           },
-          isCurrent,
-        }).then(async (reconciled) => {
-          if (!isCurrent()) return;
-          if (reconciled.status === 'succeeded') {
-            if (reconciled.config?.agents) hydrateAgents(reconciled.config.agents);
-            try { await loadAgents(false); }
-            catch (error) {
-              reportRuntimeEvent('agent_lifecycle_refresh_failed', {
-                exception_type: exceptionType(error),
-              });
-            }
-            if (!isActive) {
-              setSelected((prev) => prev.filter((agentId) => agentId !== id));
-            }
-            clearLifecycleEntry(id, scopeKey);
-            reportRuntimeEvent('agent_lifecycle_reconciled', {
-              target_state: isActive ? 'active' : 'inactive',
-              attempts: reconciled.attempts,
-            });
-          } else if (reconciled.status === 'cancelled') {
-            clearLifecycleEntry(id, scopeKey);
-            reportRuntimeEvent('agent_lifecycle_reconciliation_cancelled', {
-              target_state: isActive ? 'active' : 'inactive',
-            });
-          } else {
-            setLifecycleEntry(id, lifecycleEntry(false, true));
-            reportRuntimeEvent('agent_lifecycle_change_failed', {
-              status: 0,
-              target_state: isActive ? 'active' : 'inactive',
-              exception_type: reconciled.lastError ? exceptionType(reconciled.lastError) : 'OutcomeUnknown',
-            });
-          }
-        }).catch((error) => {
-          if (!isCurrent()) return;
-          setLifecycleEntry(id, lifecycleEntry(false, true));
-          reportRuntimeEvent('agent_lifecycle_change_failed', {
-            status: 0,
-            target_state: isActive ? 'active' : 'inactive',
-            exception_type: exceptionType(error),
-          });
-        }).finally(() => {
-          if (agentLifecycleInFlight.current.get(scopeKey)?.operationId === operationId) {
-            agentLifecycleInFlight.current.delete(scopeKey);
-          }
         });
         return { status: 'pending' };
       }
-      if (!isCurrent()) return { status: 'cancelled' };
+      if (!op.isCurrent()) return { status: 'cancelled' };
       await loadAgents(false);
-      if (!isCurrent()) return { status: 'cancelled' };
+      if (!op.isCurrent()) return { status: 'cancelled' };
       if (!isActive) {
         setSelected((prev) => prev.filter((agentId) => agentId !== id));
       }
-      clearLifecycleEntry(id, scopeKey);
+      clearLifecycleEntry(id, op.scopeKey);
       reportRuntimeEvent('agent_lifecycle_changed', {
         target_state: isActive ? 'active' : 'inactive',
       });
@@ -3709,15 +3761,12 @@ export function useWorkbenchController() {
         target_state: isActive ? 'active' : 'inactive',
         exception_type: exceptionType(error),
       });
-      if (isCurrent()) {
-        setLifecycleEntry(id, lifecycleEntry(false, true));
+      if (op.isCurrent()) {
+        setLifecycleEntry(id, op.lifecycleEntry(false, true));
       }
       return { status: 'failed', error };
     } finally {
-      if (!reconciliationStarted
-          && agentLifecycleInFlight.current.get(scopeKey)?.operationId === operationId) {
-        agentLifecycleInFlight.current.delete(scopeKey);
-      }
+      if (!reconciliationStarted) op.release();
     }
   }
 
@@ -4911,6 +4960,7 @@ export function useWorkbenchController() {
     telegramMirror,
     theme,
     toggleAgentActive,
+    trackAgentLifecycle,
     ui,
     updateAgentSelection,
   };

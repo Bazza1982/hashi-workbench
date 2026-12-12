@@ -125,6 +125,7 @@ export default function AgentRegistry({
   onSelectionChange,
   onSaveIdentity,
   onToggleActive,
+  onTrackAgentLifecycle,
   onAgentDeleted,
   readOnly = false,
   connectionId = '',
@@ -958,10 +959,13 @@ export default function AgentRegistry({
       await onRefresh?.();
       if (connectionFenceRef.current !== requestFence || addAttemptRef.current !== attempt) return;
       if (startAfter) {
-        const lifecycleStatus = agentCreationLifecycleStatus(payload.lifecycle);
+        const lifecycleStatus = response.status === 202 && !payload.lifecycle
+          ? 'pending'
+          : agentCreationLifecycleStatus(payload.lifecycle);
         if (lifecycleStatus === 'pending') {
           setAddNotice(`${name}: ${agentLifecyclePendingText({ pending: true, targetActive: true }, text)}`);
           setAddNoticeAgentId(name);
+          onTrackAgentLifecycle?.(name, true);
         } else if (lifecycleStatus !== 'succeeded') {
           setAddNotice(text.createStartedFailed);
         }
