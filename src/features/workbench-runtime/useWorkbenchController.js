@@ -148,6 +148,7 @@ import {
   selectAgentRecords,
   systemRestartPlan,
 } from './runtimePolicy.js';
+import { LANGUAGE_STORAGE_KEY } from './launchLanguage.js';
 import {
   DEFAULT_REFRESH_MODE,
   refreshModeActivityDelay,
@@ -190,7 +191,7 @@ import {
 
 const STORAGE_KEY_SELECTED = 'workbench-selected';
 const STORAGE_KEY_ORDER = 'workbench-order';
-const STORAGE_KEY_LANG = 'workbench-lang';
+const STORAGE_KEY_LANG = LANGUAGE_STORAGE_KEY;
 const STORAGE_KEY_LAYOUT = 'workbench-layout';
 const STORAGE_KEY_REFRESH_MODE = 'workbench-refresh-mode';
 const STORAGE_KEY_CHAT_SHOW_INACTIVE = 'workbench-chat-show-inactive';

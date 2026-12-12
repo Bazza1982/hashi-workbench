@@ -5,6 +5,7 @@ import App from './App.jsx';
 import { installUiObservability } from './uiObservability.js';
 import { installUiInteractionOutcomes } from './uiInteractionOutcome.js';
 import { registerWorkbenchServiceWorker } from './features/ui-experience/pwaRegistration.js';
+import { applyLaunchLanguage } from './features/workbench-runtime/launchLanguage.js';
 import { installConnectionGraceFetch } from './features/workbench-runtime/connectionGraceFetch.js';
 import './design-system/tokens.generated.css';
 import './design-system/theme-tokens.css';
@@ -49,6 +50,14 @@ function applyForcedWorkbenchDemoPrefs() {
 }
 
 applyForcedWorkbenchDemoPrefs();
+// A surface that opened us with ?lang=... already asked for that language, so it
+// wins over the saved preference; the query is dropped once it has been read.
+applyLaunchLanguage({
+  search: window.location.search,
+  href: window.location.href,
+  history: window.history,
+  storage: window.localStorage,
+});
 installConnectionGraceFetch();
 installUiObservability();
 installUiInteractionOutcomes();

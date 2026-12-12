@@ -1,7 +1,12 @@
+/**
+ * The friendly name an instance was saved with wins over its internal id; the
+ * uppercased id stays as the fallback so an unnamed instance is still readable.
+ */
 export function backendConnectionDisplayName(connection) {
+  const displayName = String(connection?.display_name || '').trim();
+  if (displayName) return displayName;
   const instanceId = String(connection?.id || '').trim();
-  if (instanceId) return instanceId.toUpperCase();
-  return String(connection?.display_name || '').trim();
+  return instanceId ? instanceId.toUpperCase() : '';
 }
 
 export function backendConnectionStatusText(connection, ui) {
