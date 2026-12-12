@@ -59,8 +59,9 @@
 .vd-dock-actions>:only-child{grid-column:1/-1}
 /* A phone-width panel has no room for the nav and the icon group on one line:
    stack them instead of squeezing the display picker into an unreadable stub. */
-@container (max-width:340px){.vd-dock-primary{grid-template-columns:auto minmax(0,1fr)}
+@container (max-width:315px){.vd-dock-primary{grid-template-columns:auto minmax(0,1fr)}
 .vd-dock-primary>.vd-dock-tools{grid-area:2/1/3/3;justify-self:stretch;gap:var(--vd-ctl-gap)}
+.vd-mode .vd-dock .vd-dock-primary>.vd-dock-tools>.vd-dock-icon-btn,
 .vd-dock-primary>.vd-dock-tools>.vd-dock-icon-btn{flex:1 1 0;width:auto;min-width:0}
 .vd-dock-actions{grid-area:3/1/4/3}}
 .vd-dock-panel .vd-touch-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--vd-ctl-gap)}
@@ -94,12 +95,52 @@
 .vd-mode .vd-dock .vd-dock-tools>.vd-dock-icon-btn,.vd-mode .vd-dock .vd-dock-actions>button,
 .vd-mode .vd-dock .vd-touch-controls>button{box-sizing:border-box;height:var(--vd-ctl-h);min-height:var(--vd-ctl-h)}
 .vd-mode .vd-dock .vd-dock-nav>.vd-display-picker>summary{justify-content:center;padding-block:0;min-width:0}
-.vd-mode.is-touch .vd-dock .vd-dock-pill,.vd-page-fullscreen-shell.is-mobile .vd-dock .vd-dock-pill{height:44px}
-.vd-mode.is-touch .vd-dock .vd-dock-pill button,.vd-page-fullscreen-shell.is-mobile .vd-dock .vd-dock-pill button{min-height:0;height:100%}
-.vd-mode.is-touch .vd-dock,.vd-page-fullscreen-shell.is-mobile .vd-dock{--vd-ctl-h:48px}
-.vd-mode.is-touch .vd-dock .vd-dock-panel .vd-dock-icon-btn,.vd-page-fullscreen-shell.is-mobile .vd-dock .vd-dock-panel .vd-dock-icon-btn,
-.vd-mode.is-touch .vd-dock .vd-dock-panel .vd-dock-move,.vd-page-fullscreen-shell.is-mobile .vd-dock .vd-dock-panel .vd-dock-move{min-height:0;height:var(--vd-ctl-h);width:var(--vd-ctl-h)}
-.vd-mode.is-touch .vd-dock .vd-dock-extra .vd-toolbar,.vd-page-fullscreen-shell.is-mobile .vd-dock .vd-dock-extra .vd-toolbar{flex-wrap:wrap;overflow:visible}
+/* Compact mobile / phone-landscape floating dock: eliminate horizontal bloat and
+   tall multi-line blocks while keeping comfortable 38px finger-friendly tap targets
+   with clear 6px separation so phone users never mis-tap, without shrinking desktop. */
+:is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock{--vd-ctl-h:38px;--vd-ctl-gap:6px}
+:is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-dock-pill{height:38px}
+:is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-dock-pill button{min-height:0;height:100%}
+:is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-dock-toggle{padding:0 10px;gap:6px}
+:is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-dock-panel{max-width:min(340px,88vw);padding:8px;gap:6px;border-radius:12px}
+:is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-dock-nav{gap:4px}
+:is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-dock-nav>button{width:32px;min-width:32px;padding:0;font-size:16px;line-height:1;border-radius:8px}
+:is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-dock-nav>.vd-display-picker>summary{flex-direction:row;align-items:center;justify-content:center;gap:4px;padding:0 20px 0 8px;font-size:13px;line-height:1.2;border-radius:8px;min-width:0}
+:is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-dock-nav>.vd-display-picker>summary>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-dock-nav>.vd-display-picker>summary>small{display:none}
+:is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-dock-nav>.vd-display-picker>summary::after{right:6px;top:50%;transform:translateY(-50%)}
+:is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-dock-nav>.vd-display-picker[open]>summary::after{transform:translateY(-50%) rotate(180deg)}
+:is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-dock-panel .vd-dock-icon-btn{width:34px;height:var(--vd-ctl-h);min-height:var(--vd-ctl-h);padding:0;border-radius:8px}
+:is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-dock-panel .vd-dock-move{width:18px;height:var(--vd-ctl-h);min-height:var(--vd-ctl-h);padding:0}
+:is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock :is(.vd-dock-actions,.vd-touch-controls)>button{padding:0 10px;font-size:13px;line-height:1.15;border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-notices{gap:4px}
+:is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-notices>*{padding:4px 8px;border-radius:6px;font-size:12px;line-height:1.3;min-height:0}
+:is(.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-dock-extra .vd-toolbar{flex-wrap:wrap;overflow:visible}
+
+@media (max-width:600px),(max-height:520px),(pointer:coarse){
+  .vd-mode .vd-dock{--vd-ctl-h:38px;--vd-ctl-gap:6px}
+  .vd-mode .vd-dock .vd-dock-pill{height:38px}
+  .vd-mode .vd-dock .vd-dock-toggle{padding:0 10px;gap:6px}
+  .vd-mode .vd-dock .vd-dock-panel{max-width:min(340px,88vw);padding:8px;gap:6px;border-radius:12px}
+  .vd-mode .vd-dock .vd-dock-nav{gap:4px}
+  .vd-mode .vd-dock .vd-dock-nav>button{width:32px;min-width:32px;padding:0;font-size:16px;line-height:1;border-radius:8px}
+  .vd-mode .vd-dock .vd-dock-nav>.vd-display-picker>summary{flex-direction:row;align-items:center;justify-content:center;gap:4px;padding:0 20px 0 8px;font-size:13px;line-height:1.2;border-radius:8px;min-width:0}
+  .vd-mode .vd-dock .vd-dock-nav>.vd-display-picker>summary>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .vd-mode .vd-dock .vd-dock-nav>.vd-display-picker>summary>small{display:none}
+  .vd-mode .vd-dock .vd-dock-nav>.vd-display-picker>summary::after{right:6px;top:50%;transform:translateY(-50%)}
+  .vd-mode .vd-dock .vd-dock-nav>.vd-display-picker[open]>summary::after{transform:translateY(-50%) rotate(180deg)}
+  .vd-mode .vd-dock .vd-dock-panel .vd-dock-icon-btn{width:34px;height:var(--vd-ctl-h);min-height:var(--vd-ctl-h);padding:0;border-radius:8px}
+  .vd-mode .vd-dock .vd-dock-panel .vd-dock-move{width:18px;height:var(--vd-ctl-h);min-height:var(--vd-ctl-h);padding:0}
+  .vd-mode .vd-dock :is(.vd-dock-actions,.vd-touch-controls)>button{padding:0 10px;font-size:13px;line-height:1.15;border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .vd-mode .vd-dock .vd-notices{gap:4px}
+  .vd-mode .vd-dock .vd-notices>*{padding:4px 8px;border-radius:6px;font-size:12px;line-height:1.3;min-height:0}
+}
+@media (max-height:520px) and (min-width:560px){
+  :is(.vd-mode,.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-dock-panel{max-width:min(336px,52vw)}
+}
+@container (max-width:315px){
+  :is(.vd-mode,.vd-mode.is-touch,.vd-page-fullscreen-shell.is-mobile,.is-mobile .vd-mode) .vd-dock .vd-dock-panel .vd-dock-tools>.vd-dock-icon-btn{flex:1 1 0;width:auto;min-width:0}
+}
 @media (prefers-reduced-motion:no-preference){.vd-dock-toggle:hover,.vd-dock-move:hover{color:var(--ui-text-primary)}}
 .vd-display-card[data-current]{border-color:var(--ui-accent);box-shadow:inset 0 0 0 1px var(--ui-accent)}.vd-display-name{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 6px;font-size:11px;min-width:0}.vd-display-name>span{overflow-wrap:anywhere;min-width:0}.vd-display-name button{min-height:36px;width:36px;flex-shrink:0}.vd-display-sheet .vd-display-name button{min-height:44px;width:44px}.vd-display-rename{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;padding:4px}.vd-display-rename input{width:100%;min-width:0;box-sizing:border-box}.vd-display-rename small{grid-column:1/-1}.vd-display-preview-age{position:absolute;inset-inline-end:4px;bottom:4px;padding:2px 4px;border-radius:3px;background:var(--ui-surface-panel);color:var(--ui-text-secondary);font-size:10px}.vd-display-open{position:relative}.vd-display-picker>summary{flex-direction:column;gap:1px;min-width:104px}.vd-display-picker>summary small{font-size:10px;color:var(--ui-text-secondary)}.vd-display-picker>summary::after{position:absolute;right:5px;top:6px}.vd-display-menu{box-sizing:border-box;width:min(570px,calc(100vw - 28px));min-width:280px;padding:0;display:flex;flex-direction:column;max-height:75dvh;overflow:hidden}.vd-display-menu-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;border-bottom:1px solid var(--ui-border);flex-shrink:0}.vd-display-menu-header button{font-size:22px;width:36px;min-height:36px}.vd-display-menu-body{display:grid;gap:8px;overflow:auto;overscroll-behavior:contain;padding:10px}.vd-display-map{display:block;width:100%;height:130px;background:var(--ui-surface-inset,var(--ui-surface-app));border-radius:6px}.vd-display-map g{cursor:pointer}.vd-display-map rect{fill:var(--ui-surface-panel);stroke:var(--ui-text-secondary);stroke-width:1.5px}.vd-display-map g[aria-pressed=true] rect,.vd-display-map g:focus rect{stroke:var(--ui-accent);stroke-width:3px}.vd-display-map text{fill:var(--ui-text-primary);pointer-events:none}.vd-display-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.vd-display-card{display:flex;flex-direction:column;min-width:0;border:1px solid var(--ui-border);border-radius:7px;overflow:hidden}.vd-display-card label{display:flex;align-items:center;gap:6px;padding:6px;font-size:11px;min-height:32px}.vd-display-card input{flex-shrink:0}.vd-display-card span{overflow-wrap:anywhere;white-space:normal}.vd-display-open{display:flex;align-items:center;justify-content:center;border:0;border-top:1px solid var(--ui-border);border-radius:0;aspect-ratio:16/9;min-width:0;width:100%;padding:0;overflow:hidden;background:var(--ui-surface-inset,var(--ui-surface-app));color:var(--ui-text-primary)}.vd-display-thumbnail{display:block;max-width:100%;max-height:110px;width:100%;height:auto;object-fit:contain;pointer-events:none}.vd-display-placeholder{font-size:13px}.vd-display-preview-hint{margin:0;font-size:11px;color:var(--ui-text-secondary)}dialog.vd-display-sheet{position:fixed;inset:auto 0 0;margin:0;width:100vw;max-width:100vw;min-width:0;max-height:80dvh;border:1px solid var(--ui-border);border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom);background:var(--ui-surface-panel,#182332);color:var(--ui-text-primary)}dialog.vd-display-sheet:not([open]){display:none}dialog.vd-display-sheet::backdrop{background:#0006}.vd-display-sheet button{min-height:44px}.vd-display-sheet .vd-display-map{height:100px}.vd-display-sheet .vd-display-menu-body{min-height:0}.vd-display-sheet .vd-display-actions button{flex:1}.vd-display-sheet .vd-display-card label{min-height:36px}
 
