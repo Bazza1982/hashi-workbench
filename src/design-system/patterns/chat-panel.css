@@ -2332,8 +2332,10 @@
     margin-bottom: 2px;
   }
   /* One agent, one line per message: the author row is noise once the window is
-     this short, and dropping it is what buys the fifth whole message. */
-  .chat .msg-header {
+     this short, and dropping it is what buys the fifth whole message.  The
+     archived receipt is the exception: its only way into the body lives in that
+     row (AgentPanel's chat-archived-receipt), so the rule must spare it. */
+  .chat .msg-header:not(:has(.chat-archived-receipt)) {
     display: none;
   }
 }
