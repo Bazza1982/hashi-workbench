@@ -186,7 +186,7 @@ export default function App() {
     ? 'supervision'
     : view;
   const chatPanelLayout = useChatPanelLayout();
-  const announcements = useAnnouncementBoard({ enabled: renderedView !== 'simple' });
+  const announcements = useAnnouncementBoard({ enabled: renderedView !== 'simple', language });
   const footerMessages = useMemo(() => {
     const warnings = [...(system?.bridge?.warnings || [])];
     if (rebootRemoteCatchUpProblem(restartProgress)) {
