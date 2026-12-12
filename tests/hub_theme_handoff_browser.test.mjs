@@ -149,10 +149,13 @@ test('a standalone build answers 404 once and the reporter stops', async () => {
   await page.unroute('**/__hub/preferences');
 });
 
-test('applies the launch theme when storage refuses the write', async () => {
+test('applies the launch theme over an older stored one when the write refuses', async () => {
   const isolated = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   try {
     await isolated.addInitScript(() => {
+      // An older palette is already stored and readable, and the write of the new
+      // one will throw: the launch handover still has to win.
+      localStorage.setItem('workbench-theme', 'dark');
       Storage.prototype.setItem = function blockWrite() {
         throw new Error('storage blocked');
       };
@@ -171,7 +174,7 @@ test('applies the launch theme when storage refuses the write', async () => {
       };
     });
     assert.equal(seen.applied, 'teams');
-    assert.equal(seen.stored, null);
+    assert.equal(seen.stored, 'dark');
     assert.equal(seen.search, '?keep=1');
     assert.match(seen.classes, /theme-teams/);
     assert.equal(seen.surface.toLowerCase(), '#f5f5f7');
