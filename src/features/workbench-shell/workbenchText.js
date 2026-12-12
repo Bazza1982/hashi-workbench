@@ -1412,8 +1412,8 @@ const SYSTEM_RESTART_TEXT = Object.freeze({
 const HASHI_CONNECTION_TEXT = Object.freeze({
   en: Object.freeze({
     workbenchEdition: 'Workbench',
-    hashiConnectionLabel: 'Backend',
-    hashiConnectionTitle: 'Select a backend',
+    hashiConnectionLabel: 'Instance',
+    hashiConnectionTitle: 'Select an instance',
     hashiOffline: 'Offline design',
     backendGatewayUnavailable: 'Gateway unavailable',
     backendGatewayReady: 'Instance online · Workbench ready',
@@ -1520,8 +1520,8 @@ const HASHI_CONNECTION_TEXT = Object.freeze({
   }),
   ja: Object.freeze({
     workbenchEdition: 'Workbench',
-    hashiConnectionLabel: 'バックエンド',
-    hashiConnectionTitle: 'バックエンドを選択',
+    hashiConnectionLabel: 'インスタンス',
+    hashiConnectionTitle: 'インスタンスを選択',
     hashiOffline: 'オフライン設計',
     backendGatewayUnavailable: 'ゲートウェイ未準備',
     backendGatewayReady: 'インスタンスはオンライン · Workbench 接続済み',
@@ -1658,8 +1658,8 @@ const HASHI_CONNECTION_TEXT = Object.freeze({
   }),
   zh: Object.freeze({
     workbenchEdition: 'Workbench',
-    hashiConnectionLabel: '后台',
-    hashiConnectionTitle: '选择后台',
+    hashiConnectionLabel: '实例',
+    hashiConnectionTitle: '选择实例',
     hashiOffline: '离线设计',
     backendGatewayUnavailable: '网关未就绪',
     backendGatewayReady: '实例在线 · Workbench 已就绪',
@@ -1794,8 +1794,8 @@ const HASHI_CONNECTION_TEXT = Object.freeze({
   }),
   'zh-tw': Object.freeze({
     workbenchEdition: 'Workbench',
-    hashiConnectionLabel: '後台',
-    hashiConnectionTitle: '選擇後台',
+    hashiConnectionLabel: '實例',
+    hashiConnectionTitle: '選擇實例',
     hashiOffline: '離線設計',
     backendGatewayUnavailable: '閘道尚未就緒',
     backendGatewayReady: '執行個體在線 · Workbench 已就緒',
