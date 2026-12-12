@@ -9,6 +9,10 @@ import {
   mergeSwitchReceipt,
   isSupervisionPath,
   SUPERVISION_SWITCHES,
+  summariseReport,
+  SUPERVISION_REPORTS,
+  reportFailure,
+  policyAlertsOf,
 } from './supervisionPolicy.js';
 
 const text = { instanceManaged: 'Managed', instancePeer: 'Peer', instanceStatusUnknown: 'State not reported', controlEventAt: 'When' };
@@ -59,9 +63,9 @@ test('managed control keeps reported enforcement and leaves missing control unkn
   });
 });
 
-test('an administrator gets all four tabs', () => {
+test('an administrator gets all five tabs, reports included', () => {
   const model = normalizeSupervision({ role: 'administrator' }, text);
-  assert.deepEqual(supervisionTabs(model), ['overview', 'instances', 'configuration', 'control']);
+  assert.deepEqual(supervisionTabs(model), ['overview', 'instances', 'configuration', 'control', 'activity']);
 });
 
 test('an instance row without a reported state says so instead of guessing', () => {
@@ -147,4 +151,135 @@ test('a switch write sends the switch name at the top level, as HASHI expects', 
   }
   assert.equal(seen.length, 1);
   assert.deepEqual(seen[0].body, { administration: false });
+});
+
+test('a summary becomes report counts and only the policy kinds worth a look', () => {
+  const report = summariseReport({
+    event_count: 12,
+    event_counts: { heartbeat: 8, receipt: 2, state_modified: 1, clock_skew: 1 },
+    queued: { count: 3 },
+    managed_instances: 2,
+    received: { 'inst-a': 4, 'inst-b': 1 },
+    generated_at: '2026-12-12T00:00:00Z',
+    level: 'standard',
+  }, 604800);
+  assert.equal(report.ok, true);
+  assert.equal(report.windowSeconds, 604800);
+  assert.equal(report.eventCount, 12);
+  assert.equal(report.queuedCount, 3);
+  assert.equal(report.managedInstances, 2);
+  assert.equal(report.receivedTotal, 5);
+  // Counters are not violations: the summary has no authorised event source.
+  assert.equal(report.policySourceAvailable, false);
+  assert.equal(report.violations, undefined);
+});
+
+// The reviewed scenario: event_counts carries local lifetime counters
+// (clock_skew, state_modified) recorded long ago while the window received
+// nothing. Those counters are never cut by occurrence time, so presenting them
+// as this window's alerts is exactly the false alarm that was reported.
+test('lifetime local counters never surface as this window policy alerts', () => {
+  const report = summariseReport({
+    event_counts: {
+      'task.completed': 12,
+      'agent.started': 4,
+      'task.failed': 3,
+      'instance.online': 1,
+      clock_skew: 6,
+      state_modified: 2,
+    },
+    received: {},
+    received_window_seconds: 604800,
+    received_coverage: { counted: 0, window_seconds: 604800, oldest_epoch: null },
+  }, 604800);
+  assert.equal(report.policySourceAvailable, false);
+  assert.equal(report.violations, undefined);
+  // A counted zero from the backend stays visible; it is not the same as "no source".
+  assert.equal(report.coverageReported, true);
+  assert.deepEqual(report.receivedCoverage, { counted: 0, windowSeconds: 604800, oldestEpoch: null });
+});
+
+test('the receipt coverage the summary reports is carried through', () => {
+  const report = summariseReport({
+    received: { a: 2, b: 1 },
+    received_window_seconds: 604800,
+    received_coverage: { counted: 3, window_seconds: 604800, oldest_epoch: 1796428800 },
+  }, 86400);
+  assert.deepEqual(report.receivedCoverage, { counted: 3, windowSeconds: 604800, oldestEpoch: 1796428800 });
+});
+
+test('a summary without coverage reports an empty one, never a made-up number', () => {
+  const report = summariseReport({ received: { a: 1 } }, 604800);
+  assert.deepEqual(report.receivedCoverage, { counted: 0, windowSeconds: 604800, oldestEpoch: null });
+  // Nothing was reported, which the surface shows differently from a counted zero.
+  assert.equal(report.coverageReported, false);
+});
+
+test('a counted zero keeps its window instead of reading as unreported', () => {
+  const report = summariseReport({
+    received: {},
+    received_coverage: { counted: 0, window_seconds: 604800, oldest_epoch: null },
+  }, 604800);
+  assert.equal(report.coverageReported, true);
+  assert.deepEqual(report.receivedCoverage, { counted: 0, windowSeconds: 604800, oldestEpoch: null });
+});
+
+test('a summary with routine kinds only reports no policy events', () => {
+  const report = summariseReport({ event_counts: { heartbeat: 5, receipt: 1 } }, 86400);
+  assert.equal(report.policySourceAvailable, false);
+  assert.equal(report.eventCount, 0);
+});
+
+test('a body that is not a summary is reported as unread rather than as zero risk', () => {
+  const report = summariseReport('nope', 86400);
+  assert.equal(report.ok, false);
+  assert.equal(report.coverageReported, false);
+  assert.equal(report.policySourceAvailable, false);
+});
+
+test('an unrecognised kind never becomes a policy alert', () => {
+  const report = summariseReport({ event_counts: { ['x'.repeat(80)]: 1, heartbeat: 2 } }, 86400);
+  assert.equal(report.policySourceAvailable, false);
+});
+
+// A refusal and a broken link look different to the person reading the report.
+test('a refused report is told apart from a broken link', () => {
+  assert.deepEqual(reportFailure({ code: 'not_authenticated', status: 401 }), {
+    unauthorised: true,
+    code: 'supervision_unauthorised',
+  });
+  assert.equal(reportFailure({ code: 'supervision_forbidden', status: 403 }).unauthorised, true);
+  const broken = reportFailure({ code: 'supervision_upstream_unavailable', status: 502 });
+  assert.equal(broken.unauthorised, false);
+  assert.equal(broken.code, 'supervision_upstream_unavailable');
+  const offline = reportFailure(new Error('offline'));
+  assert.equal(offline.unauthorised, false);
+  assert.equal(offline.code, 'supervision_unavailable');
+});
+
+// The alert entry draws from the occurrence-time list and nothing else.
+test('policy alerts keep the deviation kinds, with their own occurrence time', () => {
+  const raw = {
+    event_counts: { 'task.completed': 30, 'agent.started': 12, clock_skew: 3 },
+    policy_events: [
+      { kind: 'task.completed', occurred_at: 1796400000 },
+      { kind: 'clock_skew', occurred_at: 1796410000, instance: 'inst-a' },
+      { kind: 'state_modified', occurred_at: 1796420000, instance: 'inst-b' },
+      { kind: 'agent.started', occurred_at: 1796430000 },
+      { kind: 'clock_skew', occurred_at: 'not-a-number' },
+    ],
+  };
+  const report = summariseReport(raw, 604800);
+  assert.equal(report.policySourceAvailable, true);
+  assert.deepEqual(report.policyAlerts.map((alert) => alert.kind), ['state_modified', 'clock_skew']);
+  assert.deepEqual(report.policyAlerts.map((alert) => alert.occurredEpoch), [1796420000, 1796410000]);
+  assert.equal(report.policyAlerts[1].instance, 'inst-a');
+  assert.deepEqual(policyAlertsOf(raw).map((alert) => alert.kind), ['state_modified', 'clock_skew']);
+});
+
+test('a summary that never reports policy events is not read as zero alerts', () => {
+  const report = summariseReport({ event_counts: { clock_skew: 4, 'task.failed': 9 } }, 604800);
+  assert.equal(report.policySourceAvailable, false);
+  assert.deepEqual(report.policyAlerts, []);
+  assert.equal(policyAlertsOf({ event_counts: { clock_skew: 4 } }), null);
 });

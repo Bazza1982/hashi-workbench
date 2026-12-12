@@ -156,7 +156,7 @@ export function normalizeSupervision(raw, t = {}) {
 // configuration or control tabs — those are the administrator's surface.
 export function supervisionTabs(model) {
   if (!model || model.readOnly) return ['overview'];
-  return ['overview', 'instances', 'configuration', 'control'];
+  return ['overview', 'instances', 'configuration', 'control', 'activity'];
 }
 
 export function supervisionCounts(model) {
@@ -175,6 +175,111 @@ export function supervisionCounts(model) {
 export function isSupervisionPath(path) {
   const value = text(path, 200);
   return value === '/supervision' || value.startsWith('/supervision?');
+}
+
+// The alert entry needs an authorised source of identifiable policy events
+// (docs/HASHI_SUPERVISION_M3.md:126-130). The summary supplies aggregate counters
+// only: its event_counts mixes local events with counts of reports it received,
+// and the local ones (clock_skew, state_modified) are lifetime counters that are
+// never cut by when they happened -- only `received` is filtered by occurrence
+// time (supervision.py:2811-2839). Turning those counters into "violations in
+// this window" is what the review caught, so the surface states the source is
+// unavailable instead, which is distinguishable from a real zero.
+// Policy alerts are the supervision-deviation kinds and nothing else. Ordinary
+// activity (agent.started, task.completed, task.failed, instance.online/offline)
+// is not a violation, and a summary that never reports windowed policy events
+// must not be turned into numbers here.
+export const POLICY_EVENT_KINDS = Object.freeze(['clock_skew', 'state_modified']);
+
+// Codes a refusal can arrive under: HASHI answers 401 not_authenticated, the
+// proxy answers 403 supervision_forbidden, and both mean the same thing here.
+export const UNAUTHORISED_CODES = Object.freeze([
+  'supervision_forbidden',
+  'supervision_unauthorised',
+  'not_authenticated',
+  'unauthorised',
+  'forbidden',
+]);
+
+// One place decides whether a failed read was a refusal or a broken link.
+export function reportFailure(error) {
+  const code = String((error && error.code) || '');
+  const status = Number((error && error.status) || 0);
+  const unauthorised = UNAUTHORISED_CODES.includes(code) || status === 401 || status === 403;
+  return { unauthorised, code: unauthorised ? 'supervision_unauthorised' : (code || 'supervision_unavailable') };
+}
+
+// Occurrence-time policy events, sanitised to kind, instant and instance. A
+// backend that does not expose them yields null, which is not the same as none.
+export function policyAlertsOf(raw) {
+  if (!raw || !Array.isArray(raw.policy_events)) return null;
+  const alerts = [];
+  for (const entry of raw.policy_events) {
+    if (!entry || typeof entry !== 'object') continue;
+    const kind = String(entry.kind || '');
+    if (!POLICY_EVENT_KINDS.includes(kind)) continue;
+    const occurred = Number(entry.occurred_at);
+    if (!Number.isFinite(occurred) || occurred <= 0) continue;
+    alerts.push({ kind, occurredEpoch: Math.floor(occurred), instance: String(entry.instance || '').slice(0, 64) });
+  }
+  alerts.sort((a, b) => b.occurredEpoch - a.occurredEpoch);
+  return alerts.slice(0, 20);
+}
+
+export const SUPERVISION_REPORTS = Object.freeze([
+  { id: 'daily', windowSeconds: 86400, titleKey: 'reportDaily' },
+  { id: 'weekly', windowSeconds: 604800, titleKey: 'reportWeekly' },
+  { id: 'violations', windowSeconds: 604800, titleKey: 'reportViolations' },
+]);
+
+function countOf(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? Math.floor(number) : 0;
+}
+
+// The summary HASHI keeps is counters only. This is what a report needs, and
+// nothing else: no message text, prompts, paths or credentials can come through.
+export function summariseReport(raw, windowSeconds = 86400) {
+  const empty = {
+    ok: false,
+    windowSeconds,
+    level: '',
+    generatedAt: '',
+    eventCount: 0,
+    queuedCount: 0,
+    managedInstances: 0,
+    receivedTotal: 0,
+    receivedCoverage: { counted: 0, windowSeconds, oldestEpoch: null },
+    coverageReported: false,
+    policySourceAvailable: false,
+    policyAlerts: [],
+  };
+  if (!raw || typeof raw !== 'object') return empty;
+  const coverage = raw.received_coverage && typeof raw.received_coverage === 'object' ? raw.received_coverage : {};
+  // A backend that reports coverage says something even when it counted none; one
+  // that never mentions it must not be read as a zero.
+  const coverageReported = Boolean(raw.received_coverage && typeof raw.received_coverage === 'object');
+  const policyAlerts = policyAlertsOf(raw);
+  const oldestEpoch = Number(coverage.oldest_epoch);
+   const received = raw.received && typeof raw.received === 'object' ? Object.values(raw.received) : [];
+  return {
+    ok: true,
+    windowSeconds,
+    level: label(raw.level, 20),
+    generatedAt: text(raw.generated_at, 40),
+    eventCount: countOf(raw.event_count),
+    queuedCount: countOf((raw.queued || {}).count),
+    managedInstances: countOf(raw.managed_instances),
+    receivedTotal: received.reduce((sum, value) => sum + countOf(value), 0),
+    receivedCoverage: {
+      counted: countOf(coverage.counted),
+      windowSeconds: countOf(coverage.window_seconds) || windowSeconds,
+      oldestEpoch: Number.isFinite(oldestEpoch) && oldestEpoch > 0 ? Math.floor(oldestEpoch) : null,
+    },
+    coverageReported,
+    policyAlerts: policyAlerts || [],
+    policySourceAvailable: policyAlerts !== null,
+  };
 }
 
 export default normalizeSupervision;

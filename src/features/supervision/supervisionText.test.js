@@ -74,3 +74,19 @@ test('missing counts never render NaN', () => {
   // omitted so the header cannot claim a fleet number the backend never sent.
   assert.equal(countsLine(text, {}, 0), 'Switches 0/0 · Managed 0');
 });
+
+// The alert entry lists policy kinds only, so its empty state has to say that
+// ordinary task activity is not part of it, in every shipped language.
+test('the empty alert wording says ordinary activity is never listed', () => {
+  const saysActivity = { en: 'task activity', ja: 'タスク活動', 'zh-CN': '任务活动', 'zh-TW': '任務活動' };
+  for (const language of SUPERVISION_LANGUAGES) {
+    const text = getSupervisionText(language);
+    assert.ok(text.reportViolationsEmpty.includes(saysActivity[language]), language + ': ' + text.reportViolationsEmpty);
+    // The source is reported as missing, in this language, and never as a
+    // placeholder list of kinds the backend cannot actually window.
+    assert.ok(text.reportPolicySourceUnavailable.length > 8, language + ': the source is named');
+    assert.equal(text.reportPolicySourceUnavailable.includes('{kinds}'), false, language + ': no kind placeholder');
+    assert.ok(text.reportViolationsUnavailable.includes('{') === false, language + ': no placeholder left');
+    assert.ok(text.reportCoverageUnreported.length > 8, language + ': the unreported coverage wording');
+  }
+});

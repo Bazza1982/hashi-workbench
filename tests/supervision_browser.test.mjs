@@ -324,3 +324,171 @@ test('a successful dispatch never invents a peer count', async () => {
     await context.close();
   }
 });
+
+test('a phone reads a report from the summary and never scrolls sideways', async () => {
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  try {
+    await ready(page);
+    await page.locator('[role="tab"]', { hasText: '活动' }).click();
+    await page.waitForSelector('[data-supervision-panel="activity"]');
+    assert.equal((await page.textContent('[data-report="daily"] .supervision-row-title')).trim(), '日报（24 小时）');
+    await page.click('[data-report-open="daily"]');
+    await page.waitForSelector('[data-report-state="ready"]');
+    assert.equal((await page.textContent('[data-report-fact="events"]')).trim(), '20');
+    assert.equal((await page.textContent('[data-report-fact="queued"]')).trim(), '1');
+    // No entry lists alert rows any more: the summary cannot window policy
+    // events, so aggregate counters never become one (see the alert-entry test).
+    assert.equal(await page.locator('[data-violation-kind]').count(), 0);
+    assert.deepEqual(fixture.summaries.at(-1), { instance: 'A', window: '86400' });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(overflow <= 0, 'the report must not scroll sideways, got ' + overflow);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('an instance that refuses reports says so instead of showing zeros', async () => {
+  const { context, page, errors } = await open({ width: 1280, height: 800 });
+  try {
+    await ready(page);
+    await switchTo(page, 'B');
+    await ready(page);
+    await page.locator('[role="tab"]', { hasText: '活动' }).click();
+    await page.click('[data-report-open="weekly"]');
+    await page.waitForSelector('[data-report-state="unauthorised"]');
+    const shown = await page.textContent('[data-report-state="unauthorised"]');
+    assert.ok(shown.includes('不允许'), shown);
+    assert.equal(await page.locator('[data-report-fact]').count(), 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+// The summary carries ordinary activity beside policy deviations, so the alert
+// entry has to name the source it draws from and leave task traffic out. The
+// weekly report has to show the receipt coverage HASHI reports, and both must
+// follow the instance the console is bound to.
+test('the alert entry names its policy source and never lists ordinary activity', async () => {
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  try {
+    await ready(page);
+    await page.locator('[role="tab"]', { hasText: '活动' }).click();
+    await page.waitForSelector('[data-supervision-panel="activity"]');
+    await page.click('[data-report-open="violations"]');
+    await page.waitForSelector('[data-report-state="ready"]');
+
+    // The fixture answers with local lifetime counters (state_modified included)
+    // and reports for the window: none of that is a windowed policy event, so the
+    // entry must say the source is missing rather than count any of it.
+    const source = (await page.textContent('[data-report-policy-source="unavailable"]')).trim();
+    assert.ok(source.length > 8, source);
+    assert.equal(await page.locator('[data-report-violations="unavailable"]').count(), 1);
+    assert.equal(await page.locator('[data-violation-kind]').count(), 0);
+    // No counters at all on the alert entry: aggregate event_counts is not an alert.
+    assert.equal(await page.locator('[data-report-fact]').count(), 0);
+
+    const body = await page.textContent('[data-report-state="ready"]');
+    for (const label of ['state_modified', 'clock_skew', 'task.completed', 'agent.started', 'task.failed', 'instance.online']) {
+      assert.ok(!body.includes(label), label + ' must never be listed as a policy alert');
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a counted zero keeps its window and an unreported coverage says so', async () => {
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  try {
+    await ready(page);
+    // Z counted nothing: the window still has to be named, next to the zero.
+    await switchTo(page, 'Z');
+    await ready(page);
+    await page.locator('[role="tab"]', { hasText: '活动' }).click();
+    await page.click('[data-report-open="weekly"]');
+    await page.waitForSelector('[data-report-coverage]');
+    assert.equal((await page.textContent('[data-coverage="counted"]')).trim(), '0');
+    assert.equal((await page.textContent('[data-coverage="window"]')).trim(), '最近 7 天');
+    assert.equal(await page.locator('[data-coverage="oldest"]').count(), 0);
+
+    // U never mentions coverage at all, which must not read as a counted zero.
+    await switchTo(page, 'U');
+    await ready(page);
+    await page.locator('[role="tab"]', { hasText: '活动' }).click();
+    await page.click('[data-report-open="weekly"]');
+    await page.waitForSelector('[data-report-coverage="unreported"]');
+    assert.equal(await page.locator('[data-coverage="counted"]').count(), 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('the weekly report shows the receipt coverage and follows the instance', async () => {
+  const { context, page, errors } = await open({ width: 1280, height: 800 });
+  try {
+    await ready(page);
+    await page.locator('[role="tab"]', { hasText: '活动' }).click();
+    await page.click('[data-report-open="weekly"]');
+    await page.waitForSelector('[data-report-coverage]');
+    assert.equal(fixture.summaries.at(-1).window, '604800');
+    assert.equal((await page.textContent('[data-coverage="counted"]')).trim(), '3');
+    assert.equal((await page.textContent('[data-coverage="window"]')).trim(), '最近 7 天');
+    const oldest = (await page.textContent('[data-coverage="oldest"]')).trim();
+    assert.ok(oldest.includes('2026'), 'the earliest received event must be dated, got ' + oldest);
+
+    // B refuses reports: the coverage must not survive the switch.
+    await switchTo(page, 'B');
+    await ready(page);
+    await page.locator('[role="tab"]', { hasText: '活动' }).click();
+    await page.click('[data-report-open="weekly"]');
+    await page.waitForSelector('[data-report-state="unauthorised"]');
+    assert.equal(await page.locator('[data-report-coverage]').count(), 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+// The alert entry reads the occurrence-time policy list and nothing else.
+test('the alert entry lists windowed policy events and never ordinary activity', async () => {
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  try {
+    await ready(page);
+    await switchTo(page, 'P');
+    await page.getByRole('tab', { name: '活动' }).click();
+    await page.click('[data-report-open="violations"]');
+    await page.waitForSelector('[data-report-violations="listed"]');
+    const kinds = await page.$$eval('[data-report-alert]', (nodes) => nodes.map((node) => node.getAttribute('data-report-alert')));
+    assert.deepEqual(kinds, ['state_modified', 'clock_skew']);
+    const body = await page.textContent('[data-report-violations]');
+    for (const label of ['task.completed', 'agent.started']) {
+      assert.ok(!body.includes(label), label + ' must never be listed as a policy alert');
+    }
+    const instants = await page.$$eval('[data-report-alert-at]', (nodes) => nodes.map((node) => node.textContent.trim()));
+    assert.equal(instants.length, 2);
+    assert.ok(instants.every((value) => value.length > 4), 'each alert shows its own instant');
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+// A refusal must not read like a broken link.
+test('a report refused with 401 reads as unauthorised, not as a broken link', async () => {
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  try {
+    await ready(page);
+    await switchTo(page, 'D');
+    await page.getByRole('tab', { name: '活动' }).click();
+    await page.click('[data-report-open="daily"]');
+    await page.waitForSelector('[data-report-state="unauthorised"]');
+    const text = (await page.textContent('[data-report-state="unauthorised"]')).trim();
+    assert.ok(text.length > 0, 'the refusal says something');
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});

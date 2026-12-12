@@ -60,6 +60,7 @@ export async function createSupervisionBrowserFixture() {
   const holds = new Map();
   const reads = [];
   const writes = [];
+  const summaries = [];
   const states = new Map();
   const stateFor = (instance) => {
     if (!states.has(instance)) states.set(instance, snapshot(instance));
@@ -104,6 +105,83 @@ export async function createSupervisionBrowserFixture() {
     const gate = holds.get('state:' + instance);
     if (gate) await gate.promise;
     res.json(stateFor(instance));
+  });
+
+  app.get('/api/v1/supervision/summary', (req, res) => {
+    const instance = String(req.query.instance || '');
+    const window = String(req.query.window || '');
+    summaries.push({ instance, window });
+    // B refuses reports, so the console has an unauthorised state to show.
+    if (instance === 'B') return res.status(403).json({ ok: false, error_code: 'supervision_forbidden' });
+    // D refuses the way HASHI does: 401 with its own not_authenticated code.
+    if (instance === 'D') return res.status(401).json({ ok: false, error_code: 'not_authenticated' });
+    // P exposes the windowed policy events beside ordinary activity.
+    if (instance === 'P') {
+      return res.json({
+        instance,
+        role: 'administrator',
+        level: 'standard',
+        generated_at: '2026-12-12T00:00:00Z',
+        event_counts: { 'task.completed': 30, 'agent.started': 12, clock_skew: 2 },
+        event_count: 44,
+        queued: { count: 0, oldest_age_seconds: 0 },
+        managed_instances: 0,
+        received: {},
+        received_window_seconds: Number(window || 604800),
+        received_coverage: { counted: 0, window_seconds: Number(window || 604800), oldest_epoch: null },
+        policy_events: [
+          { kind: 'task.completed', occurred_at: 1796400000, instance },
+          { kind: 'clock_skew', occurred_at: 1796410000, instance: 'inst-a' },
+          { kind: 'state_modified', occurred_at: 1796420000, instance: 'inst-b' },
+          { kind: 'agent.started', occurred_at: 1796430000, instance },
+        ],
+      });
+    }
+    // Z counted nothing in the window and says so; U predates the coverage field.
+    if (instance === 'Z') {
+      return res.json({
+        instance,
+        role: 'administrator',
+        level: 'standard',
+        generated_at: '2026-12-12T00:00:00Z',
+        event_counts: { heartbeat: 4, clock_skew: 2 },
+        event_count: 6,
+        queued: { count: 0 },
+        managed_instances: 1,
+        received: {},
+        received_window_seconds: Number(window || 86400),
+        received_coverage: { counted: 0, window_seconds: Number(window || 86400), oldest_epoch: null },
+      });
+    }
+    if (instance === 'U') {
+      return res.json({
+        instance,
+        role: 'administrator',
+        level: 'standard',
+        generated_at: '2026-12-12T00:00:00Z',
+        event_counts: { heartbeat: 2 },
+        event_count: 2,
+        queued: { count: 0 },
+        managed_instances: 0,
+        received: {},
+        received_window_seconds: Number(window || 86400),
+      });
+    }
+    return res.json({
+      instance,
+      role: 'administrator',
+      level: 'standard',
+      generated_at: '2026-12-12T00:00:00Z',
+      // Ordinary activity rides along in the same counters, exactly as HASHI
+      // reports it: the alert entry has to leave these out.
+      event_counts: { heartbeat: 6, state_modified: 2, 'task.completed': 9, 'agent.started': 2, 'task.failed': 1 },
+      event_count: 20,
+      queued: { count: 1 },
+      managed_instances: 1,
+      received: { 'inst-a': 3 },
+      received_window_seconds: Number(window || 86400),
+      received_coverage: { counted: 3, window_seconds: Number(window || 86400), oldest_epoch: 1796428800 },
+    });
   });
 
   app.post('/api/v1/supervision/switches', async (req, res) => {
@@ -181,6 +259,7 @@ export async function createSupervisionBrowserFixture() {
     origin,
     reads,
     writes,
+    summaries,
     holdState: async (instance) => { await fetch(origin + '/ctl/hold?key=state:' + instance, { method: 'POST' }); },
     holdWrite: async (sequence) => {
       const key = sequence ? `write:${sequence}` : 'write';
