@@ -129,3 +129,53 @@
   white-space: nowrap;
 }
 .vd-inline-action{margin-inline-start:8px;padding:2px 8px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-surface-inset);color:inherit;font:inherit;cursor:pointer}.vd-inline-action:hover:enabled{background:var(--ui-surface-hover)}
+
+/* ---------------------------------------------------------------------------
+   MOBILE COMPACT CONTROL SURFACE (landscape phones)
+   A 390px-tall screen cannot afford desk-sized chrome: the heading, the control
+   row and a boxed status line used to eat the picture. These overrides only
+   match short viewports, so the desktop panel and portrait layouts keep their
+   existing metrics.
+   --------------------------------------------------------------------------- */
+@media (max-height:520px){
+  .vd-mode.is-touch{padding:4px 6px;gap:3px}
+  /* The touch dock raises its own control height to 48px; bring it down here so
+     every row of the dock shrinks together and stays aligned. */
+  .vd-mode.is-touch .vd-dock{--vd-ctl-h:38px}
+  .vd-mode.is-touch .vd-heading{gap:6px;min-height:36px;padding:0}
+  .vd-mode.is-touch .vd-heading>button{box-sizing:border-box;width:36px;min-width:36px;height:36px;min-height:36px;padding:0}
+  .vd-mode.is-touch .vd-fullscreen-toggle{box-sizing:border-box;width:36px;min-width:36px;height:36px;min-height:36px;padding:0}
+  .vd-mode.is-touch .vd-connection{font-size:10px;line-height:12px}
+  .vd-mode.is-touch .vd-hud{font-size:10px;line-height:1;opacity:.7}
+  .vd-mode.is-touch .vd-touch-controls{gap:6px;flex-wrap:nowrap}
+  .vd-mode.is-touch .vd-touch-controls button{
+    box-sizing:border-box;height:var(--vd-ctl-h);min-height:var(--vd-ctl-h);padding:0 6px;font-size:10px;line-height:calc(var(--vd-ctl-h) - 2px)
+  }
+  .vd-mode.is-touch .vd-quick-actions>button{height:var(--vd-ctl-h);min-height:var(--vd-ctl-h);padding:0 2px;font-size:10px}
+  .vd-mode.is-touch .vd-text-input,
+  .vd-mode.is-touch .vd-shortcut-picker>select{box-sizing:border-box;height:var(--vd-ctl-h);min-height:var(--vd-ctl-h);padding:0 4px;font-size:10px}
+  /* One compact line for the display label; the count becomes a caption. */
+  .vd-mode.is-touch :is(.vd-dock,.vd-heading,.vd-toolbar) .vd-display-picker>summary{
+    box-sizing:border-box;display:flex;flex-wrap:nowrap;height:24px;min-height:24px;max-height:24px;
+    padding:0 6px;font-size:11px;line-height:22px;gap:4px;align-items:center;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+  }
+  .vd-mode.is-touch :is(.vd-dock,.vd-heading,.vd-toolbar) .vd-display-picker>summary>small{
+    font-size:9px;line-height:1;opacity:.72;overflow:hidden;text-overflow:ellipsis
+  }
+  /* Every control in the mode follows the compact height, whatever group it
+     sits in (dock panel, resting row, quick row, icon group). */
+  .vd-mode.is-touch :is(.vd-dock button,.vd-touch-controls button,.vd-quick-actions>button,.vd-dock-icon-btn){
+    box-sizing:border-box;height:var(--vd-ctl-h);min-height:var(--vd-ctl-h);
+    padding:0 10px;font-size:12px;line-height:calc(var(--vd-ctl-h) - 2px);min-width:44px
+  }
+  .vd-mode.is-touch .vd-hint,
+  .vd-mode.is-touch .vd-stage-notices{
+    margin:0;padding:0;border:0;background:none;box-shadow:none;border-radius:0;font-size:10px;line-height:13px
+  }
+  .vd-mode.is-touch .vd-hint:not(:has(button)),
+  .vd-mode.is-touch .vd-stage-notices:not(:has(button)){
+    max-height:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis
+  }
+  .vd-mode.is-touch .vd-stage-notices:empty{display:none}
+}
