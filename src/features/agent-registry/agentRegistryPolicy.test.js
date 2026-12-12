@@ -145,26 +145,15 @@ test('offline send error formatting and slash command exemption work across all 
   assert.equal(isCommandInput('hello cloud agent'), false);
 });
 
-import {
-  allowedBackendsForSubmit,
-  withAllowedBackends,
-} from './agentRegistryPolicy.js';
+import { allowedBackendsForSubmit } from './agentRegistryPolicy.js';
 
 test('allowed backends: nothing extra picked leaves the field out', () => {
   assert.deepEqual(allowedBackendsForSubmit('her-v3', [], ['her-v3', 'codex-cli']), []);
-  const body = { name: 'a', backend: 'her-v3' };
-  assert.deepEqual(withAllowedBackends(body, []), body);
-  assert.equal('allowed_backends' in withAllowedBackends(body, []), false);
 });
 
 test('allowed backends: extras submit with the default backend first', () => {
   const selection = allowedBackendsForSubmit('her-v3', ['codex-cli', 'deepseek-api'], ['her-v3', 'codex-cli', 'deepseek-api']);
   assert.deepEqual(selection, ['her-v3', 'codex-cli', 'deepseek-api']);
-  assert.deepEqual(withAllowedBackends({ name: 'a', backend: 'her-v3' }, selection), {
-    name: 'a',
-    backend: 'her-v3',
-    allowed_backends: ['her-v3', 'codex-cli', 'deepseek-api'],
-  });
 });
 
 test('allowed backends: switching the default keeps it first and drops stale picks', () => {

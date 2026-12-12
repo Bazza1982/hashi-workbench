@@ -157,8 +157,3 @@ export function allowedBackendsForSubmit(defaultBackend, selected, backends) {
   if (!defaultBackend || !extras.length) return [];
   return [defaultBackend, ...extras];
 }
-
-export function withAllowedBackends(body, selection) {
-  if (!Array.isArray(selection) || !selection.length) return body;
-  return { ...body, allowed_backends: [...selection] };
-}
