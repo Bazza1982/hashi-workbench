@@ -6,7 +6,9 @@ import { readWorkbenchTheme } from '../../src/themePreference.js';
 import { createHubPreferencesReporter } from '../../src/features/workbench-runtime/hubPreferences.js';
 
 const override = applyUrlThemeOverride();
-const applied = override || readWorkbenchTheme();
+// main.jsx ignores the return value and the controller reads the preference
+// back; mirror that so a blocked storage write actually shows up here.
+const applied = readWorkbenchTheme();
 const app = document.getElementById('app');
 for (const name of [...app.classList]) {
   if (name.startsWith('theme-')) app.classList.remove(name);

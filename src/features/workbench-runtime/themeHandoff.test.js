@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   applyUrlThemeOverride,
+  clearRuntimeThemeOverride,
+  readWorkbenchTheme,
   WORKBENCH_THEME_STORAGE_KEY,
   resolveWorkbenchThemeId,
 } from '../../themePreference.js';
@@ -68,4 +70,70 @@ test('the storage key is the product one', () => {
   const stored = new Map();
   applyUrlThemeOverride(harness({ search: '?theme=cli', stored }).options);
   assert.equal(stored.get(WORKBENCH_THEME_STORAGE_KEY), 'cli');
+});
+
+test('a blocked storage still applies the theme the URL asked for', () => {
+  const blocked = {
+    getItem() {
+      return null;
+    },
+    setItem() {
+      throw new Error('storage blocked');
+    },
+  };
+  const replaced = [];
+  const options = {
+    search: '?theme=teams&keep=1',
+    storage: blocked,
+    history: { replaceState: (_state, _title, url) => replaced.push(url) },
+    location: { pathname: '/workbench', search: '?theme=teams&keep=1', hash: '' },
+  };
+  try {
+    assert.equal(applyUrlThemeOverride(options), 'teams');
+    assert.deepEqual(replaced, ['/workbench?keep=1']);
+    const quiet = { warn() {}, error() {}, info() {} };
+    // This is the regression: the controller reads the palette back from the
+    // preference layer, so a failed write must not lose the requested theme.
+    assert.equal(readWorkbenchTheme(blocked, quiet), 'teams');
+  } finally {
+    clearRuntimeThemeOverride();
+  }
+});
+
+test('a launch theme never displaces a palette the browser already stored', () => {
+  const storage = {
+    getItem(key) {
+      return key === WORKBENCH_THEME_STORAGE_KEY ? 'bright' : null;
+    },
+    setItem() {
+      throw new Error('storage blocked');
+    },
+  };
+  const options = {
+    search: '?theme=cli',
+    storage,
+    history: { replaceState() {} },
+    location: { pathname: '/workbench', search: '?theme=cli', hash: '' },
+  };
+  try {
+    assert.equal(applyUrlThemeOverride(options), 'cli');
+    const quiet = { warn() {}, error() {}, info() {} };
+    assert.equal(readWorkbenchTheme(storage, quiet), 'bright');
+  } finally {
+    clearRuntimeThemeOverride();
+  }
+});
+
+test('without a launch theme a blocked storage keeps the default', () => {
+  const blocked = {
+    getItem() {
+      return null;
+    },
+    setItem() {
+      throw new Error('storage blocked');
+    },
+  };
+  clearRuntimeThemeOverride();
+  const quiet = { warn() {}, error() {}, info() {} };
+  assert.equal(readWorkbenchTheme(blocked, quiet), 'dark');
 });

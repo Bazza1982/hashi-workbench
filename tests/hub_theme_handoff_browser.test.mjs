@@ -148,3 +148,34 @@ test('a standalone build answers 404 once and the reporter stops', async () => {
   assert.deepEqual(JSON.parse(posts[0]), { theme: 'cli', lang: 'ja' });
   await page.unroute('**/__hub/preferences');
 });
+
+test('applies the launch theme when storage refuses the write', async () => {
+  const isolated = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await isolated.addInitScript(() => {
+      Storage.prototype.setItem = function blockWrite() {
+        throw new Error('storage blocked');
+      };
+    });
+    await isolated.goto(`${base}/probe?theme=teams&keep=1`);
+    await isolated.waitForFunction(() => globalThis.__probe);
+    const seen = await isolated.evaluate(() => {
+      const app = document.getElementById('app');
+      const surface = document.getElementById('surface');
+      return {
+        applied: globalThis.__probe.applied,
+        search: globalThis.__probe.search,
+        stored: globalThis.__probe.stored,
+        classes: [...app.classList].join(' '),
+        surface: getComputedStyle(surface).getPropertyValue('--ui-surface-app').trim(),
+      };
+    });
+    assert.equal(seen.applied, 'teams');
+    assert.equal(seen.stored, null);
+    assert.equal(seen.search, '?keep=1');
+    assert.match(seen.classes, /theme-teams/);
+    assert.equal(seen.surface.toLowerCase(), '#f5f5f7');
+  } finally {
+    await isolated.close();
+  }
+});
