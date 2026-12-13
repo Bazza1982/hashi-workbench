@@ -197,6 +197,7 @@ function explicitlyExcludedFromUnread(message) {
     || message.hasVisibleContent === false
     || message.delivery_class === 'internal'
     || message.deliveryClass === 'internal'
+    || message.channel === 'hchat-reply'
     || PASSIVE_KINDS.has(message.kind)
     || message.kind === 'provisional'
     || (message.source === 'agent_activity.result' && !isFormalBackgroundReport(message))

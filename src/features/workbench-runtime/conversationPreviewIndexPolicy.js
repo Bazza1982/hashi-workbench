@@ -24,6 +24,8 @@ export function normalizeConversationPreviewPayload(payload) {
     previews[id] = {
       indexed: value.indexed === true,
       preview: cleanText(value.preview),
+      receiptOnly: value.receipt_only === true,
+      receiptSender: cleanText(value.receipt_sender, 128) || null,
       role: cleanText(value.role, 32) || null,
       timestamp: time === null ? '' : new Date(time).toISOString(),
       time,
