@@ -19,4 +19,5 @@
 .translation-setup footer { justify-content: flex-end; flex-wrap: wrap; margin-block-start: var(--ui-space-4, 1rem); }
 .translation-setup button { min-block-size: 44px; }
 .translation-direction { margin: 0; color: var(--ui-text-secondary); }
+.translation-direction-hint { margin: var(--ui-space-1, .25rem) 0 var(--ui-space-2, .5rem); font-size: var(--ui-font-size-small, .85rem); color: var(--ui-text-secondary); }
 .live-call-translation-icon svg { inline-size: 3rem; block-size: 3rem; }
