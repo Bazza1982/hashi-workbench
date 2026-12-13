@@ -29,11 +29,14 @@ export function createFileLibrarySourceContext({registry,gateway}) {
     return data;
   };
 }
+const COLLECTION_RETRY_DELAYS = [30_000, 60_000, 120_000, 300_000, 900_000];
+
 /** Server-owned bounded collection. No browser visibility or selected chat dependency. */
 export class FileLibraryCollector {
   constructor({store,registry,gateway,processContent=null,intervalMs=10000,now=Date.now}={}) {
     Object.assign(this,{store,registry,gateway,processContent,intervalMs,now});
     this.stopped=false;this.pending=null;this.controller=new AbortController();
+    this.collectionBackoff=new Map();
   }
   binding(connection) { return fileLibraryConnectionBinding(this.registry,connection); }
   check(context) {
@@ -147,21 +150,36 @@ export class FileLibraryCollector {
     if(this.pending)return this.pending;
     if(this.stopped)return;
     const run=(async()=>{
-      const contexts=new Map();let more=false;
+      const contexts=new Map();
       const connections=this.registry.list().filter(row=>row.enabled);
-        const collected=await Promise.all(connections.map(async connection=>{
-          let context;
-          try {
-            context=await this.context(connection);contexts.set(connection.id,context);
-            return await this.collect(context);
-          } catch(error) {
-            if(this.stopped)return false;
-            const key=context?.key||'connection:'+hash([connection.id,this.binding(connection)]);
-            this.store.syncState(key,{connection_id:connection.id,status:'failed',complete:false,error_code:error.code||'fileshare_source_unavailable'});
-            return false;
-          }
-        }));
-      more=collected.some(Boolean);
+      const enabledIds=new Set(connections.map(connection=>connection.id));
+      for(const id of this.collectionBackoff.keys()) {
+        if(!enabledIds.has(id))this.collectionBackoff.delete(id);
+      }
+      const collected=await Promise.all(connections.map(async connection=>{
+        const previous=this.collectionBackoff.get(connection.id);
+        const retry=previous && previous.binding===this.binding(connection) ? previous : null;
+        if(retry && this.now()<retry.retryAt)return false;
+
+        let context;
+        try {
+          context=await this.context(connection);contexts.set(connection.id,context);
+          const more=await this.collect(context);
+          this.collectionBackoff.delete(connection.id);
+          return more;
+        } catch(error) {
+          if(this.stopped)return false;
+          const binding=context?.binding||this.binding(connection);
+          const step=Math.min((retry?.step??-1)+1,COLLECTION_RETRY_DELAYS.length-1);
+          this.collectionBackoff.set(connection.id,{binding,step,retryAt:this.now()+COLLECTION_RETRY_DELAYS[step]});
+          const key=context?.key||'connection:'+hash([connection.id,binding]);
+          const errorCode=error?.name==='TimeoutError'||error?.code===23
+            ? 'fileshare_source_timeout' : error?.code||'fileshare_source_unavailable';
+          this.store.syncState(key,{connection_id:connection.id,status:'failed',complete:false,error_code:errorCode});
+          return false;
+        }
+      }));
+      const more=collected.some(Boolean);
       const maintenance=(async()=>{await this.indexOne();if(!this.stopped)this.store.sweepTrash(this.now());})();
       await Promise.all([this.takePending(contexts),maintenance]);
       return {more};
