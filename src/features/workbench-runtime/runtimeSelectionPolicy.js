@@ -33,11 +33,25 @@ function assertTarget(actual, expected, providers = null) {
   }
 }
 
+// Only these fields describe the runtime. A catalogue choice also carries display
+// text (`label`, `providerLabel`) that the runtime never echoes back, so comparing
+// it reported a correct switch as runtime_configuration_not_applied.
+const RUNTIME_TARGET_FIELDS = ['engine', 'provider', 'model', 'effort'];
+
+function runtimeTarget(request) {
+  const target = {};
+  for (const key of RUNTIME_TARGET_FIELDS) {
+    if (request && request[key] !== undefined) target[key] = request[key];
+  }
+  return target;
+}
+
 /** Execute one explicit UI selection; transport acknowledgement is never application proof. */
 export async function applyRuntimeSelection({ target, readConfiguration, executeCommand, isCurrent }) {
   // `providers` travels with the selection but is not part of the runtime target:
   // it only tells the Provider identity rule which ids are actually configured.
-  const { providers: authorizedProviders = null, ...selection } = target || {};
+  const { providers: authorizedProviders = null, ...request } = target || {};
+  const selection = runtimeTarget(request);
   if (!isHerV3Backend(selection?.engine)) throw selectionError('runtime_selection_invalid');
   let actual;
   const checkCurrent = () => {
