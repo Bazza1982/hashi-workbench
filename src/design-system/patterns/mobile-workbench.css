@@ -314,9 +314,20 @@
    of leaving an empty status area. A recording, failure, retained recording or
    confirmation keeps its own line and never matches this rule. */
 .app.is-mobile .mobile-page-chat .panel > .voice-status-stack[data-superseded-sent='true']:has(> .voice-recorder-status + .voice-recorder-status) > .voice-recorder-status:first-child { display: none; }
-.app.is-mobile .mobile-page-chat .attachments { grid-row: 7; grid-column: 1 / -1; flex-wrap: nowrap; max-height: 72px; overflow: auto; }
-.app.is-mobile .mobile-page-chat .preview-grid { grid-row: 8; grid-column: 1 / -1; flex-wrap: nowrap; max-height: 88px; overflow: auto; }
-.app.is-mobile .mobile-page-chat .preview-grid img { max-height: 72px; width: auto; object-fit: contain; }
+.app.is-mobile .mobile-page-chat .attachment-tray {
+  grid-row: 7;
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: visible;
+  padding: 8px 8px 4px 0;
+}
+.app.is-mobile .attachment-tray .attachment-tile-remove {
+  width: 22px;
+  height: 22px;
+  min-width: 0;
+  min-height: 0;
+}
 .app.is-mobile .mobile-page-chat .attachment-error { grid-row: 9; grid-column: 1 / -1; margin: var(--ui-space-1) 0; }
 .app.is-mobile .mobile-page-chat .panel > .composer-draft-banner {
   grid-row: 10;
@@ -622,7 +633,7 @@
   .app.is-mobile .mobile-page-chat .panel:not(.composer-expanded) {
     grid-template-rows: var(--short-live, 0px) var(--short-notice, 0px) minmax(64px, 1fr)
       var(--short-question, 0px) var(--short-runtime, 0px) var(--short-voice, 0px)
-      var(--short-attachments, 0px) var(--short-preview, 0px) var(--short-error, 0px)
+      var(--short-attachments, 0px) 0px var(--short-error, 0px)
       var(--short-conflict, 0px) var(--short-queue, 0px) var(--short-command-picker, 0px) auto;
   }
   .app.is-mobile .mobile-page-chat .panel:has(> .live-call-panel-owner:not([hidden])) { --short-live: minmax(0, 0.12fr); }
@@ -642,10 +653,8 @@
     min-height: 0; max-height: min(160px, calc(var(--mobile-viewport-height, 100dvh) * 0.4));
     overflow: auto; margin-block: 0;
   }
-  .app.is-mobile .mobile-page-chat .panel:has(> .attachments:not([hidden])) { --short-attachments: minmax(0, 0.12fr); }
-  .app.is-mobile .mobile-page-chat .panel > .attachments:not([hidden]) { min-height: 0; max-height: 100%; overflow: auto; margin-block: 0; }
-  .app.is-mobile .mobile-page-chat .panel:has(> .preview-grid:not([hidden])) { --short-preview: minmax(0, 0.12fr); }
-  .app.is-mobile .mobile-page-chat .panel > .preview-grid:not([hidden]) { min-height: 0; max-height: 100%; overflow: auto; margin-block: 0; }
+  .app.is-mobile .mobile-page-chat .panel:has(> .attachment-tray:not([hidden])) { --short-attachments: auto; }
+  .app.is-mobile .mobile-page-chat .panel > .attachment-tray:not([hidden]) { min-height: 0; margin-block: 0; }
   .app.is-mobile .mobile-page-chat .panel:has(> .attachment-error:not([hidden])) { --short-error: minmax(0, 0.12fr); }
   .app.is-mobile .mobile-page-chat .panel > .attachment-error:not([hidden]) { min-height: 0; max-height: 100%; overflow: auto; margin-block: 0; }
   .app.is-mobile .mobile-page-chat .panel:has(> .composer-draft-banner:not([hidden])) { --short-conflict: minmax(0, 0.12fr); }

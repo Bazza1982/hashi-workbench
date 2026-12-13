@@ -8,6 +8,7 @@ import { WORKBENCH_UI_TEXT } from '../../src/features/workbench-shell/workbenchT
 import '../../src/design-system/tokens.generated.css';
 import '../../src/design-system/patterns/chat-panel.css';
 import '../../src/design-system/patterns/workbench-header.css';
+import '../../src/design-system/patterns/mobile-workbench.css';
 import '../../src/design-system/patterns/adaptive-workbench.css';
 
 const ui = WORKBENCH_UI_TEXT.en;
@@ -164,6 +165,71 @@ function RegularComposerCase() {
   );
 }
 
+function MobileChatCase() {
+  const [items, setItems] = useState(SEED);
+  const [index, setIndex] = useState(null);
+  return (
+    <div className="app is-mobile" data-theme="light" style={{ display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}>
+      <div className="workbench-screen">
+        <div className="mobile-chat-layout">
+          <div className="mobile-chat-header" data-testid="mobile-chat-header">
+            <button type="button" className="mobile-chat-back" aria-label="Back">‹</button>
+            <div className="mobile-chat-identity">
+              <strong>Chloe (MSI)</strong>
+              <small>Online</small>
+            </div>
+            <button type="button" className="mobile-chat-tools" aria-label="Tools">⋯</button>
+          </div>
+          <div className="telegram-main mobile-page-chat" style={{ display: 'flex', flexDirection: 'column' }}>
+            <div className="panel" data-testid="mobile-chat-panel" style={{ boxSizing: 'border-box' }}>
+              <div className="chat chat-transcript">
+                <div className="msg assistant">
+                  <div className="msg-content">Send me the screenshots and I will check them.</div>
+                </div>
+              </div>
+              {items.length > 0 ? (
+                <AttachmentTray
+                  attachments={items}
+                  ui={ui}
+                  hint=""
+                  onRemove={(id) => setItems((list) => list.filter((item) => item.id !== id))}
+                  onOpen={(next) => setIndex(next)}
+                />
+              ) : null}
+              <div className="composer-field">
+                <textarea
+                  data-testid="composer-input"
+                  rows={2}
+                  defaultValue="Check these 3 screenshots please"
+                />
+              </div>
+              <div className="controls-row">
+                <button type="button" className="attach-btn" aria-label="Attach">+</button>
+                <button type="button" className="send" aria-label="Send">↑</button>
+              </div>
+              {index !== null && items[index] ? (
+                <AttachmentLightbox
+                  attachments={items}
+                  index={index}
+                  ui={ui}
+                  closeLabel={ui.dismissNotice || 'Close'}
+                  onClose={() => setIndex(null)}
+                  onIndex={(next) => setIndex(next)}
+                  onRemove={(id) => {
+                    const remaining = items.length - 1;
+                    setItems((list) => list.filter((item) => item.id !== id));
+                    setIndex(remaining <= 0 ? null : Math.min(index, remaining - 1));
+                  }}
+                />
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const params = new URLSearchParams(window.location.search);
 const root = createRoot(document.getElementById('root'));
 const mode = params.get('case');
@@ -177,6 +243,7 @@ root.render(
   mode === 'shell' ? <ShellCase />
     : mode === 'before' ? <BeforeCase />
       : mode === 'regular' ? <RegularComposerCase />
-        : <TrayCase />,
+        : mode === 'mobile-chat' ? <MobileChatCase />
+          : <TrayCase />,
 );
 window.fixture = { ready: true };
