@@ -270,3 +270,66 @@ test('the presented Run is the active one, else the newest accepted, and the not
   assert.equal(presentationNotice(cancelledTyped, {}), 'chatRequestCancelled',
     'the cancelled typed turn still reports that generation stopped');
 });
+
+test('a stale cancelled request is cleared once a newer message or newer Run lands', () => {
+  // 1) Cancelled turn followed by a scheduled/out-of-band assistant message (no new requestId)
+  const afterScheduledReply = {
+    activeRequestId: null,
+    latestRequestId: 'req-old-cancel',
+    isTyping: false,
+    messages: [
+      { requestId: 'req-old-cancel', role: 'user', content: 'yesterday question' },
+      { role: 'assistant', channel: 'notification', content: '05:07 daily briefing', createdAt: '2026-12-14T05:07:00+11:00' },
+    ],
+    requestPresentations: {
+      'req-old-cancel': { requestId: 'req-old-cancel', phase: 'cancelled', completedAt: Date.parse('2026-12-13T21:00:00+11:00') },
+    },
+  };
+  assert.equal(presentationNotice(afterScheduledReply, {}), '',
+    'a newer assistant reply must supersede the stale cancelled banner');
+
+  // 2) Historical discovery containing an older cancelled Run followed by a newer completed Run
+  const oldCancelledRun = {
+    request_id: 'req-old-cancel', run_id: 'run-old', state: 'cancelled',
+    started_at: '2026-12-13T21:00:00+11:00', completed_at: '2026-12-13T21:00:05+11:00', ...SESSION,
+  };
+  const newerCompletedRun = {
+    request_id: 'req-new-done', run_id: 'run-new', state: 'completed', expects_final: false,
+    started_at: '2026-12-14T05:07:00+11:00', completed_at: '2026-12-14T05:07:10+11:00', ...SESSION,
+  };
+  const reconciled = reconcileTranscriptRequests(
+    { messages: [{ requestId: 'req-old-cancel', role: 'user', content: 'old' }] },
+    { ...SESSION, requests: [oldCancelledRun, newerCompletedRun] },
+  );
+  assert.equal(reconciled.latestRequestId, 'req-new-done');
+  assert.equal(presentationNotice(reconciled, {}), '');
+
+  // 3) Cancelled user prompt rolled out of visible window, but newer timestamped assistant message exists
+  const windowShifted = {
+    activeRequestId: null,
+    latestRequestId: 'req-old-cancel',
+    isTyping: false,
+    messages: [
+      { role: 'assistant', content: 'morning report', createdAt: '2026-12-14T05:07:00+11:00' },
+    ],
+    requestPresentations: {
+      'req-old-cancel': { requestId: 'req-old-cancel', phase: 'cancelled', completedAt: Date.parse('2026-12-13T21:00:00+11:00') },
+    },
+  };
+  assert.equal(presentationNotice(windowShifted, {}), '');
+
+  // 4) Non-visible system receipt after a fresh cancel must NOT hide the cancel notice
+  const cancelWithReceipt = {
+    activeRequestId: null,
+    latestRequestId: 'req-fresh-cancel',
+    isTyping: false,
+    messages: [
+      { requestId: 'req-fresh-cancel', role: 'user', content: 'stop me' },
+      { role: 'assistant', kind: 'system-receipt', content: 'Cancelled' },
+    ],
+    requestPresentations: {
+      'req-fresh-cancel': { requestId: 'req-fresh-cancel', phase: 'cancelled' },
+    },
+  };
+  assert.equal(presentationNotice(cancelWithReceipt, {}), 'chatRequestCancelled');
+});
