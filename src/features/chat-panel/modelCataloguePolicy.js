@@ -144,14 +144,12 @@ export function effortOptionsForModel(catalogue, engine, model, fallback = {}, p
   const row = catalogue?.[engine] || fallback?.[engine] || {};
   if (engine === 'her-v3' && row.providers && typeof row.providers === 'object') {
     const providers = row.providers;
-    let directProvider = provider ? providers[provider] : null;
-    if (provider && !directProvider) {
-      const targetProvider = providerMatchKey(provider);
-      const matchedEntry = Object.entries(providers).find(
-        ([id]) => providerMatchKey(id) === targetProvider,
-      );
-      directProvider = matchedEntry ? matchedEntry[1] : null;
-    }
+    const resolvedProviderId = provider
+      ? (Object.hasOwn(providers, provider)
+        ? provider
+        : resolveProviderKey(Object.keys(providers), provider))
+      : null;
+    const directProvider = resolvedProviderId ? providers[resolvedProviderId] : null;
     const matching = provider
       ? [directProvider].filter(Boolean)
       : Object.values(providers).filter((item) => (
@@ -321,13 +319,36 @@ export function providerMatchKey(value) {
   return PROVIDER_ALIASES.get(normalized) || normalized;
 }
 
+// Resolve a runtime Provider name against the Provider ids configured right here.
+// An exact id always wins; the adapter alias is used only when it singles out
+// exactly one configured Provider, so two Providers that share an adapter keep
+// their own identity and an effort change never lands on the wrong one.
+export function resolveProviderKey(candidateIds, provider) {
+  const exact = String(provider || '').trim().toLowerCase();
+  if (!exact) return null;
+  const ids = (candidateIds || [])
+    .map((id) => String(id || '').trim().toLowerCase())
+    .filter(Boolean);
+  if (ids.includes(exact)) return exact;
+  const folded = providerMatchKey(provider);
+  const matches = [...new Set(ids.filter((id) => providerMatchKey(id) === folded))];
+  return matches.length === 1 ? matches[0] : null;
+}
+
 export function findMatchingProviderModelChoice(choices, provider, model) {
-  const targetProvider = providerMatchKey(provider);
   const targetModel = String(model || '').trim().toLowerCase();
-  if (!targetProvider || !targetModel) return null;
-  return (choices || []).find((choice) => (
-    providerMatchKey(choice?.provider) === targetProvider
-    && String(choice?.model || '').trim().toLowerCase() === targetModel
+  const exactProvider = String(provider || '').trim().toLowerCase();
+  if (!exactProvider || !targetModel) return null;
+  const list = choices || [];
+  const sameModel = (choice) => String(choice?.model || '').trim().toLowerCase() === targetModel;
+  const exact = list.find((choice) => (
+    String(choice?.provider || '').trim().toLowerCase() === exactProvider && sameModel(choice)
+  ));
+  if (exact) return exact;
+  const resolved = resolveProviderKey(list.map((choice) => choice?.provider), provider);
+  if (!resolved) return null;
+  return list.find((choice) => (
+    String(choice?.provider || '').trim().toLowerCase() === resolved && sameModel(choice)
   )) || null;
 }
 
@@ -338,7 +359,7 @@ export function providerModelChoicesForBackend(catalogue, engine) {
     const providerLabel = rawLabel || provider.id;
     const hasExplicitLabel = Boolean(rawLabel && rawLabel !== provider.id);
     for (const model of provider.models) {
-      const key = `${providerMatchKey(provider.id)}\u0000${String(model || '').trim().toLowerCase()}`;
+      const key = `${String(provider.id || '').trim().toLowerCase()}\u0000${String(model || '').trim().toLowerCase()}`;
       const candidate = {
         choice: {
           engine,

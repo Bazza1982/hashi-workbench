@@ -505,7 +505,7 @@ test('the adapter suffix is the same Provider when reading effort options', () =
   assert.deepEqual(effortOptionsForModel(catalogue, 'her-v3', 'm-1', {}, 'OpenAI-Compatible-API'), ['off', 'medium']);
 });
 
-test('one Provider spelled with and without the adapter suffix is listed once', () => {
+test('two Providers that differ only by the adapter suffix keep their own identity', () => {
   const catalogue = {
     'her-v3': {
       providers: {
@@ -514,7 +514,39 @@ test('one Provider spelled with and without the adapter suffix is listed once', 
       },
     },
   };
-  assert.equal(providerModelChoicesForBackend(catalogue, 'her-v3').length, 1);
+  const rows = providerModelChoicesForBackend(catalogue, 'her-v3');
+  assert.deepEqual(rows.map(row => row.provider).sort(), ['openai-compatible', 'openai-compatible-api']);
+});
+
+test('the adapter alias resolves a runtime name only when one Provider matches', () => {
+  const catalogue = {
+    'her-v3': {
+      providers: {
+        'openai-compatible-api': { label: 'OpenAI Compatible API', available: true, models: ['m-1'] },
+      },
+    },
+  };
+  const rows = providerModelChoicesForBackend(catalogue, 'her-v3');
+  assert.equal(rows.length, 1);
+  const choice = findMatchingProviderModelChoice(rows, 'openai-compatible', 'm-1');
+  assert.equal(choice?.provider, 'openai-compatible-api');
+});
+
+test('the matched row and its effort list belong to the same configured Provider', () => {
+  const catalogue = {
+    'her-v3': {
+      providers: {
+        'openai-compatible': { label: 'A', available: true, models: ['m-1'], model_efforts: { 'm-1': ['low'] } },
+        'openai-compatible-api': { label: 'B', available: true, models: ['m-1'], model_efforts: { 'm-1': ['high'] } },
+      },
+    },
+  };
+  const rows = providerModelChoicesForBackend(catalogue, 'her-v3');
+  for (const [runtimeName, expected] of [['openai-compatible', 'low'], ['openai-compatible-api', 'high']]) {
+    const choice = findMatchingProviderModelChoice(rows, runtimeName, 'm-1');
+    assert.equal(choice?.provider, runtimeName);
+    assert.deepEqual(effortOptionsForModel(catalogue, 'her-v3', 'm-1', {}, runtimeName), [expected]);
+  }
 });
 
 test('a custom Provider never merges with its own -api neighbour', () => {
