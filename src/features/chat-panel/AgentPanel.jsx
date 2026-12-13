@@ -1722,6 +1722,7 @@ export function AgentPanel({
   const [selectedModel, setSelectedModel] = useState(initialModel);
   const [selectedEffort, setSelectedEffort] = useState(effectiveConfiguration.effort);
   const [selectedProvider, setSelectedProvider] = useState(effectiveConfiguration.provider);
+  const [selectedProviderId, setSelectedProviderId] = useState(effectiveConfiguration.provider_id);
 
   useLayoutEffect(() => {
     const commitDuration = Math.max(0, uiNow() - renderTimingStarted);
@@ -2711,8 +2712,9 @@ export function AgentPanel({
     }
     setSelectedEffort(effectiveConfiguration.effort);
     setSelectedProvider(effectiveConfiguration.provider);
+    setSelectedProviderId(effectiveConfiguration.provider_id);
   }, [session?.engine, session?.model, session?.effort, agent.activeBackend, agent.engine, agent.model,
-    effectiveConfiguration.effort, effectiveConfiguration.provider, backendCatalogue]);
+    effectiveConfiguration.effort, effectiveConfiguration.provider, effectiveConfiguration.provider_id, backendCatalogue]);
 
   const availableCommands = commands || [];
   const effectiveBackend = agent.activeBackend || session?.engine || agent.engine || '';
@@ -2744,14 +2746,21 @@ export function AgentPanel({
         )),
     [activeBackendKey, agent.allowedBackends, agentBackendCatalogue, backendCatalogue, isHerSelection, isHerV3Selection, selectedModel, supportsBackend],
   );
-  const matchedHerV3Choice = useMemo(
-    () => (isHerV3Selection ? findMatchingProviderModelChoice(modelChoices, selectedProvider, selectedModel) : null),
-    [isHerV3Selection, modelChoices, selectedModel, selectedProvider],
+  const configuredProviderIds = useMemo(
+    () => Object.keys(agentBackendCatalogue['her-v3']?.providers || {}),
+    [agentBackendCatalogue],
   );
-  const resolvedHerV3Provider = matchedHerV3Choice?.provider || selectedProvider;
+  const currentProvider = selectedProviderId || selectedProvider;
+  const matchedHerV3Choice = useMemo(
+    () => (isHerV3Selection ? findMatchingProviderModelChoice(modelChoices, currentProvider, selectedModel, {
+      exact: Boolean(selectedProviderId), providerIds: configuredProviderIds,
+    }) : null),
+    [configuredProviderIds, currentProvider, isHerV3Selection, modelChoices, selectedModel, selectedProviderId],
+  );
+  const resolvedHerV3Provider = matchedHerV3Choice?.provider || currentProvider;
   const resolvedHerV3Model = matchedHerV3Choice?.model || selectedModel;
   const selectedHerV3Value = encodeModelChoice('her-v3', resolvedHerV3Model, resolvedHerV3Provider);
-  const effortOptions = effortOptionsForModel(
+  const effortOptions = isHerV3Selection && selectedProviderId && !matchedHerV3Choice ? [] : effortOptionsForModel(
     agentBackendCatalogue,
     activeBackendKey,
     isHerV3Selection ? resolvedHerV3Model : selectedModel,
@@ -2815,7 +2824,7 @@ export function AgentPanel({
     const choice = decodeModelChoice(value);
     if (!choice || !supportsModel) return;
     if (isHerV3Backend(choice.engine)) {
-      const matchedChoice = findMatchingProviderModelChoice(modelChoices, choice.provider, choice.model);
+      const matchedChoice = findMatchingProviderModelChoice(modelChoices, choice.provider, choice.model, { exact: true });
       if (!choice.provider || !matchedChoice) return;
       await runRuntimeSelection(`/model ${matchedChoice.model}`, {
         engine: matchedChoice.engine,
@@ -2843,6 +2852,7 @@ export function AgentPanel({
   const applyConfirmedConfiguration = (configuration) => {
     setSelectedBackend(configuration.engine);
     setSelectedProvider(configuration.provider);
+    setSelectedProviderId(configuration.provider_id);
     setSelectedModel(configuration.model);
     setSelectedEffort(configuration.effort);
   };
@@ -2853,13 +2863,8 @@ export function AgentPanel({
     setIsApplying(true);
     setRuntimeApplyError(null);
     try {
-      const authorizedProviders = [...new Set(
-        providerModelChoicesForBackend(agentBackendCatalogue, selection?.engine || effectiveBackend || '')
-          .map((choice) => choice?.provider)
-          .filter(Boolean),
-      )];
       const result = await onRunCommand(agent.id, command, {
-        runtimeSelection: { ...selection, providers: authorizedProviders },
+        runtimeSelection: { ...selection, providers: configuredProviderIds },
       });
       if (!mountedRef.current || runtimeScopeRef.current !== scope) return;
       if (!result?.runtimeConfiguration) throw new Error('runtime_configuration_unverified');
@@ -2947,7 +2952,7 @@ export function AgentPanel({
                   >
                     {!matchedHerV3Choice ? (
                       <option value={selectedHerV3Value} disabled>
-                        {selectedProvider ? `${selectedProvider} · ${selectedModel}` : ui.unknownModel}
+                        {currentProvider ? `${currentProvider} · ${selectedModel}` : ui.unknownModel}
                       </option>
                     ) : null}
                     {modelChoices.map(choice => (

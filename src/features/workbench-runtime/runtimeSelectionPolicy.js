@@ -4,8 +4,13 @@ import {
 
 export function runtimeConfigurationFromAgent(agent = {}, session = {}, configuredFallback = false) {
   const engine = agent.active_backend || agent.activeBackend || agent.engine || session.engine || '';
+  const rows = agent.allowedBackends || agent.allowed_backends || [];
+  const herV3 = isHerV3Backend(engine);
+  const herRow = herV3
+    ? rows.find(row => isHerV3Backend(row?.engine)) || rows.find(row => isHerBackend(row?.engine))
+    : null;
   const configured = configuredFallback
-    ? (agent.allowed_backends || agent.allowedBackends || []).find(row => row.engine === engine) || {}
+    ? (herV3 ? herRow : rows.find(row => row?.engine === engine)) || {}
     : {};
   const status = agent.presentation_status || {};
   const effort = Object.hasOwn(status, 'effort') ? status.effort
@@ -14,21 +19,14 @@ export function runtimeConfigurationFromAgent(agent = {}, session = {}, configur
   // Providers that share an adapter answer the same string. The explicit
   // configured id rides on the HERv3 allowed_backends row, which the Workbench
   // projection keeps; read it there instead of guessing from the public name.
-  const rows = agent.allowed_backends || agent.allowedBackends || [];
-  // The server may project the authorised row as `her-v2` or as `her-v3`; both
-  // carry the configured Provider id, and only that id can tell apart two
-  // Providers that share one adapter.
-  const herRow = isHerV3Backend(engine)
-    ? rows.find((row) => row && (isHerBackend(row.engine) || isHerV3Backend(row.engine))) || configured
-    : null;
-  const providerId = String(herRow?.provider_id || herRow?.providerId || '').trim();
+  const providerId = explicitProviderId(herRow);
   const configuration = {
     engine,
-    provider: isHerV3Backend(engine) ? agent.provider || configured.provider || '' : '',
+    provider: herV3 ? agent.provider || configured.provider || '' : '',
     model: agent.model || session.model || configured.model || '',
     effort: normalizeModelEffort(engine, effort),
   };
-  if (isHerV3Backend(engine) && providerId) configuration.provider_id = providerId;
+  if (providerId) configuration.provider_id = providerId;
   return configuration;
 }
 
@@ -50,25 +48,18 @@ function sameExplicitProviderId(left, right) {
 // adapter must never be folded by the alias rule. Old runtimes without the field
 // keep the exact-then-unambiguous-alias rule.
 function providerMatches(actual, expected, providers) {
-  const liveId = explicitProviderId(actual);
-  const want = typeof expected === 'string' ? expected.trim() : explicitProviderId(expected);
-  if (!want) return !liveId;
-  // A live explicit id is authoritative: it may only be confirmed by that same
-  // id. The public adapter name never stands in for it, otherwise two Providers
-  // sharing one adapter would silently accept each other and `/model` would be
-  // applied to the Provider the user did not pick.
-  if (liveId) return sameExplicitProviderId(liveId, want) || sameExplicitProviderId(liveId, explicitProviderId(expected));
-  // Older runtimes do not echo an id; keep the exact-then-unambiguous-alias rule.
-  return sameProviderIdentity(actual?.provider, want, providers);
+  const explicit = explicitProviderId(actual);
+  if (explicit) return sameExplicitProviderId(explicit, expected);
+  return sameProviderIdentity(actual?.provider, expected, providers);
 }
 
 function assertTarget(actual, expected, providers = null) {
   for (const [key, value] of Object.entries(expected)) {
     const normalized = key === 'effort' ? normalizeModelEffort(expected.engine || actual.engine, value) : value;
-    if (key === 'provider' && providerMatches(actual, normalized, providers)) continue;
-    if (actual[key] !== normalized) throw selectionError('runtime_configuration_not_applied', actual);
+    const matches = key === 'provider' ? providerMatches(actual, normalized, providers) : actual[key] === normalized;
+    if (!matches) throw selectionError('runtime_configuration_not_applied', actual);
   }
-  if (isHerV3Backend(actual.engine) && (!actual.provider || !actual.model)) {
+  if (isHerV3Backend(actual.engine) && (!(explicitProviderId(actual) || actual.provider) || !actual.model)) {
     throw selectionError('runtime_configuration_unverified', actual);
   }
 }
@@ -117,13 +108,12 @@ export async function applyRuntimeSelection({ target, readConfiguration, execute
   try {
     await read();
     if (actual.engine !== 'her-v3') await apply('/backend her-v3', { engine: 'her-v3' });
-    // Same identity rule as the catalogue: exact id first, then the documented
-    // `-api` alias. A plain string compare re-sends `/provider` for the unique-alias
-    // case and then fails its own read-back with runtime_configuration_not_applied.
+    // A configured id is authoritative. Older readbacks can still resolve a
+    // public adapter name through the catalogue's unambiguous alias rule.
     if (selection.provider && !providerMatches(actual, selection.provider, authorizedProviders)) {
       await apply(`/provider ${selection.provider}`, { engine: 'her-v3', provider: selection.provider });
     }
-    const provider = selection.provider || actual.provider;
+    const provider = selection.provider || explicitProviderId(actual) || actual.provider;
     if (selection.model && selection.model !== actual.model) {
       await apply(`/model ${selection.model}`, { engine: 'her-v3', provider, model: selection.model });
     }

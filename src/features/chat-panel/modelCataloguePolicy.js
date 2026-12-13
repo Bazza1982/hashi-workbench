@@ -367,17 +367,17 @@ export function sameProviderIdentity(actual, expected, authorized = null) {
   return resolveProviderKey([left], right) === left;
 }
 
-export function findMatchingProviderModelChoice(choices, provider, model) {
+export function findMatchingProviderModelChoice(choices, provider, model, { exact = false, providerIds } = {}) {
   const targetModel = String(model || '').trim().toLowerCase();
   const exactProvider = String(provider || '').trim().toLowerCase();
   if (!exactProvider || !targetModel) return null;
   const list = choices || [];
   const sameModel = (choice) => String(choice?.model || '').trim().toLowerCase() === targetModel;
-  const exact = list.find((choice) => (
+  const direct = list.find((choice) => (
     String(choice?.provider || '').trim().toLowerCase() === exactProvider && sameModel(choice)
   ));
-  if (exact) return exact;
-  const resolved = resolveProviderKey(list.map((choice) => choice?.provider), provider);
+  if (direct || exact) return direct || null;
+  const resolved = resolveProviderKey(providerIds ?? list.map((choice) => choice?.provider), provider);
   if (!resolved) return null;
   const resolvedKey = resolved.toLowerCase();
   return list.find((choice) => (

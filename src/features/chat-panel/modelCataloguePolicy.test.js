@@ -599,6 +599,14 @@ test('a mixed-case catalogue key resolves back to the caller spelling', () => {
   );
 });
 
+test('a disabled configured Provider does not borrow an available alias choice', () => {
+  const choices = [{ provider: 'openai-compatible', model: 'm-1' }];
+  const providerIds = ['openai-compatible', 'openai-compatible-api'];
+  assert.equal(findMatchingProviderModelChoice(choices, 'openai-compatible-api', 'm-1', { providerIds }), null);
+  assert.equal(findMatchingProviderModelChoice(choices, 'openai-compatible-api', 'm-1', { exact: true }), null);
+  assert.equal(findMatchingProviderModelChoice(choices, 'OPENAI-COMPATIBLE', 'm-1', { exact: true }), choices[0]);
+});
+
 test('two identifiers name one Provider only through the documented alias', () => {
   assert.equal(sameProviderIdentity('openai-compatible', 'openai-compatible-api'), true);
   assert.equal(sameProviderIdentity('OpenAI-Compatible-API', 'openai-compatible'), true);

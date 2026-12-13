@@ -24,7 +24,8 @@
       "src/features/chat-mode/chatPanelInteraction.test.js",
       "src/features/chat-mode/chatPanelChatMode.test.js",
       "src/features/chat-panel/office/officePreview.test.js",
-      "src/features/chat-panel/office/attachmentOfficePreview.browser.test.js"
+      "src/features/chat-panel/office/attachmentOfficePreview.browser.test.js",
+      "tests/runtime_provider_selection_browser.test.mjs"
     ]
   },
   "drafts": {
