@@ -408,27 +408,21 @@
   }
 }
 
-/* Short windows keep the conversation, not the chrome: the brand row folds to a
-   single thin line and the toolbar comes back on demand through the toggle. */
+/* Short windows keep the conversation, not the chrome: the toolbar auto-folds
+   only on genuinely short windows (<= 680px) and shows a compact expand toggle
+   only while folded, so normal desktop headers stay completely clean. */
 .header-details-toggle { display: none; }
-@media (max-height: 900px) {
-  /* Specificity: `.app > header` (0,2,1) outranks `header.wb-head` (0,1,1), so the
-     thin padding has to repeat that relationship or it silently loses. */
+@media (max-height: 680px) {
   .app > header.wb-head { padding-block: 4px; margin-bottom: var(--ui-space-2); }
-  /* The brand column stacks the wordmark and the fold toggle: that toggle row
-     alone is the difference between a thin bar and a fat one, so fold the brand
-     into one line. */
   header.wb-head .header-brand {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
     gap: var(--ui-space-3);
   }
-  /* Real sizing, not transform: a scaled logo keeps its layout box, so the bar
-     stayed at 85px while the wordmark merely looked smaller. */
   header.wb-head .header-logo { gap: var(--ui-space-2); }
   header.wb-head .logo-text { font-size: 18px; line-height: 1.25; }
-  header.wb-head .header-details-toggle {
+  header.wb-head[data-details="closed"] .header-details-toggle {
     display: inline-flex;
     align-items: center;
     justify-content: center;

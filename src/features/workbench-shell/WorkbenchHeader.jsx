@@ -123,19 +123,6 @@ export default function WorkbenchHeader({
             title={bridgeOnline ? ui.bridgeOnline : ui.bridgeOffline}>
             <span className={`status-dot ${bridgeDegraded ? 'yellow' : bridgeOnline ? 'green' : 'red'}`} />
           </span>
-          {!mobile && resolvedHubPortalUrl ? (
-            <a
-              href={resolvedHubPortalUrl}
-              rel="noopener noreferrer"
-              className="workbench-hub-return-pill"
-              data-testid="hub-return-pill"
-              aria-label={hubReturnLabel}
-              title={hubReturnLabel}
-            >
-              <span aria-hidden="true">←</span>
-              <span>HASHI Hub</span>
-            </a>
-          ) : null}
         </div>
         <button
           type="button"
@@ -245,6 +232,19 @@ export default function WorkbenchHeader({
               <input id="chat-show-inactive-agents" type="checkbox" checked={showInactiveAgents}
                 onChange={(event) => onShowInactiveAgentsChange?.(event.target.checked)} />
             </span>
+          ) : null}
+          {!mobile && resolvedHubPortalUrl ? (
+            <a
+              href={resolvedHubPortalUrl}
+              rel="noopener noreferrer"
+              className="workbench-hub-return-pill"
+              data-testid="hub-return-pill"
+              aria-label={hubReturnLabel}
+              title={hubReturnLabel}
+            >
+              <span aria-hidden="true">←</span>
+              <span>HASHI Hub</span>
+            </a>
           ) : null}
           {!mobile ? experienceSettings : null}
         </div>

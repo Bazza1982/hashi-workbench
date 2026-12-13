@@ -2326,11 +2326,12 @@
   .attachment-lightbox-nav.is-next { right: 4px; }
 }
 
-/* Runtime row folds on short windows; the gear in the heading row is the way back. */
+/* Runtime row auto-folds only on genuinely short windows (<= 680px); show the
+   expand toggle only while folded so normal desktop chat headers stay clean. */
 .panel-controls-toggle { display: none; }
-@media (max-height: 900px) {
-  .panel-heading-row .panel-controls-toggle,
-  .panel .panel-heading-row .panel-controls-toggle {
+@media (max-height: 680px) {
+  .panel-heading-row[data-controls="closed"] .panel-controls-toggle,
+  .panel .panel-heading-row[data-controls="closed"] .panel-controls-toggle {
     display: inline-flex;
     align-items: center;
     justify-content: center;
