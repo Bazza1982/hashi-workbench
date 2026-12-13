@@ -82,6 +82,7 @@ export function SystemSettingsPanel({
   connectionScope = '',
   autoUpdate,
   onOpenCallSettings = null,
+  hubManaged = false,
 }) {
   const text = getSystemSettingsText(language);
   const value = normalizeRefreshMode(refreshMode);
@@ -128,22 +129,26 @@ export function SystemSettingsPanel({
         </select>
       </label>
       <p className="system-settings-mode-hint">{text[`${value}Hint`]}</p>
-      <div className="system-settings-field system-settings-desktop-field">
-        <span className="system-settings-desktop-copy">
-          <strong>{text.desktopAccess}</strong>
-          <small>{text.desktopAccessHint}</small>
-        </span>
-        <label className="system-settings-switch">
-          <input type="checkbox" role="switch"
-            aria-label={text.desktopAccess}
-            checked={desktop.enabled}
-            disabled={desktopDisabled}
-            onChange={event => void desktop.setEnabled(event.target.checked)} />
-          <span aria-hidden="true" />
-        </label>
-      </div>
-      <p className={`system-settings-mode-hint${desktop.request_error ? ' is-error' : ''}`}
-        role="status">{desktopStatusText(text,desktop)}</p>
+      {!hubManaged ? (
+        <>
+          <div className="system-settings-field system-settings-desktop-field">
+            <span className="system-settings-desktop-copy">
+              <strong>{text.desktopAccess}</strong>
+              <small>{text.desktopAccessHint}</small>
+            </span>
+            <label className="system-settings-switch">
+              <input type="checkbox" role="switch"
+                aria-label={text.desktopAccess}
+                checked={desktop.enabled}
+                disabled={desktopDisabled}
+                onChange={event => void desktop.setEnabled(event.target.checked)} />
+              <span aria-hidden="true" />
+            </label>
+          </div>
+          <p className={`system-settings-mode-hint${desktop.request_error ? ' is-error' : ''}`}
+            role="status">{desktopStatusText(text,desktop)}</p>
+        </>
+      ) : null}
       <div className="system-settings-field system-settings-desktop-field">
         <span className="system-settings-desktop-copy">
           <strong>{text.diagGate}</strong>
@@ -198,7 +203,7 @@ export function SystemSettingsPanel({
       {herProviders ? (
         <HerProviderSettings language={language} settings={herProviders} />
       ) : null}
-      {autoUpdate ? (
+      {!hubManaged && autoUpdate ? (
         <AutoUpdateWindowSettings language={language} settings={autoUpdate} />
       ) : null}
     </div>
@@ -216,6 +221,7 @@ export default function SystemSettings({
   connectionScope = '',
   onCatalogueRefresh = null,
   onOpenCallSettings = null,
+  hubManaged = false,
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const desktop=useRemoteDesktopSettings();
@@ -224,7 +230,7 @@ export default function SystemSettings({
   const diag=useDiagLogGate();
   // The automatic-upgrade window is a Workbench-wide setting: it is read only
   // while the panel is open, so a closed panel never polls the server.
-  const autoUpdate=useAutoUpdateWindow({ enabled: open });
+  const autoUpdate=useAutoUpdateWindow({ enabled: open && !hubManaged });
   const herProviders=useHerProviderSettings({
     connectionId, connectionScope, enabled: open, onCatalogueRefresh,
   });
@@ -267,6 +273,7 @@ export default function SystemSettings({
         herProviders={herProviders}
         autoUpdate={autoUpdate}
         onOpenCallSettings={onOpenCallSettings}
+        hubManaged={hubManaged}
       /> : null}
     </section>
   );

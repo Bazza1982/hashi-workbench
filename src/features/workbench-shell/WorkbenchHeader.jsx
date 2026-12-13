@@ -25,6 +25,7 @@ export default function WorkbenchHeader({
   mobile = false, hidden = false, mobileText = {}, onOpenAgentManagement,
   experienceSettings = null,
   showInactiveAgents = true, onShowInactiveAgentsChange, readOnly = false,
+  hubManaged = false,
 }) {
   useEffect(() => {
     syncBrowserBranding(theme, document, import.meta.env.BASE_URL);
@@ -62,7 +63,8 @@ export default function WorkbenchHeader({
     {mobile ? <><span className="mobile-agent-management-copy"><strong>{sharedFiles.title}</strong><small>{sharedFiles.hint}</small></span>
       <span aria-hidden="true">›</span></> : sharedFiles.title}
   </button>;
-  const remoteDesktopEntry=<button type="button" data-ui-variant="secondary" data-testid="remote-desktop-navigation"
+  const isHubManaged = Boolean(hubManaged || system?.hub_managed);
+  const remoteDesktopEntry = isHubManaged ? null : <button type="button" data-ui-variant="secondary" data-testid="remote-desktop-navigation"
     className="workbench-remote-entry mobile-agent-management-link"
     aria-label={remoteDesktop.title} onClick={()=>onLayoutChange('remote-desktop')}>
     <span className="mobile-agent-management-copy"><strong>{remoteDesktop.title}</strong><small>{remoteDesktop.hint}</small></span>
@@ -180,7 +182,7 @@ export default function WorkbenchHeader({
               <option value="minato">{ui.layoutMinato}</option>
               <option value="blackboard">{ui.layoutBlackboard}</option>
                 <option value="supervision">{ui.layoutSupervision}</option>
-              <option value="remote-desktop">{remoteDesktopText(language).title}</option>
+              {!isHubManaged ? <option value="remote-desktop">{remoteDesktopText(language).title}</option> : null}
               <option value="fileshare">{fileShareText(language).title}</option>
               <option value="workspace">{ui.layoutWorkspace}</option>
             </select>

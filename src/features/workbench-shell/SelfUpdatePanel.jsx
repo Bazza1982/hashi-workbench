@@ -101,7 +101,7 @@ function SelfUpdateDialog({ title, busy, cancelLabel, onCancel, action, children
 // update itself is fine; the retry stops at the first success.
 const ACCEPTED_STATUS_RETRY = { attempts: 5, delayMs: 800 };
 
-export default function SelfUpdatePanel({ ui, readOnly = false, statusRetry = ACCEPTED_STATUS_RETRY }) {
+export default function SelfUpdatePanel({ ui, readOnly = false, hubManaged = false, statusRetry = ACCEPTED_STATUS_RETRY }) {
   const sectionId = useId();
   const [status, setStatus] = useState(null);
   const [tokenInput, setTokenInput] = useState('');
@@ -214,6 +214,7 @@ export default function SelfUpdatePanel({ ui, readOnly = false, statusRetry = AC
   // re-derived, and a completed update is only shown as successful when the
   // sidecar's terminal result says verified === true.
   useEffect(() => {
+    if (hubManaged) return;
     if (!terminal || !terminalRunKey || shownRunKeyRef.current === terminalRunKey) return;
     shownRunKeyRef.current = terminalRunKey;
     if (terminal.kind === 'success') {
@@ -235,7 +236,7 @@ export default function SelfUpdatePanel({ ui, readOnly = false, statusRetry = AC
   // Poll while a server-side update is running. Requests may fail briefly
   // while the server restarts; polling continues with the last known state.
   useEffect(() => {
-    if (!running) return undefined;
+    if (hubManaged || !running) return undefined;
     const id = setInterval(async () => {
       try {
         // A successful read while polling is authoritative: once it reports
@@ -473,6 +474,23 @@ export default function SelfUpdatePanel({ ui, readOnly = false, statusRetry = AC
     && String(status.runtimeSourceCommit).toLowerCase() !== String(status.commit).toLowerCase(),
   );
   const dirtyCount = (status?.trackedChanges?.length || 0) + (status?.untracked?.length || 0);
+
+  if (hubManaged) {
+    return (
+      <section className="self-update-panel" aria-labelledby={sectionId} data-hub-managed="true">
+        <div className="instance-restart-copy">
+          <h2 id={sectionId}>{ui.selfUpdateSection}</h2>
+          <p>{ui.selfUpdateHubManagedNote}</p>
+        </div>
+        <div className="self-update-row">
+          <span className="self-update-label">
+            {ui.currentVersion}: <strong>{versionText}</strong>
+            {commitDateText ? <span className="self-update-muted"> ({commitDateText})</span> : null}
+          </span>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="self-update-panel" aria-labelledby={sectionId}>

@@ -452,3 +452,51 @@ test('the local-changes overlay is a fixed, viewport-anchored layer', () => {
     'the overlay must be fixed, otherwise it scrolls away with the panel');
   assert.match(overlay[1], /z-index:\s*var\(--ui-z-index-modal\)/);
 });
+
+test('hubManaged mode renders a clean read-only version card with zero Windows-service warning or update controls', async () => {
+  const network = installFetch({
+    status: statusPayload({
+      branch: 'main',
+      commitShort: 'c98c79d',
+      dirty: true,
+      trackedChanges: [{ path: 'README.md' }],
+      supervisor: { gateCapable: false },
+    }),
+  });
+  const rendered = await render({ hubManaged: true });
+  try {
+    const text = rendered.document.body.textContent || '';
+    assert.ok(text.includes(ui.selfUpdateSection), 'keeps Updates & deployment heading');
+    assert.ok(text.includes(ui.selfUpdateHubManagedNote), 'shows Hub-managed note');
+    assert.ok(text.includes('main · c98c79d'), 'shows current version');
+    assert.equal(text.includes(ui.supervisorLegacyNotice), false, 'hides Windows-service legacy notice');
+    assert.equal(text.includes(ui.dirtyWorktree), false, 'hides dirty worktree details');
+    assert.equal(rendered.document.querySelector('input[type="password"]'), null, 'hides GitHub token input');
+    assert.equal(rendered.deployButton(), null, 'hides deploy button');
+    assert.equal(rendered.document.querySelector('.self-update-log-toggle'), null, 'hides log toggle');
+  } finally {
+    network.restore();
+    await rendered.close();
+  }
+});
+
+test('standalone mode (hubManaged false) keeps token input, supervisor notice, and update controls intact', async () => {
+  const network = installFetch({
+    status: statusPayload({
+      branch: 'main',
+      commitShort: 'c98c79d',
+      supervisor: { gateCapable: false },
+    }),
+  });
+  const rendered = await render({ hubManaged: false });
+  try {
+    const text = rendered.document.body.textContent || '';
+    assert.ok(text.includes(ui.supervisorLegacyNotice), 'standalone preserves legacy supervisor notice');
+    assert.ok(rendered.document.querySelector('input[type="password"]'), 'standalone preserves token input');
+    assert.ok(rendered.deployButton(), 'standalone preserves deploy button');
+    assert.equal(text.includes(ui.selfUpdateHubManagedNote), false, 'standalone hides Hub-managed note');
+  } finally {
+    network.restore();
+    await rendered.close();
+  }
+});

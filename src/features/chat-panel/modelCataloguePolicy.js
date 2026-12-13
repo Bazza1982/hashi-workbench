@@ -144,8 +144,16 @@ export function effortOptionsForModel(catalogue, engine, model, fallback = {}, p
   const row = catalogue?.[engine] || fallback?.[engine] || {};
   if (engine === 'her-v3' && row.providers && typeof row.providers === 'object') {
     const providers = row.providers;
+    let directProvider = provider ? providers[provider] : null;
+    if (provider && !directProvider) {
+      const targetProvider = String(provider).trim().toLowerCase();
+      const matchedEntry = Object.entries(providers).find(
+        ([id]) => String(id || '').trim().toLowerCase() === targetProvider,
+      );
+      directProvider = matchedEntry ? matchedEntry[1] : null;
+    }
     const matching = provider
-      ? [providers[provider]].filter(Boolean)
+      ? [directProvider].filter(Boolean)
       : Object.values(providers).filter((item) => (
           item?.models?.includes(model) || Object.hasOwn(item?.model_efforts || {}, model)
         ));
@@ -280,10 +288,56 @@ export function creationProviderOptions(catalogue, engine) {
     .filter((row) => row.models.length > 0);
 }
 
+function hasUpperCase(text) {
+  return /[A-Z]/.test(String(text || ''));
+}
+
+function isPreferredProviderModelChoice(candidate, existing) {
+  if (!existing) return true;
+  if (candidate.hasExplicitLabel !== existing.hasExplicitLabel) {
+    return candidate.hasExplicitLabel;
+  }
+  const candidateCased = hasUpperCase(candidate.providerLabel);
+  const existingCased = hasUpperCase(existing.providerLabel);
+  if (candidateCased !== existingCased) return candidateCased;
+  return false;
+}
+
+export function findMatchingProviderModelChoice(choices, provider, model) {
+  const targetProvider = String(provider || '').trim().toLowerCase();
+  const targetModel = String(model || '').trim().toLowerCase();
+  if (!targetProvider || !targetModel) return null;
+  return (choices || []).find((choice) => (
+    String(choice?.provider || '').trim().toLowerCase() === targetProvider
+    && String(choice?.model || '').trim().toLowerCase() === targetModel
+  )) || null;
+}
+
 export function providerModelChoicesForBackend(catalogue, engine) {
-  return creationProviderOptions(catalogue, engine).flatMap(provider => provider.models.map(model => ({
-    engine, provider: provider.id, model, label: `${provider.label || provider.id} · ${model}`,
-  })));
+  const deduped = new Map();
+  for (const provider of creationProviderOptions(catalogue, engine)) {
+    const rawLabel = typeof provider.label === 'string' ? provider.label.trim() : '';
+    const providerLabel = rawLabel || provider.id;
+    const hasExplicitLabel = Boolean(rawLabel && rawLabel !== provider.id);
+    for (const model of provider.models) {
+      const key = `${String(provider.id || '').trim().toLowerCase()}\u0000${String(model || '').trim().toLowerCase()}`;
+      const candidate = {
+        choice: {
+          engine,
+          provider: provider.id,
+          model,
+          label: `${providerLabel} · ${model}`,
+        },
+        providerLabel,
+        hasExplicitLabel,
+      };
+      const existing = deduped.get(key);
+      if (isPreferredProviderModelChoice(candidate, existing)) {
+        deduped.set(key, candidate);
+      }
+    }
+  }
+  return [...deduped.values()].map(entry => entry.choice);
 }
 
 export function creationEffortsForBackend(catalogue, engine) {

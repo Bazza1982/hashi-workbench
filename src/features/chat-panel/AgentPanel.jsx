@@ -56,6 +56,7 @@ import {
   decodeModelChoice,
   encodeModelChoice,
   effortOptionsForModel,
+  findMatchingProviderModelChoice,
   isFixedRoleConfiguredBackend,
   isHerSingleModelSentinel,
   isHerV3Backend,
@@ -2743,12 +2744,19 @@ export function AgentPanel({
         )),
     [activeBackendKey, agent.allowedBackends, agentBackendCatalogue, backendCatalogue, isHerSelection, isHerV3Selection, selectedModel, supportsBackend],
   );
+  const matchedHerV3Choice = useMemo(
+    () => (isHerV3Selection ? findMatchingProviderModelChoice(modelChoices, selectedProvider, selectedModel) : null),
+    [isHerV3Selection, modelChoices, selectedModel, selectedProvider],
+  );
+  const resolvedHerV3Provider = matchedHerV3Choice?.provider || selectedProvider;
+  const resolvedHerV3Model = matchedHerV3Choice?.model || selectedModel;
+  const selectedHerV3Value = encodeModelChoice('her-v3', resolvedHerV3Model, resolvedHerV3Provider);
   const effortOptions = effortOptionsForModel(
     agentBackendCatalogue,
     activeBackendKey,
-    selectedModel,
+    isHerV3Selection ? resolvedHerV3Model : selectedModel,
     {},
-    isHerV3Selection ? selectedProvider : (agent.allowedBackends || []).find((backend) => (
+    isHerV3Selection ? resolvedHerV3Provider : (agent.allowedBackends || []).find((backend) => (
       backend.engine === activeBackendKey && backend.model === selectedModel
     ))?.provider || '',
   );
@@ -2768,7 +2776,7 @@ export function AgentPanel({
   const onEffortChange = async (effort) => {
     if (isHerV3Selection) {
       await runRuntimeSelection(`/effort ${effort}`, {
-        engine: 'her-v3', provider: selectedProvider, model: selectedModel, effort,
+        engine: 'her-v3', provider: resolvedHerV3Provider, model: resolvedHerV3Model, effort,
       });
       return;
     }
@@ -2807,8 +2815,9 @@ export function AgentPanel({
     const choice = decodeModelChoice(value);
     if (!choice || !supportsModel) return;
     if (isHerV3Backend(choice.engine)) {
-      if (!choice.provider || !modelChoices.some(item => item.provider === choice.provider && item.model === choice.model)) return;
-      await runRuntimeSelection(`/model ${choice.model}`, choice);
+      const matchedChoice = findMatchingProviderModelChoice(modelChoices, choice.provider, choice.model);
+      if (!choice.provider || !matchedChoice) return;
+      await runRuntimeSelection(`/model ${matchedChoice.model}`, matchedChoice);
       return;
     }
     if (isFixedRoleConfiguredBackend(choice.engine, choice.model, backendCatalogue)) return;
@@ -2920,13 +2929,13 @@ export function AgentPanel({
                 <label>{ui.model}</label>
                 {isHerV3Selection ? (
                   <select
-                    value={encodeModelChoice('her-v3', selectedModel, selectedProvider)}
+                    value={selectedHerV3Value}
                     disabled={isApplying || modelChoices.length === 0}
                     aria-label={ui.model}
                     onChange={(event) => void onModelChange(event.target.value)}
                   >
-                    {!modelChoices.some(choice => choice.provider === selectedProvider && choice.model === selectedModel) ? (
-                      <option value={encodeModelChoice('her-v3', selectedModel, selectedProvider)} disabled>
+                    {!matchedHerV3Choice ? (
+                      <option value={selectedHerV3Value} disabled>
                         {selectedProvider ? `${selectedProvider} · ${selectedModel}` : ui.unknownModel}
                       </option>
                     ) : null}
