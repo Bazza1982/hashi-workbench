@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import AttachmentTray from '../../src/features/chat-panel/AttachmentTray.jsx';
 import AttachmentLightbox from '../../src/features/chat-panel/AttachmentLightbox.jsx';
 import WorkbenchHeader from '../../src/features/workbench-shell/WorkbenchHeader.jsx';
+import { useHeightFold } from '../../src/features/workbench-shell/useHeightFold.js';
 import { WORKBENCH_UI_TEXT } from '../../src/features/workbench-shell/workbenchText.js';
 import '../../src/design-system/tokens.generated.css';
 import '../../src/design-system/patterns/chat-panel.css';
@@ -79,6 +80,7 @@ function BeforeCase() {
 }
 
 function ShellCase() {
+  const [compactControlsOpen, setCompactControlsOpen, isShortWindow] = useHeightFold();
   return (
     <div>
       <WorkbenchHeader
@@ -95,9 +97,20 @@ function ShellCase() {
       />
       <div className="chat">
         <div className="panel">
-          <div className="panel-heading-row" data-controls="closed">
-            <span className="title">Agent</span>
-            <button type="button" className="panel-controls-toggle" data-testid="runtime-controls-toggle">⚙</button>
+          <div className="panel-header">
+            <div className="panel-heading-row" data-controls={compactControlsOpen ? 'open' : 'closed'}>
+              {isShortWindow ? (
+                <button
+                  type="button"
+                  className="panel-controls-toggle"
+                  data-testid="runtime-controls-toggle"
+                  data-ui-variant="quiet"
+                  aria-expanded={compactControlsOpen}
+                  onClick={() => setCompactControlsOpen((open) => !open)}
+                >⚙</button>
+              ) : null}
+              <span className="title">Agent</span>
+            </div>
             <div className="runtime-controls"><select aria-label="backend"><option>hermes</option></select></div>
           </div>
         </div>

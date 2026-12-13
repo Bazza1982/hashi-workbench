@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
  * line, open above it); a manual toggle inside the same regime survives a
  * resize, so a short window can still be expanded on demand.
  */
-export const SHORT_WINDOW_HEIGHT = 900;
+export const SHORT_WINDOW_HEIGHT = 640;
 
 export function useHeightFold(breakpoint = SHORT_WINDOW_HEIGHT) {
   const [fold, setFold] = useState(() => ({
@@ -34,5 +34,5 @@ export function useHeightFold(breakpoint = SHORT_WINDOW_HEIGHT) {
     });
   }, []);
 
-  return [open, setOpen];
+  return [open, setOpen, fold.short];
 }

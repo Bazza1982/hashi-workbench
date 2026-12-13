@@ -39,9 +39,11 @@ test('the stylesheet folds only on short windows and keeps the desktop layout in
   const panelCss = await read('../../design-system/patterns/chat-panel.css');
   assert.match(panelCss, /\.attachment-tray \{/);
   assert.match(panelCss, /\.attachment-tile \{[^}]*width: 72px/s);
-  assert.match(panelCss, /@media \(max-height: 900px\) \{\s*\.panel-heading-row \.panel-controls-toggle/s);
+  assert.match(panelCss, /@media \(max-height: 639px\) \{\s*\.panel-heading-row \.panel-controls-toggle/s);
+  assert.match(panelCss, /\.panel-heading-row\[data-controls="closed"\] ~ \.runtime-controls/);
 
   const headerCss = await read('../../design-system/patterns/workbench-header.css');
+  assert.match(headerCss, /@media \(max-height: 639px\) \{/);
   assert.match(headerCss, /header\.wb-head\[data-details="closed"\] \.header-right \{ display: none; \}/);
   assert.match(headerCss, /\.header-details-toggle \{ display: none; \}/);
 });

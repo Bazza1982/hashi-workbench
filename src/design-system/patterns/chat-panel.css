@@ -2326,25 +2326,39 @@
   .attachment-lightbox-nav.is-next { right: 4px; }
 }
 
-/* Runtime row folds on short windows; the gear in the heading row is the way back. */
+/* Runtime row folds only on genuinely short windows; a subtle sliders toggle brings it back. */
 .panel-controls-toggle { display: none; }
-@media (max-height: 900px) {
+@media (max-height: 639px) {
   .panel-heading-row .panel-controls-toggle,
   .panel .panel-heading-row .panel-controls-toggle {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex: 0 0 auto;
-    width: 28px;
-    height: 28px;
+    width: 26px;
+    height: 26px;
     min-width: 0;
     min-height: 0;
     aspect-ratio: 1 / 1;
     padding: 0;
-    border-radius: 8px;
-    font-size: 14px;
-    line-height: 1;
+    border: var(--ui-border-width-subtle) solid transparent;
+    border-radius: var(--ui-radius-control);
+    background: transparent;
+    color: var(--ui-text-secondary);
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
   }
+  .panel-heading-row .panel-controls-toggle:hover,
+  .panel-heading-row .panel-controls-toggle:focus-visible,
+  .panel .panel-heading-row .panel-controls-toggle:hover,
+  .panel .panel-heading-row .panel-controls-toggle:focus-visible {
+    background: var(--ui-surface-hover);
+    color: var(--ui-text-primary);
+  }
+  .panel-heading-row .panel-controls-toggle-icon {
+    display: block;
+  }
+  .panel-heading-row[data-controls="closed"] ~ .runtime-controls,
   .panel-heading-row[data-controls="closed"] .runtime-controls { display: none; }
 }
 

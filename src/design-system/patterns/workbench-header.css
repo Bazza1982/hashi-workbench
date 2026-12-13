@@ -88,35 +88,28 @@
   text-transform: uppercase;
 }
 
-.workbench-hub-return-pill {
-  display: inline-flex;
-  align-items: center;
+.metric-chip.workbench-hub-return-pill {
   gap: var(--ui-space-1);
-  height: var(--ui-control-height-compact);
-  padding-inline: var(--ui-space-2);
-  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
-  border-radius: var(--ui-radius-pill);
-  background: var(--ui-surface-card);
-  color: var(--ui-text-primary);
-  font-size: var(--ui-font-size-metadata);
+  padding-inline: var(--ui-space-3);
+  color: var(--ui-text-secondary);
   font-weight: var(--ui-font-weight-label);
-  line-height: 1;
   text-decoration: none;
   white-space: nowrap;
   flex-shrink: 0;
+  cursor: pointer;
   transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
 }
 
-.workbench-hub-return-pill:hover,
-.workbench-hub-return-pill:focus-visible {
-  border-color: var(--ui-brand-primary);
-  color: var(--ui-brand-foreground);
+.metric-chip.workbench-hub-return-pill:hover,
+.metric-chip.workbench-hub-return-pill:focus-visible {
+  border-color: var(--ui-border-strong);
+  color: var(--ui-text-primary);
   background: var(--ui-surface-hover);
 }
 
-.workbench-hub-return-pill:focus-visible {
-  outline: 2px solid var(--ui-focus-ring);
-  outline-offset: 2px;
+.metric-chip.workbench-hub-return-pill:focus-visible {
+  outline: var(--ui-border-width-focus) solid var(--ui-focus-ring);
+  outline-offset: var(--ui-focus-offset);
 }
 
 .workbench-hub-return-mobile-entry {
@@ -408,10 +401,10 @@
   }
 }
 
-/* Short windows keep the conversation, not the chrome: the brand row folds to a
-   single thin line and the toolbar comes back on demand through the toggle. */
+/* Genuinely short windows keep the conversation, not the chrome: the brand row
+   folds to a single thin line and the toolbar comes back on demand through the toggle. */
 .header-details-toggle { display: none; }
-@media (max-height: 900px) {
+@media (max-height: 639px) {
   /* Specificity: `.app > header` (0,2,1) outranks `header.wb-head` (0,1,1), so the
      thin padding has to repeat that relationship or it silently loses. */
   .app > header.wb-head { padding-block: 4px; margin-bottom: var(--ui-space-2); }
@@ -432,12 +425,29 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
+    width: 26px;
+    height: 26px;
+    min-width: 0;
+    min-height: 0;
     padding: 0;
-    border-radius: 8px;
-    font-size: 14px;
-    line-height: 1;
+    border: var(--ui-border-width-subtle) solid transparent;
+    border-radius: var(--ui-radius-control);
+    background: transparent;
+    color: var(--ui-text-secondary);
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  header.wb-head .header-details-toggle:hover,
+  header.wb-head .header-details-toggle:focus-visible {
+    background: var(--ui-surface-hover);
+    color: var(--ui-text-primary);
+  }
+  header.wb-head .header-details-toggle-icon {
+    display: block;
+    transition: transform 140ms ease;
+  }
+  header.wb-head .header-details-toggle[aria-expanded="true"] .header-details-toggle-icon {
+    transform: rotate(180deg);
   }
   header.wb-head[data-details="closed"] .header-right { display: none; }
 }
