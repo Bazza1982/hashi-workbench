@@ -378,11 +378,26 @@ export function findMatchingProviderModelChoice(choices, provider, model, { exac
   ));
   if (direct || exact) return direct || null;
   const resolved = resolveProviderKey(providerIds ?? list.map((choice) => choice?.provider), provider);
-  if (!resolved) return null;
-  const resolvedKey = resolved.toLowerCase();
-  return list.find((choice) => (
-    String(choice?.provider || '').trim().toLowerCase() === resolvedKey && sameModel(choice)
-  )) || null;
+  if (resolved) {
+    const resolvedKey = resolved.toLowerCase();
+    return list.find((choice) => (
+      String(choice?.provider || '').trim().toLowerCase() === resolvedKey && sameModel(choice)
+    )) || null;
+  }
+  const targetEngineKey = providerMatchKey(provider);
+  const engineProviders = new Set(
+    list
+      .filter((choice) => choice?.providerEngine && providerMatchKey(choice.providerEngine) === targetEngineKey)
+      .map((choice) => String(choice?.provider || '').trim().toLowerCase())
+      .filter(Boolean),
+  );
+  if (engineProviders.size !== 1) return null;
+  const engineMatches = list.filter((choice) => (
+    choice?.providerEngine
+    && providerMatchKey(choice.providerEngine) === targetEngineKey
+    && sameModel(choice)
+  ));
+  return engineMatches.length === 1 ? engineMatches[0] : null;
 }
 
 export function providerModelChoicesForBackend(catalogue, engine) {
@@ -391,6 +406,7 @@ export function providerModelChoicesForBackend(catalogue, engine) {
     const rawLabel = typeof provider.label === 'string' ? provider.label.trim() : '';
     const providerLabel = rawLabel || provider.id;
     const hasExplicitLabel = Boolean(rawLabel && rawLabel !== provider.id);
+    const providerEngine = typeof provider.engine === 'string' ? provider.engine.trim() : '';
     for (const model of provider.models) {
       const key = `${String(provider.id || '').trim().toLowerCase()}\u0000${String(model || '').trim().toLowerCase()}`;
       const candidate = {
@@ -399,6 +415,7 @@ export function providerModelChoicesForBackend(catalogue, engine) {
           provider: provider.id,
           model,
           label: `${providerLabel} · ${model}`,
+          ...(providerEngine ? { providerEngine } : {}),
         },
         providerLabel,
         hasExplicitLabel,

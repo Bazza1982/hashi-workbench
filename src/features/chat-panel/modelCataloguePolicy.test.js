@@ -614,3 +614,87 @@ test('two identifiers name one Provider only through the documented alias', () =
   assert.equal(sameProviderIdentity('openai-compatible', 'openrouter-api'), false);
   assert.equal(sameProviderIdentity('', 'openai-compatible'), false);
 });
+
+test('a uniquely named HERV3 Provider matches when runtime reports its adapter engine', () => {
+  const catalogue = normalizeBackendCatalogue({
+    backends: {
+      'her-v3': {
+        creation: { mode: 'provider_model' },
+        providers: {
+          'hub-gateway': {
+            available: true,
+            engine: 'openai-compatible',
+            label: 'OpenAI-compatible',
+            models: ['hashi-deepseek-flash'],
+            model_efforts: { 'hashi-deepseek-flash': ['off', 'medium'] },
+          },
+        },
+      },
+    },
+  });
+
+  const choices = providerModelChoicesForBackend(catalogue, 'her-v3');
+  assert.equal(choices.length, 1);
+  assert.equal(choices[0].provider, 'hub-gateway');
+  assert.equal(choices[0].providerEngine, 'openai-compatible');
+  assert.equal(choices[0].label, 'OpenAI-compatible · hashi-deepseek-flash');
+
+  const matched = findMatchingProviderModelChoice(choices, 'openai-compatible', 'hashi-deepseek-flash', {
+    providerIds: ['hub-gateway'],
+  });
+  assert.equal(matched?.provider, 'hub-gateway');
+  assert.equal(matched?.model, 'hashi-deepseek-flash');
+  assert.deepEqual(
+    effortOptionsForModel(catalogue, 'her-v3', matched.model, {}, matched.provider),
+    ['off', 'medium'],
+  );
+
+  // Explicit provider_id mismatches (exact: true) still fail closed.
+  assert.equal(
+    findMatchingProviderModelChoice(choices, 'openai-compatible', 'hashi-deepseek-flash', {
+      exact: true,
+      providerIds: ['hub-gateway'],
+    }),
+    null,
+  );
+});
+
+test('two named HERV3 Providers sharing an adapter engine never ambiguously match by engine name', () => {
+  const catalogue = normalizeBackendCatalogue({
+    backends: {
+      'her-v3': {
+        creation: { mode: 'provider_model' },
+        providers: {
+          'hub-gateway-a': {
+            available: true,
+            engine: 'openai-compatible',
+            label: 'Gateway A',
+            models: ['hashi-deepseek-flash'],
+          },
+          'hub-gateway-b': {
+            available: true,
+            engine: 'openai-compatible',
+            label: 'Gateway B',
+            models: ['hashi-deepseek-flash'],
+          },
+        },
+      },
+    },
+  });
+
+  const choices = providerModelChoicesForBackend(catalogue, 'her-v3');
+  assert.equal(choices.length, 2);
+  assert.equal(
+    findMatchingProviderModelChoice(choices, 'openai-compatible', 'hashi-deepseek-flash', {
+      providerIds: ['hub-gateway-a', 'hub-gateway-b'],
+    }),
+    null,
+  );
+  // Exact match on either named Provider id still succeeds.
+  assert.equal(
+    findMatchingProviderModelChoice(choices, 'hub-gateway-b', 'hashi-deepseek-flash', {
+      providerIds: ['hub-gateway-a', 'hub-gateway-b'],
+    })?.provider,
+    'hub-gateway-b',
+  );
+});
