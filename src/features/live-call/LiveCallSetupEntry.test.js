@@ -6,7 +6,7 @@ import { JSDOM } from 'jsdom';
 import { loadJsxModule } from '../../../tests/helpers/jsx_loader.mjs';
 import { createCallLauncher } from '../call/callLauncher.js';
 import { liveCallText, liveCallLocales } from './liveCallText.js';
-import { translateText } from '../translate/translateText.js';
+import { translateText, translationDirectionLabel } from '../translate/translateText.js';
 
 let LiveCallCard, CallDock, TranslationSetup;
 test.before(async () => {
@@ -237,4 +237,47 @@ test('openSetup copy exists and is non-empty across all 4 active locales', () =>
     assert.ok(live.openSetup.trim().length > 0, `${locale} liveCallText.openSetup is non-empty`);
     assert.equal(trans.openSetup, live.openSetup, `${locale} translateText inherits openSetup`);
   }
+});
+
+test('translationDirectionLabel("auto") resolves in all 4 active locales while single directions stay', () => {
+  const expected = {
+    en: 'Auto (English ⇄ Chinese)',
+    'zh-CN': '自动双向（中 ⇄ 英）',
+    'zh-TW': '自動雙向（中 ⇄ 英）',
+    ja: '自動双方向（中 ⇄ 英）',
+  };
+  for (const [locale, label] of Object.entries(expected)) {
+    assert.equal(translationDirectionLabel('auto', locale), label, `${locale} auto direction label`);
+  }
+  // Existing single-direction options must survive alongside "auto".
+  for (const locale of ['en', 'zh-CN', 'zh-TW', 'ja']) {
+    const { directions } = translateText(locale);
+    assert.deepEqual(Object.keys(directions).sort(), ['auto', 'en-zh', 'zh-en']);
+    assert.ok(translationDirectionLabel('en-zh', locale));
+    assert.ok(translationDirectionLabel('zh-en', locale));
+  }
+});
+
+test('directionHint copy exists for every active locale and TranslationSetup renders it', async (t) => {
+  for (const locale of ['en', 'zh-CN', 'zh-TW', 'ja']) {
+    const hint = translateText(locale).directionHint;
+    assert.equal(typeof hint, 'string');
+    assert.ok(hint.trim().length > 0, `${locale} directionHint is non-empty`);
+  }
+
+  const { root } = setupDom(t);
+  await act(async () => {
+    root.render(React.createElement(TranslationSetup, {
+      scope: { connection_id: 'conn-1', agent_id: 'arale', session_id: 'sess-1', context_generation: 1 },
+      language: 'zh-CN',
+      canStart: false,
+      onClose: () => {},
+    }));
+  });
+  const hint = document.querySelector('.translation-direction-hint');
+  assert.ok(hint, 'TranslationSetup renders the direction hint paragraph');
+  assert.equal(hint.textContent, translateText('zh-CN').directionHint);
+  const section = hint.closest('section');
+  assert.equal(section.getAttribute('aria-label'), translateText('zh-CN').direction);
+  assert.ok(section.querySelector('h3'), 'hint sits inside the direction section below the heading');
 });
