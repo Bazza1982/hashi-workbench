@@ -145,7 +145,8 @@ test('a standalone build answers 404 once and the reporter stops', async () => {
   assert.deepEqual(results.first, { sent: false, reason: 'not-a-hub' });
   assert.deepEqual(results.second, { sent: false, reason: 'stopped' });
   assert.equal(posts.length, 1);
-  assert.deepEqual(JSON.parse(posts[0]), { theme: 'cli', lang: 'ja' });
+  // Hub has no column for 'ja', so only the theme travels.
+  assert.deepEqual(JSON.parse(posts[0]), { theme: 'cli' });
   await page.unroute('**/__hub/preferences');
 });
 

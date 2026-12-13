@@ -11,7 +11,7 @@ import { policyEligibleCatalogue } from '../command-menu/commandPanelDispatchPol
 import { getCommandMenuText } from '../command-menu/commandMenuText.js';
 import { normalizeWorkbenchLayout, WORKBENCH_DEFAULT_LAYOUT } from '../../layoutPolicy.js';
 import { persistWorkbenchTheme, readWorkbenchTheme } from '../../themePreference.js';
-import { createHubPreferencesReporter } from './hubPreferences.js';
+import { createHubPreferencesReporter, hubPreferenceChange } from './hubPreferences.js';
 import { emitDebugUiEvent } from '../../uiObservability.js';
 import { observeReceptionCommit, traceReceptionState } from './refreshDiagnostics.js';
 import {
@@ -1719,9 +1719,12 @@ export function useWorkbenchController() {
       return;
     }
     if (baseline.theme === theme && baseline.language === language) return;
+    // Post only what moved: re-sending an unchanged field can cost the changed one
+    // when Hub refuses it.
+    const change = hubPreferenceChange(baseline, { theme, language });
     baseline.theme = theme;
     baseline.language = language;
-    void hubPreferencesRef.current.report({ theme, lang: language });
+    void hubPreferencesRef.current.report(change);
   }, [theme, language]);
 
   useEffect(() => {
