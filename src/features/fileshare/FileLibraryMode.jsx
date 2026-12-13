@@ -228,7 +228,7 @@ export function FileLibraryMode({initialLibrary,language='en',agents=[],connecti
   onDrop={event=>{event.preventDefault();setDragging(false);receiveFiles(event.dataTransfer.files);}}
   onPaste={event=>{if(!offline&&!['INPUT','TEXTAREA'].includes(event.target.tagName)&&event.clipboardData.files.length){event.preventDefault();void sendUploads([...event.clipboardData.files]);}}}>
   <header className="file-library-header"><div className="file-library-heading-main">
-   <button type="button" className="file-library-back" data-ui-variant="quiet" aria-label={baseText.back} onClick={onBack}>‹</button>
+   {onBack ? <button type="button" className="file-library-back" data-ui-variant="quiet" aria-label={baseText.back} onClick={onBack}>‹</button> : null}
    <div className="fileshare-title-row file-library-heading-copy"><h1>{baseText.title}</h1></div></div>
    <div className="fileshare-primary-actions">
     <button type="button" data-ui-variant="primary" onClick={()=>input.current.click()} disabled={offline||Boolean(progress)}>{baseText.upload}</button>

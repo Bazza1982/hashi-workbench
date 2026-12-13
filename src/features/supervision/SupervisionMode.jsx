@@ -103,6 +103,8 @@ export default function SupervisionMode({ instance, language = 'en', locale = 'e
     }
   }, [instance, model]);
 
+  // Desktop has the global layout switcher, so the top-level layout proves no
+  // local exit; the phone hides that header and keeps this single-column exit.
   const back = onExit ? (
     <button type="button" className="supervision-exit" onClick={onExit}>{t.back}</button>
   ) : null;

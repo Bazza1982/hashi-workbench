@@ -193,7 +193,7 @@ export default function FileShareMode({ language = 'en', agents = [], connection
       const pasted=[...event.clipboardData.files]; if (pasted.length) {event.preventDefault();void upload(pasted);}}}>
     <header className="fileshare-heading">
       <div className="fileshare-intro"><div className="fileshare-title-row">
-        <button type="button" className="fileshare-icon-button" data-ui-variant="quiet" aria-label={text.back} title={text.back} onClick={onBack}><FileShareIcon kind="back" /></button>
+        {onBack ? <button type="button" className="fileshare-icon-button" data-ui-variant="quiet" aria-label={text.back} title={text.back} onClick={onBack}><FileShareIcon kind="back" /></button> : null}
         <h1>{text.title}</h1>
       </div><p>{text.hint}</p></div>
       <div className="fileshare-primary-actions">

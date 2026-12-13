@@ -38,6 +38,7 @@ export default function BlackboardMode({
   blackboardId = '',
   language = 'en',
   onExit = null,
+  standalone = false,
   client = null,
 }) {
   const text = useMemo(() => getBlackboardText(language), [language]);
@@ -702,9 +703,11 @@ export default function BlackboardMode({
       data-blackboard-warnings={warnings.map((entry) => entry.kind).join(',')}
     >
       <header className="blackboard-bar">
-        <button type="button" className="blackboard-back" data-ui-variant="quiet" onClick={onExit}>
-          ‹ {text.back}
-        </button>
+        {standalone && onExit ? (
+          <button type="button" className="blackboard-back" data-ui-variant="quiet" onClick={onExit}>
+            ‹ {text.back}
+          </button>
+        ) : null}
         <div className="blackboard-heading">
           <h1>{doc && doc.title ? doc.title : text.title}</h1>
           <p className="blackboard-meta">
