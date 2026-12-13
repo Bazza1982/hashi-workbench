@@ -1,4 +1,15 @@
 {
+  "hub-portal": {
+    "language": "javascript",
+    "command": [
+      "node",
+      "--test",
+      "--test-concurrency=1"
+    ],
+    "tests": [
+      "tests/hub_portal_link.test.mjs"
+    ]
+  },
   "chat-compact": {
     "language": "javascript",
     "command": [
@@ -54,6 +65,7 @@
       "src/features/workbench-runtime/requestPresentationPolicy.test.js",
       "src/features/workbench-runtime/networkPriority.test.js",
       "src/features/call/useCallController.test.js",
+      "src/features/call/CallUI.test.js",
       "server/debug_log.test.js",
       "server/agent_overview_proxy.test.js",
       "src/features/workbench-runtime/backgroundRequestRecovery.test.js",

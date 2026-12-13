@@ -655,3 +655,18 @@
   .app.is-mobile .mobile-page-chat .panel:has(> .command-picker:not([hidden])) { --short-command-picker: auto; }
   .app.is-mobile .mobile-page-chat .panel > .command-picker:not([hidden]) { min-height: 0; margin-block: 0; }
 }
+
+/* The Hub return link rides the bottom navigation instead of the brand row. */
+.mobile-bottom-nav.has-hub-link { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+.mobile-bottom-nav .adaptive-navigation-hub {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--ui-text-secondary);
+  font-size: 11px;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+}

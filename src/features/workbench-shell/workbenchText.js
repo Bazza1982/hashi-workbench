@@ -11,6 +11,7 @@ import { SELF_UPDATE_TEXT } from './selfUpdateText.js';
 const LEGACY_WORKBENCH_UI_TEXT = {
   en: {
     brandName: 'HASHI',
+    returnToHub: 'Return to Hub',
     themeLabel: 'Theme',
     themeDark: 'Dark',
     themeBright: 'Bright',
@@ -71,6 +72,7 @@ layoutSupervision: 'Supervision',
   },
   ja: {
     brandName: 'HASHI Workbench',
+    returnToHub: 'Hub に戻る',
     themeLabel: 'テーマ',
     themeDark: 'ダーク',
     themeBright: 'ライト',
@@ -131,6 +133,7 @@ layoutSupervision: 'スーパービジョン',
   },
   zh: {
     brandName: 'HASHI Workbench',
+    returnToHub: '返回 Hub',
     themeLabel: '主题',
     themeDark: '深色',
     themeBright: '浅色',
@@ -191,6 +194,7 @@ layoutSupervision: '监管',
   },
   'zh-tw': {
     brandName: 'HASHI Workbench',
+    returnToHub: '返回 Hub',
     themeLabel: '主題',
     themeDark: '深色',
     themeBright: '淺色',

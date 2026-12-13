@@ -26,6 +26,7 @@ export default function WorkbenchHeader({
   experienceSettings = null,
   showInactiveAgents = true, onShowInactiveAgentsChange, readOnly = false,
   hubManaged = false,
+  hubPortalUrl = '',
 }) {
   useEffect(() => {
     syncBrowserBranding(theme, document, import.meta.env.BASE_URL);
@@ -99,6 +100,14 @@ export default function WorkbenchHeader({
             title={bridgeOnline ? ui.bridgeOnline : ui.bridgeOffline}>
             <span className={`status-dot ${bridgeDegraded ? 'yellow' : bridgeOnline ? 'green' : 'red'}`} />
           </span>
+          {hubManaged && hubPortalUrl ? (
+            <a
+              className="hub-portal-link"
+              data-testid="return-to-hub"
+              href={hubPortalUrl}
+              rel="noreferrer"
+            ><span aria-hidden="true">← </span>{ui.returnToHub}</a>
+          ) : null}
         </div>
         <button
           type="button"

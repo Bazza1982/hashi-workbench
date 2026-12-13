@@ -405,3 +405,25 @@
   }
   header.wb-head[data-details="closed"] .header-right { display: none; }
 }
+
+/* Hub managed deployments get one way back to the portal. It rides inside the
+   existing brand row, so the header keeps its height on every layout. */
+.hub-portal-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: var(--ui-space-2);
+  padding: 2px var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  border-radius: 999px;
+  color: var(--ui-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.hub-portal-link:hover {
+  color: var(--ui-text-primary);
+  border-color: var(--ui-border-normal);
+}
