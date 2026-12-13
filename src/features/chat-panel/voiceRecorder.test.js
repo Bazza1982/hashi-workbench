@@ -274,7 +274,12 @@ test('device interruption and duration limit retain audio and require explicit s
   for (const reason of ['device', 'duration']) {
     const f = fixture(); await f.start(); f.recorders[0].chunk('body'); f.advance(600);
     if (reason === 'device') f.tracks[0].listeners.get('ended')();
-    else f.advance(120_000);
+    else {
+      f.advance(3_600_000);
+      assert.equal(f.machine.getState().phase, 'recording');
+      f.advance(3_599_400);
+      assert.equal(f.machine.getState().phase, 'stopping');
+    }
     f.recorders[0].complete(); await tick();
     assert.equal(f.sends.length, 0); assert.equal(f.machine.getState().phase, 'retained');
     assert.equal(await f.machine.getState().recording.blob.text(), 'bodytail');

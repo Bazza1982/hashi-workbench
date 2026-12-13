@@ -28,7 +28,9 @@ export default function PendingVoiceConfirmation({ request, scope, enabled, onSe
     let stopped = false;
     let timer;
     const abort = new AbortController();
-    const deadline = Date.now() + 10 * 60 * 1000;
+    const started = Date.now();
+    // Long recordings may need hundreds of sequential inference requests.
+    const deadline = started + 2 * 60 * 60 * 1000;
     let failures = 0;
     setState({ key, phase: 'transcribing' });
     const read = async () => {
@@ -53,7 +55,7 @@ export default function PendingVoiceConfirmation({ request, scope, enabled, onSe
           setState({ key, phase: 'confirmation', confirmation: result.voice_confirmation, bound });
         } else if (result.transcription_pending && Date.now() < deadline) {
           setState({ key, phase: 'transcribing' });
-          timer = setTimeout(read, 2500);
+          timer = setTimeout(read, Date.now() - started < 60_000 ? 2500 : 10_000);
         } else {
           setState({ key, phase: result.transcription_pending ? 'lookup_failed' : 'idle' });
         }

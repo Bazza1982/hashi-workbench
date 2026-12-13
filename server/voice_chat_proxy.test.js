@@ -447,3 +447,18 @@ test('actual Workbench HTTP route parses browser multipart and fences a later co
   const rejected = await fetch(`${origin}/api/chat`, { method: 'POST', body: makeVoiceForm(item) });
   assert.equal((await rejected.json()).accepted, false); assert.ok(received.length >= 7);
 });
+
+
+test('long recording stays one upload and one complete confirmation', async () => {
+  const req = recording();
+  req.files[0].buffer = Buffer.alloc(9 * 1024 * 1024);
+  const prepared = prepareVoiceUpload(req.body, req.files, connection, 'WB');
+  assert.equal(prepared.audioFile.size, req.files[0].buffer.length);
+  const text = 'meeting '.repeat(6000) + 'end';
+  const { gateway } = sessionGateway({ events: [{
+    run_id: 'run-voice', kind: 'voice.input.transcript_pending_confirmation',
+    detail: { transcript_id: 'voice-pending', text },
+  }] });
+  const result = await readVoiceTranscript(gateway, connection, prepared, { run_id: 'run-voice' });
+  assert.equal(result.confirmation.transcript, text);
+});
