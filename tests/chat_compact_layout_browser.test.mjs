@@ -89,7 +89,7 @@ test('a thumbnail opens the lightbox, arrows and Escape work and delete removes 
 });
 
 test('a short window folds the shell chrome into one thin row that opens on demand', async () => {
-  const page = await openPage('/?case=shell', { width: 1440, height: 700 });
+  const page = await openPage('/?case=shell', { width: 1440, height: 560 });
   try {
     const toggle = page.locator('[data-testid="header-details-toggle"]');
     assert.ok(await toggle.isVisible(), 'the fold toggle is visible on a short window');
@@ -108,22 +108,26 @@ test('a short window folds the shell chrome into one thin row that opens on dema
     const expanded = await box(page, 'header.wb-head');
     assert.ok(expanded.height > header.height, 'expanding gives the toolbar back');
 
-    const controls = page.locator('.panel-heading-row .runtime-controls');
+    const controls = page.locator('.panel-header .runtime-controls');
     assert.equal(await controls.isVisible(), false, 'the runtime row starts folded');
+    await page.locator('[data-testid="runtime-controls-toggle"]').click();
+    assert.equal(await controls.isVisible(), true, 'clicking the controls toggle expands the sibling runtime row');
   } finally {
     await page.close();
   }
 });
 
-test('a tall window keeps the whole header and hides the fold toggle', async () => {
-  const page = await openPage('/?case=shell', { width: 1440, height: 1000 });
+test('a normal desktop window keeps the whole header and hides both fold toggles', async () => {
+  const page = await openPage('/?case=shell', { width: 1440, height: 900 });
   try {
-    assert.equal(await page.locator('[data-testid="header-details-toggle"]').isVisible(), false);
+    assert.equal(await page.locator('[data-testid="header-details-toggle"]').count(), 0);
+    assert.equal(await page.locator('[data-testid="runtime-controls-toggle"]').count(), 0);
     const tallDisplay = await page.evaluate(() => {
       const node = document.querySelector('header.wb-head .header-right');
       return node ? getComputedStyle(node).display : 'missing';
     });
-    assert.notEqual(tallDisplay, 'none', 'a tall window keeps the toolbar');
+    assert.notEqual(tallDisplay, 'none', 'a normal desktop window keeps the toolbar');
+    assert.equal(await page.locator('.panel-header .runtime-controls').isVisible(), true);
   } finally {
     await page.close();
   }
@@ -200,14 +204,14 @@ test('.app.is-regular coarse pointer keeps remove buttons circular, images unstr
   }
 });
 
-test('shrinking a tall window to 700px folds the chrome without a reload', async () => {
-  const page = await openPage('/?case=shell', { width: 1440, height: 1000 });
+test('shrinking a desktop window to 560px folds the chrome without a reload', async () => {
+  const page = await openPage('/?case=shell', { width: 1440, height: 900 });
   try {
     const header = page.locator('header.wb-head');
     assert.equal(await header.getAttribute('data-details'), 'open');
-    assert.equal(await page.locator('[data-testid="header-details-toggle"]').isVisible(), false);
+    assert.equal(await page.locator('[data-testid="header-details-toggle"]').count(), 0);
 
-    await page.setViewportSize({ width: 1440, height: 700 });
+    await page.setViewportSize({ width: 1440, height: 560 });
     await page.waitForFunction(() => document.querySelector('header.wb-head')?.dataset.details === 'closed');
     const folded = await box(page, 'header.wb-head');
     assert.ok(folded.height <= 64, 'folded header height after resize ' + folded.height);
@@ -217,7 +221,7 @@ test('shrinking a tall window to 700px folds the chrome without a reload', async
     // that stays inside the same regime.
     await page.locator('[data-testid="header-details-toggle"]').click();
     await page.waitForFunction(() => document.querySelector('header.wb-head')?.dataset.details === 'open');
-    await page.setViewportSize({ width: 1440, height: 760 });
+    await page.setViewportSize({ width: 1440, height: 600 });
     assert.equal(await header.getAttribute('data-details'), 'open', 'the manual expansion survives a resize inside the short regime');
   } finally {
     await page.close();

@@ -2210,7 +2210,7 @@ export function AgentPanel({
   const [draftPreviewOpener, setDraftPreviewOpener] = useState(null);
   // Short windows earn their space back: the runtime row starts folded and the
   // gear in the heading row opens it on demand.
-  const [compactControlsOpen, setCompactControlsOpen] = useHeightFold();
+  const [compactControlsOpen, setCompactControlsOpen, isShortWindow] = useHeightFold();
   const removeAttachment = (id) => {
     setSendError(null);
     const current = attachmentsRef.current;
@@ -2889,15 +2889,24 @@ export function AgentPanel({
       ) : null}
       {!simpleMode ? <div className="panel-header">
         <div className="panel-heading-row" data-controls={compactControlsOpen ? 'open' : 'closed'}>
-          <button
-            type="button"
-            className="panel-controls-toggle"
-            data-testid="runtime-controls-toggle"
-            data-ui-variant="quiet"
-            aria-expanded={compactControlsOpen}
-            aria-label={compactControlsOpen ? ui.collapseMessage : ui.expandMessage}
-            onClick={() => setCompactControlsOpen((open) => !open)}
-          >⚙</button>
+          {isShortWindow && !historyReadOnly && (showBackend || supportsModel || supportsEffort) ? (
+            <button
+              type="button"
+              className="panel-controls-toggle"
+              data-testid="runtime-controls-toggle"
+              data-ui-variant="quiet"
+              aria-expanded={compactControlsOpen}
+              aria-label={compactControlsOpen ? ui.collapseMessage : ui.expandMessage}
+              title={compactControlsOpen ? ui.collapseMessage : ui.expandMessage}
+              onClick={() => setCompactControlsOpen((open) => !open)}
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" className="panel-controls-toggle-icon">
+                <path d="M2.5 5h11M2.5 11h11" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                <circle cx="6" cy="5" r="1.6" fill="currentColor" />
+                <circle cx="10.5" cy="11" r="1.6" fill="currentColor" />
+              </svg>
+            </button>
+          ) : null}
           <div className="title">
             <span
               className={`status-dot ${agentStatus === 'active' ? 'green' : agentStatus === 'no_internet' || agentStatus === 'degraded' || agentStatus === 'starting' ? 'yellow' : 'red'}`}

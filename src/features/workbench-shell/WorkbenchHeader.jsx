@@ -32,9 +32,9 @@ export default function WorkbenchHeader({
   useEffect(() => {
     syncBrowserBranding(theme, document, import.meta.env?.BASE_URL || '/');
   }, [theme]);
-  // The shell chrome folds on short windows so the conversation keeps the room;
-  // the toggle below is the way back to the full row of controls.
-  const [detailsOpen, setDetailsOpen] = useHeightFold();
+  // The shell chrome folds only on genuinely short windows so the conversation
+  // keeps room; the toggle renders only in short-window mode.
+  const [detailsOpen, setDetailsOpen, isShortWindow] = useHeightFold();
   // Ignored instances are saved with `enabled: false`. They stay out of the
   // switcher as pickable targets (the active one stays so the select can still
   // show its value), but the diagnostics panel keeps the full list: that is
@@ -123,29 +123,23 @@ export default function WorkbenchHeader({
             title={bridgeOnline ? ui.bridgeOnline : ui.bridgeOffline}>
             <span className={`status-dot ${bridgeDegraded ? 'yellow' : bridgeOnline ? 'green' : 'red'}`} />
           </span>
-          {!mobile && resolvedHubPortalUrl ? (
-            <a
-              href={resolvedHubPortalUrl}
-              rel="noopener noreferrer"
-              className="workbench-hub-return-pill"
-              data-testid="hub-return-pill"
-              aria-label={hubReturnLabel}
-              title={hubReturnLabel}
-            >
-              <span aria-hidden="true">←</span>
-              <span>HASHI Hub</span>
-            </a>
-          ) : null}
         </div>
-        <button
-          type="button"
-          className="header-details-toggle"
-          data-testid="header-details-toggle"
-          data-ui-variant="quiet"
-          aria-expanded={detailsOpen}
-          aria-label={detailsOpen ? ui.collapseMessage : ui.expandMessage}
-          onClick={() => setDetailsOpen((open) => !open)}
-        >{detailsOpen ? '⌃' : '⌄'}</button>
+        {!mobile && isShortWindow ? (
+          <button
+            type="button"
+            className="header-details-toggle"
+            data-testid="header-details-toggle"
+            data-ui-variant="quiet"
+            aria-expanded={detailsOpen}
+            aria-label={detailsOpen ? ui.collapseMessage : ui.expandMessage}
+            title={detailsOpen ? ui.collapseMessage : ui.expandMessage}
+            onClick={() => setDetailsOpen((open) => !open)}
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" className="header-details-toggle-icon">
+              <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        ) : null}
       </div>
       {mobile ? (
         <button
@@ -166,6 +160,19 @@ export default function WorkbenchHeader({
       {mobile ? <>{hubReturnMobileEntry}{fileShareEntry}{remoteDesktopEntry}{blackboardEntry}{supervisionEntry}</> : null}
       <div className="header-right">
         <div className="metrics">
+          {!mobile && resolvedHubPortalUrl ? (
+            <a
+              href={resolvedHubPortalUrl}
+              rel="noopener noreferrer"
+              className="metric-chip workbench-hub-return-pill"
+              data-testid="hub-return-pill"
+              aria-label={hubReturnLabel}
+              title={hubReturnLabel}
+            >
+              <span aria-hidden="true">←</span>
+              <span>HASHI Hub</span>
+            </a>
+          ) : null}
           {/* Diagnostics never depends on a live connection: any saved or
               discovered instance can be inspected, online or offline, without
               switching the current Backend. Available on desktop and mobile.

@@ -72,6 +72,8 @@ test('desktop header renders ← HASHI Hub pill ONLY when hubManaged is true and
   }));
   const pill = managed.host.querySelector('[data-testid="hub-return-pill"]');
   assert.ok(pill, 'desktop pill renders when hubManaged && valid URL');
+  assert.ok(pill.closest('.header-right .metrics'), 'desktop pill lives in the right-side metrics bar');
+  assert.equal(pill.closest('.header-brand'), null, 'desktop pill is not glued to the left brand logo');
   assert.equal(pill.getAttribute('href'), 'https://hub.example.com/portal');
   assert.equal(pill.getAttribute('rel'), 'noopener noreferrer');
   assert.equal(pill.getAttribute('aria-label'), '返回 HASHI Hub');
@@ -144,4 +146,28 @@ test('mobile header menu renders ← HASHI Hub entry ONLY when hubManaged is tru
   assert.equal(link.getAttribute('aria-label'), '返回 HASHI Hub');
   assert.match(link.textContent, /←\s*HASHI Hub/);
   await mobile.cleanup();
+});
+
+test('header fold toggle is omitted on normal desktop heights and renders/toggles only on short windows', async () => {
+  const originalHeight = window.innerHeight;
+  try {
+    Object.defineProperty(window, 'innerHeight', { value: 900, configurable: true, writable: true });
+    const desktop = await renderHeader(baseProps());
+    assert.equal(desktop.host.querySelector('[data-testid="header-details-toggle"]'), null, 'no fold toggle at 900px desktop height');
+    assert.equal(desktop.host.querySelector('header.wb-head')?.getAttribute('data-details'), 'open');
+    await desktop.cleanup();
+
+    Object.defineProperty(window, 'innerHeight', { value: 500, configurable: true, writable: true });
+    const short = await renderHeader(baseProps());
+    const toggle = short.host.querySelector('[data-testid="header-details-toggle"]');
+    assert.ok(toggle, 'fold toggle renders on short 500px viewport');
+    assert.equal(short.host.querySelector('header.wb-head')?.getAttribute('data-details'), 'closed');
+    await act(async () => { toggle.click(); });
+    assert.equal(short.host.querySelector('header.wb-head')?.getAttribute('data-details'), 'open');
+    await act(async () => { toggle.click(); });
+    assert.equal(short.host.querySelector('header.wb-head')?.getAttribute('data-details'), 'closed');
+    await short.cleanup();
+  } finally {
+    Object.defineProperty(window, 'innerHeight', { value: originalHeight, configurable: true, writable: true });
+  }
 });
