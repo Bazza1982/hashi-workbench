@@ -690,3 +690,33 @@ test('a path turn keeps its shadow wait after the compat transcript conversion',
   assert.equal(isShadowAgentAwaitingReply(shadow,
     { messages: normalizeMessages(parseTranscriptText(`${bare}\n`)) }, now), false);
 });
+
+test('the list preview reads past an archived HChat receipt to the newest real exchange', () => {
+  const summary = conversationSummary([
+    message('the newest real question', '2026-12-13T01:00:00Z', { role: 'user', channel: 'user', id: 'u1' }),
+    message('the newest real answer', '2026-12-13T01:01:00Z', { channel: 'final', id: 'a1' }),
+    message('a receipt body nobody should read', '2026-12-13T01:02:00Z', {
+      channel: 'hchat-reply', id: 'r1', hchatReplyFrom: { agent: 'kqs', instance: 'MSI' },
+    }),
+  ]);
+  assert.equal(summary.message.id, 'a1');
+  assert.equal(summary.preview, 'the newest real answer');
+  assert.equal(summary.receiptOnly, false);
+  assert.equal(summary.receiptSender, '');
+});
+
+test('a conversation that holds only receipts names the receipt instead of its body', () => {
+  const summary = conversationSummary([
+    message('a receipt body nobody should read', '2026-12-13T01:02:00Z', {
+      channel: 'hchat-reply', id: 'r1', hchatReplyFrom: { agent: 'kqs', instance: 'MSI' },
+    }),
+  ]);
+  assert.equal(summary.receiptOnly, true);
+  assert.equal(summary.receiptSender, 'kqs@MSI');
+  assert.equal(summary.preview, '');
+});
+
+test('a preview strips markdown markers even when the message never declared a format', () => {
+  assert.equal(conversationPreview(message('please **read** the `notes`', '2026-12-13T01:00:00Z')),
+    'please read the notes');
+});

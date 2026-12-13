@@ -248,6 +248,18 @@ export function hchatReplyAuthorLabel(from) {
   return (instance ? `${agent}@${instance}` : agent).replace(/:+$/, '');
 }
 
+/** The archived HChat reply bubble and the list preview answer to one rule. */
+export function isArchivedHchatReceipt(message) {
+  return message?.channel === 'hchat-reply';
+}
+
+/** A preview is one line of plain text: strip the markers a reader should never see. */
+export function stripPreviewMarkup(text) {
+  return String(text || '')
+    .replace(/(\*\*|__|~~)([^\n]+?)\1/g, '$2')
+    .replace(/`([^`\n]+)`/g, '$1');
+}
+
 export function makeOptimisticMessage(text) {
   return {
     role: 'user',
