@@ -731,6 +731,14 @@ test('a live receipt tail uses verified sidebar history and never claims the bud
   const previewSummary = { indexed: true, preview: 'previous dialogue', sessionId: 'live', contextGeneration: 2 };
   assert.equal(conversationRows([agent], { a: state })[0].receiptOnly, false);
   assert.equal(conversationRows([agent], { a: { ...state, previewSummary } })[0].preview, 'previous dialogue');
+  const afterCanonicalHistory = { ...state, olderHistoryComplete: true };
+  assert.equal(conversationRows([agent], { a: { ...afterCanonicalHistory, previewSummary } })[0].preview,
+    'previous dialogue');
+  assert.equal(conversationRows([agent], { a: afterCanonicalHistory })[0].receiptOnly, false);
+  const verifiedReceipt = { ...previewSummary, preview: '', receiptOnly: true, receiptSender: 'kqs@MSI' };
+  assert.equal(conversationRows([agent], {
+    a: { ...afterCanonicalHistory, previewSummary: verifiedReceipt },
+  })[0].receiptSender, 'kqs@MSI');
   assert.equal(conversationRows([agent], {
     a: { ...state, previewSummary: { ...previewSummary, contextGeneration: 1 } },
   })[0].preview, '');

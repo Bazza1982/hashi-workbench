@@ -182,8 +182,9 @@ export function conversationRows(agents = [], stateMap = {}, recency = {}, draft
       && (!state.sessionId || indexedSummary.sessionId === state.sessionId)
       && (state.contextGeneration == null || indexedSummary.contextGeneration === state.contextGeneration)
       && (!state.transcriptGeneration || indexedSummary.transcriptGeneration === state.transcriptGeneration);
-    const unverifiedReceipt = liveSummary.receiptOnly
-      && state.previewHistoryComplete !== true && state.olderHistoryComplete !== true;
+    // The older-message pager only exhausts canonical history. The transcript
+    // may still contain legacy dialogue that the matching sidebar index found.
+    const unverifiedReceipt = liveSummary.receiptOnly && state.previewHistoryComplete !== true;
     const useIndexed = indexedMatches && (unverifiedReceipt || (!liveSummary.message && !state.hasTranscriptSnapshot));
     const summary = useIndexed
       ? { message: null, preview: indexedSummary.receiptOnly ? '' : indexedSummary.preview,

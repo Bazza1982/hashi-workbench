@@ -55,8 +55,18 @@ async function waitForPreviews(origin, child, output) {
   assert.fail(`previews did not settle: ${JSON.stringify(last)}; ${output()}`);
 }
 
-for (const mode of ['legacy', 'gateway']) {
-  test(`real Workbench preview uses a HASHI history cursor in ${mode} mode`, async t => {
+const capture = process.env.WORKBENCH_PREVIEW_SCREENSHOT;
+const scenarios = [
+  { mode: 'legacy', title: 'real Workbench preview uses a HASHI history cursor in legacy mode' },
+  { mode: 'gateway', title: 'real Workbench preview uses a HASHI history cursor in gateway mode' },
+];
+if (capture || process.env.WORKBENCH_PREVIEW_BROWSER === '1') {
+  scenarios.push({ mode: 'gateway', mixed: true,
+    title: 'Chromium keeps the indexed legacy dialogue after exhausting canonical history' });
+}
+
+for (const { mode, mixed, title } of scenarios) {
+  test(title, async t => {
     const requests = [];
     const upstream = http.createServer((req, res) => {
       const signed = req.url.startsWith('/workbench/v1/proxy/');
@@ -79,6 +89,9 @@ for (const mode of ['legacy', 'gateway']) {
         if (end === null || !Number.isSafeInteger(end) || !limit) {
           status = 400;
           payload = { ok: false, error_code: 'invalid_history_cursor' };
+        } else if (mixed) {
+          // The older exchange exists in the legacy transcript only.
+          payload = { ok: true, messages: [], history_complete: true, next_cursor: null };
         } else {
           const start = Math.max(0, end - limit);
           payload = { ok: true, messages: history.slice(start, end), history_complete: start === 0,
@@ -106,7 +119,6 @@ for (const mode of ['legacy', 'gateway']) {
     await new Promise(resolve => slot.close(resolve));
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'workbench-preview-http-'));
     const upstreamUrl = 'http://127.0.0.1:' + upstreamPort;
-    const capture = mode === 'gateway' ? process.env.WORKBENCH_PREVIEW_SCREENSHOT : '';
     const child = spawn(process.execPath, ['server/index.js'], {
       env: { ...process.env, PORT: String(port), HOST: '127.0.0.1',
         BRIDGE_U_API: mode === 'legacy' ? upstreamUrl : '', HASHI_REMOTE_URL: mode === 'gateway' ? upstreamUrl : '',
@@ -115,7 +127,7 @@ for (const mode of ['legacy', 'gateway']) {
         HASHI_WORKBENCH_STATE_DIR: path.join(root, 'state'), HASHI_WORKBENCH_DATA_DIR: path.join(root, 'data'),
         HASHI_WORKBENCH_OBSERVABILITY_DIR: path.join(root, 'logs'),
         HASHI_WORKBENCH_MDNS_DISCOVERY: '0', HASHI_WORKBENCH_DEBUG_LOG: '0',
-        HASHI_WORKBENCH_UI_DIR: capture ? path.resolve('dist') : '' },
+        HASHI_WORKBENCH_UI_DIR: mixed ? path.resolve('dist') : '' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let output = '';
@@ -133,11 +145,13 @@ for (const mode of ['legacy', 'gateway']) {
     assert.equal(previews.qc.preview, 'APPROVE review 419');
     assert.deepEqual(requests, [
       { signed: mode === 'gateway', query: { limit: '60', before_session_id: 'lily-session', before_ordinal: '122' } },
-      { signed: mode === 'gateway', query: { limit: '60', cursor: 'older.61' } },
-      { signed: mode === 'gateway', query: { limit: '60', cursor: 'older.1' } },
+      ...(mixed ? [] : [
+        { signed: mode === 'gateway', query: { limit: '60', cursor: 'older.61' } },
+        { signed: mode === 'gateway', query: { limit: '60', cursor: 'older.1' } },
+      ]),
     ]);
 
-    if (capture) {
+    if (mixed) {
       const { chromium } = await import('playwright');
       const browser = await chromium.launch();
       const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -146,7 +160,19 @@ for (const mode of ['legacy', 'gateway']) {
         const preview = (id) => page.locator(`.telegram-chat-item[data-agent-id="${id}"] .telegram-chat-preview`);
         await preview('lily').filter({ hasText: /^The invoice is ready$/ }).waitFor({ timeout: 12000 });
         await preview('qc').filter({ hasText: /^APPROVE review 419$/ }).waitFor({ timeout: 12000 });
-        await page.screenshot({ path: capture });
+        await page.locator('.telegram-chat-item[data-agent-id="lily"]').click();
+        const complete = page.locator('.chat-history-complete');
+        if (!await complete.isVisible()) {
+          await page.locator('.chat-history-load-btn').click({ timeout: 6000 });
+        }
+        await complete.waitFor({ timeout: 6000 });
+        assert.ok(requests.some(request => request.signed && request.query.limit === '80'),
+          'the open conversation requested an older canonical history page');
+        const after = await (await fetch(origin + '/api/conversation-previews')).json();
+        assert.equal(after.previews.lily.preview, 'The invoice is ready');
+        assert.equal(await preview('lily').innerText(), 'The invoice is ready');
+        assert.equal(await preview('qc').innerText(), 'APPROVE review 419');
+        if (capture) await page.screenshot({ path: capture });
       } catch (error) {
         const visible = await page.locator('body').innerText();
         throw new Error(visible.slice(0, 1600), { cause: error });
