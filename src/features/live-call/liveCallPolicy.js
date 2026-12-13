@@ -224,24 +224,25 @@ export function projectTranscriptRows(state, nowMs = Date.now()) {
       const partText = String(part.text || '').trim();
       if (!partText) continue;
       const script = dominantScript(partText);
-      const gapMs = previous ? part.start_ms - previous.end_ms : Infinity;
-      const scriptSwitched = Boolean(previous && previous._script && script && previous._script !== script);
-      const sentenceEnded = Boolean(previous && INTERP_SENTENCE_END_RE.test(previous.text));
-      const shouldMerge = Boolean(previous) && !completeReplyBetween && !scriptSwitched && (
+      const prevRow = rows.length ? rows[rows.length - 1] : null;
+      const lastSameSpeaker = prevRow && prevRow.speaker === part.speaker ? prevRow : null;
+      const gapMs = lastSameSpeaker ? part.start_ms - lastSameSpeaker.end_ms : Infinity;
+      const scriptSwitched = Boolean(lastSameSpeaker && lastSameSpeaker._script && script && lastSameSpeaker._script !== script);
+      const sentenceEnded = Boolean(lastSameSpeaker && INTERP_SENTENCE_END_RE.test(lastSameSpeaker.text));
+      const shouldMerge = Boolean(lastSameSpeaker) && !scriptSwitched && (
         (!sentenceEnded && gapMs < INTERP_MID_SENTENCE_MAX_GAP_MS)
-        || (sentenceEnded && gapMs < INTERP_PAUSE_NEW_PARAGRAPH_MS && previous.text.length < INTERP_PARAGRAPH_SOFT_LIMIT)
+        || (sentenceEnded && gapMs < INTERP_PAUSE_NEW_PARAGRAPH_MS && lastSameSpeaker.text.length < INTERP_PARAGRAPH_SOFT_LIMIT)
       );
       if (shouldMerge) {
-        previous.text = joinInterpretationText(previous.text, partText);
-        previous.end_ms = Math.max(previous.end_ms, part.end_ms);
-        previous.durable = previous.durable && part.durable;
-        previous.unconfirmed = previous.unconfirmed || unconfirmed;
-        previous.sourceIds.push(part.provider_event_id);
-        if (script) previous._script = script;
+        lastSameSpeaker.text = joinInterpretationText(lastSameSpeaker.text, partText);
+        lastSameSpeaker.end_ms = Math.max(lastSameSpeaker.end_ms, part.end_ms);
+        lastSameSpeaker.durable = lastSameSpeaker.durable && part.durable;
+        lastSameSpeaker.unconfirmed = lastSameSpeaker.unconfirmed || unconfirmed;
+        lastSameSpeaker.sourceIds.push(part.provider_event_id);
+        if (script) lastSameSpeaker._script = script;
       } else {
         const row = { ...part, text: partText, unconfirmed, sourceIds: [part.provider_event_id], _script: script };
         rows.push(row);
-        latestBySpeaker.set(part.speaker, row);
       }
       continue;
     }

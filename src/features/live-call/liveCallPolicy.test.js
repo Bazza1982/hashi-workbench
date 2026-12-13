@@ -399,4 +399,23 @@ test('interpretation captions merge mid-sentence chunks into paragraphs and spli
   assert.equal(rows[0].start_ms, 129000);
   assert.equal(rows[1].text, 'Now let us look at the next topic.');
   assert.equal(rows[2].text, '接下来我们看看中文部分的翻译，这里不需要额外插空格。');
+
+  // Overlapping user source between two translations preserves chronological 3-row order (matches HASHI).
+  let s2 = { ...state(), phone: { entrypoint: 'translate', mode: 'interpretation' } };
+  const interleaved = [
+    { id: 'i1', seq: 1, speaker: 'assistant', start: 0, end: 1000, text: 'First translation,' },
+    { id: 'i2', seq: 2, speaker: 'user', start: 900, end: 2200, text: 'Overlapping source' },
+    { id: 'i3', seq: 3, speaker: 'assistant', start: 1500, end: 2500, text: 'second translation.' },
+  ];
+  for (const c of interleaved) {
+    s2 = applyCallEvent(s2, {
+      scope, sequence: c.seq, kind: 'transcript.fragment',
+      detail: { provider_event_id: c.id, speaker: c.speaker, text: c.text, start_ms: c.start, end_ms: c.end },
+    });
+  }
+  assert.deepEqual(projectTranscriptRows(s2).map(r => r.text), [
+    'First translation,',
+    'Overlapping source',
+    'second translation.',
+  ]);
 });
