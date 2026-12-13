@@ -111,6 +111,26 @@ test('online preview follows the native history anchor and cursor without changi
   assert.equal(conversationSummary(payload.messages).preview, 'current dialogue');
 });
 
+test('an exhausted canonical archive does not prove an incomplete transcript is receipt-only', async () => {
+  for (const complete of [true, false]) {
+    const calls = [];
+    const payload = await readColdPreviewPayload({
+      readPage: async (_skip, limit) => {
+        calls.push(limit);
+        return {
+          session_id: 'live', context_generation: 1, history_complete: limit === 200 && complete,
+          messages: Array.from({ length: limit === 60 || !complete ? limit : 80 }, (_, index) => ({
+            ...receipt(index), canonical: true, session_id: 'live', context_generation: 1, source_sequence: index + 1,
+          })),
+        };
+      },
+      readHistory: async () => ({ history_complete: true, next_cursor: null, messages: [] }),
+    });
+    assert.deepEqual(calls, [60, 200]);
+    assert.equal(payload.preview_history_complete, complete);
+  }
+});
+
 test('a legacy Bridge without history support can widen recent once', async () => {
   const calls = [];
   const messages = [dialogue('older bridge dialogue'), ...Array.from({ length: 80 }, (_, index) => receipt(index))];

@@ -25,15 +25,16 @@ export async function readColdPreviewPayload({
   if (dialogueOnPage(newest.messages)) return result(false);
 
   if (!readHistory) {
-    if (newest.messages.length < pageSize) return result(true);
+    if (newest.history_complete !== false && newest.messages.length < pageSize) return result(true);
+    let prior = [];
     for (let page = 1; page < maxPages; page += 1) {
       const earlier = await readPage(page * pageSize, pageSize);
       if (!Array.isArray(earlier?.messages)) break;
-      const complete = earlier.history_complete === true || earlier.messages.length < pageSize;
-      if (dialogueOnPage(earlier.messages)) return result(complete, earlier.messages);
-      if (complete) return result(true);
+      prior = earlier.messages.concat(prior);
+      const complete = earlier.history_complete ?? (earlier.messages.length < pageSize);
+      if (complete || dialogueOnPage(earlier.messages)) return result(complete, prior);
     }
-    return result(false);
+    return result(false, prior);
   }
 
   const sessionId = newest.session_id;
@@ -55,11 +56,10 @@ export async function readColdPreviewPayload({
     if (!earlier) return page + 1 < maxPages ? widen() : result(false);
     const messages = earlier.messages.filter(message => message.session_id === sessionId
       && message.context_generation === generation);
-    if (dialogueOnPage(messages)) return result(earlier.history_complete, messages);
-    if (earlier.history_complete) {
-      const canonicalTail = anchor && newest.messages.every(message => message.canonical === true);
-      return canonicalTail ? result(true) : page + 1 < maxPages ? widen() : result(false);
-    }
+    if (dialogueOnPage(messages)) return result(false, messages);
+    // Canonical exhaustion cannot vouch for the legacy transcript behind a
+    // partial snapshot. Ask the live projection whether its full tail fits.
+    if (earlier.history_complete) return page + 1 < maxPages ? widen() : result(false);
     if (!earlier.next_cursor || seen.has(earlier.next_cursor)) break;
     seen.add(earlier.next_cursor);
     request = { cursor: earlier.next_cursor };

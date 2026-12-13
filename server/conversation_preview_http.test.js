@@ -106,6 +106,7 @@ for (const mode of ['legacy', 'gateway']) {
     await new Promise(resolve => slot.close(resolve));
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'workbench-preview-http-'));
     const upstreamUrl = 'http://127.0.0.1:' + upstreamPort;
+    const capture = mode === 'gateway' ? process.env.WORKBENCH_PREVIEW_SCREENSHOT : '';
     const child = spawn(process.execPath, ['server/index.js'], {
       env: { ...process.env, PORT: String(port), HOST: '127.0.0.1',
         BRIDGE_U_API: mode === 'legacy' ? upstreamUrl : '', HASHI_REMOTE_URL: mode === 'gateway' ? upstreamUrl : '',
@@ -113,7 +114,8 @@ for (const mode of ['legacy', 'gateway']) {
         HASHI_REMOTE_SHARED_TOKEN: 'preview-test-loopback-token',
         HASHI_WORKBENCH_STATE_DIR: path.join(root, 'state'), HASHI_WORKBENCH_DATA_DIR: path.join(root, 'data'),
         HASHI_WORKBENCH_OBSERVABILITY_DIR: path.join(root, 'logs'),
-        HASHI_WORKBENCH_MDNS_DISCOVERY: '0', HASHI_WORKBENCH_DEBUG_LOG: '0' },
+        HASHI_WORKBENCH_MDNS_DISCOVERY: '0', HASHI_WORKBENCH_DEBUG_LOG: '0',
+        HASHI_WORKBENCH_UI_DIR: capture ? path.resolve('dist') : '' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let output = '';
@@ -135,17 +137,19 @@ for (const mode of ['legacy', 'gateway']) {
       { signed: mode === 'gateway', query: { limit: '60', cursor: 'older.1' } },
     ]);
 
-    const capture = process.env.WORKBENCH_PREVIEW_SCREENSHOT;
-    if (capture && mode === 'legacy') {
+    if (capture) {
       const { chromium } = await import('playwright');
       const browser = await chromium.launch();
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
       try {
-        const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
         await page.goto(origin);
         const preview = (id) => page.locator(`.telegram-chat-item[data-agent-id="${id}"] .telegram-chat-preview`);
         await preview('lily').filter({ hasText: /^The invoice is ready$/ }).waitFor({ timeout: 12000 });
         await preview('qc').filter({ hasText: /^APPROVE review 419$/ }).waitFor({ timeout: 12000 });
         await page.screenshot({ path: capture });
+      } catch (error) {
+        const visible = await page.locator('body').innerText();
+        throw new Error(visible.slice(0, 1600), { cause: error });
       } finally {
         await browser.close();
       }
