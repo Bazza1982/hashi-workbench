@@ -11,6 +11,7 @@ const en={
   callAvailabilityDisabled:'Call is disabled for this connection.',
   callAvailabilityStale:'Call availability could not be refreshed; the last result may be out of date.',
   callAvailabilityUnknown:'Call availability has not been verified.',
+  callTargetUnavailable:'The default Call service target (voice/speech configuration) is unavailable. Check call_profiles.json and voice_catalog.json on the server.',
   incompatible:"The service does not provide the required API or model. Check the service configuration.",
   phone:'Phone service',call:'Call service',translate:'Interpretation service',
   title:'Status and API settings',loading:'Loading service settings…',notConnected:'Service is not connected.',
@@ -47,6 +48,7 @@ const zh={
   callAvailabilityDisabled:'当前连接未启用通话。',
   callAvailabilityStale:'无法更新通话状态，上次结果可能已过期。',
   callAvailabilityUnknown:'尚未确认通话状态。',
+  callTargetUnavailable:'当前默认通话服务目标（语音/识别配置）不可用，请在服务端检查 call_profiles.json 与 voice_catalog.json 配置。',
   incompatible:"服务未提供所需的接口或模型，请检查服务配置。",
   phone:'Phone 语音服务',call:'Call 通话服务',translate:'同声传译服务',
   title:'状态与 API 设置',loading:'正在读取服务设置…',notConnected:'尚未连接服务。',
@@ -83,6 +85,7 @@ const tw={
   callAvailabilityDisabled:'目前連線未啟用通話。',
   callAvailabilityStale:'無法更新通話狀態，上次結果可能已過期。',
   callAvailabilityUnknown:'尚未確認通話狀態。',
+  callTargetUnavailable:'目前預設通話服務目標（語音/辨識設定）無法使用，請在伺服器端檢查 call_profiles.json 與 voice_catalog.json 設定。',
   incompatible:"服務未提供所需的介面或模型，請檢查服務設定。",
   phone:'Phone 語音服務',call:'Call 通話服務',translate:'同步口譯服務',
   title:'狀態與 API 設定',loading:'正在讀取服務設定…',notConnected:'尚未連接服務。',
@@ -119,6 +122,7 @@ const ja={
   callAvailabilityDisabled:'この接続では通話が無効です。',
   callAvailabilityStale:'通話の状態を更新できません。前回の結果は古い可能性があります。',
   callAvailabilityUnknown:'通話の状態は確認されていません。',
+  callTargetUnavailable:'既定の通話サービス対象（音声/認識設定）を利用できません。サーバー側の call_profiles.json と voice_catalog.json の設定を確認してください。',
   incompatible:"必要な API またはモデルがありません。サービス設定を確認してください。",
   phone:'Phone 音声サービス',call:'Call 通話サービス',translate:'同時通訳サービス',
   title:'状態と API 設定',loading:'サービス設定を読み込み中…',notConnected:'サービスに接続されていません。',
@@ -143,8 +147,17 @@ const ja={
   service:'サービス ID',authentication:'API キーが必要なサービス',saveService:'サービス接続を保存',
 };
 export const serviceSetupText=language=>({'zh-CN':zh,'zh-TW':tw,ja,en}[language] || en);
+export function extractReadOnlySetupErrorCode(text){
+  const raw=String(text || '').trim();
+  if(!raw)return '';
+  const target=/\b(call_target_unavailable|call_voice_unavailable)\b/.exec(raw);
+  if(target)return target[1];
+  const modifyFailure=/(?:通话设置未能修改|通話設定未能修改|call settings could not be (?:modified|changed)|通話設定を変更できませんでした)\s*[·:\-]\s*([a-z][a-z0-9_]+)/i.exec(raw);
+  return modifyFailure?modifyFailure[1].toLowerCase():'';
+}
 export function serviceSetupError(code,language){
   const t=serviceSetupText(language);
+  if(code==='call_target_unavailable' || code==='call_voice_unavailable')return t.callTargetUnavailable;
   if(/outcome_unknown|durability/.test(code))return t.unknown;
   if(/conflict|changed/.test(code))return t.changed;
   if(code==='setup_permission_denied')return t.accessDenied;
