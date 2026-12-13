@@ -94,7 +94,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
   const externalOutput=()=>state.output?.mode==='external_av';
   let scope, binding, attempt, timer, epoch=0, playbackEpoch=0, completed='', speechIndex=0, disposed=false, suspended=false;
   let speechRun=null,speechTurn='',speechPrefetch=null,playingIndex=-1,speechSkipTurn='';
-  let fillerTimer=null,fillerTurn='',fillerStage=0,fillerTurnSlots=[],fillerPlaying=false,speechBridgePlaying=false,fillerSkipTurn='';
+  let fillerTimer=null,fillerTurn='',fillerStage=0,fillerTurnSlots=[],fillerPlaying=false,speechBridgePlaying=false,fillerSkipTurn='',fillerLocale='';
   const fillerAssets=new Map(),fillerRequests=new Map();
   let fillerQueues=[[],[],[]];
   let backgroundSuspended=false,backgroundResume='',networkSuspended=false,networkResume='',snapshotFailures=0;
@@ -294,27 +294,42 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
     fillerTimer=null;
     if(reset){fillerTurn='';fillerStage=0;fillerTurnSlots=[];}
   };
-  async function preparedFiller(slot) {
-    const cached=fillerAssets.get(slot);
+  // The backend may report the filler language per turn (STT-following). Older
+  // backends omit it, so the cache falls back to this call's locale; keying by
+  // locale keeps one language's slot audio from playing under another.
+  const currentFillerLocale = () => fillerLocale || language() || 'en';
+  async function preparedFiller(slot,turnId) {
+    const fillerLocaleKey=`${currentFillerLocale()}:${slot}`;
+    const cached=fillerAssets.get(fillerLocaleKey);
     if(cached?.ready)return cached;
-    const existing=fillerRequests.get(slot);
+    const existing=fillerRequests.get(fillerLocaleKey);
     if(existing)return existing;
     const mine=epoch;
-    const pending=request('filler',{slot}).then(asset=>{
+    const requestedLocale=currentFillerLocale();
+    const pending=request('filler',{slot,locale:requestedLocale}).then(asset=>{
       if(mine!==epoch)return null;
-      if(asset?.ready)fillerAssets.set(slot,asset);
-      return asset;
-    }).finally(()=>{if(fillerRequests.get(slot)===pending)fillerRequests.delete(slot);});
-    fillerRequests.set(slot,pending);
+      // The backend may echo the language it actually synthesized as
+      // filler_locale; older backends use locale. An asset whose receipt
+      // disagrees with the key it is about to be cached under (e.g. a late
+      // old-language reply after a mid-call switch) must not enter the new
+      // locale's cache nor be played as if it matched. Re-check the live turn
+      // and locale at receipt time, not just the cached key.
+      const receiptLocale=asset?.filler_locale ?? asset?.locale;
+      const matches=Boolean(asset?.ready) && (!receiptLocale || receiptLocale===requestedLocale)
+        && state.turn?.turn_id===turnId && currentFillerLocale()===requestedLocale;
+      if(matches)fillerAssets.set(fillerLocaleKey,asset);
+      return matches?asset:null;
+    }).finally(()=>{if(fillerRequests.get(fillerLocaleKey)===pending)fillerRequests.delete(fillerLocaleKey);});
+    fillerRequests.set(fillerLocaleKey,pending);
     return pending;
   }
-  const prefetchFiller = slot => {
-    void preparedFiller(slot).catch(error=>log('filler.prefetch_unavailable',{filler_sequence:slot,...callErrorFacts(error)}));
+  const prefetchFiller = (slot,turnId) => {
+    void preparedFiller(slot,turnId).catch(error=>log('filler.prefetch_unavailable',{filler_sequence:slot,...callErrorFacts(error)}));
   };
-  const prefetchBridgeFillers = () => {
+  const prefetchBridgeFillers = (turnId) => {
     if(externalOutput())return;
     const slot=fillerSlotForStage(fillerStage);
-    if(Number.isInteger(slot))prefetchFiller(slot);
+    if(Number.isInteger(slot))prefetchFiller(slot,turnId);
   };
   function armFiller(turnId,delay) {
     if(externalOutput() || fillerTimer!==null || fillerPlaying || suspended || !state.active
@@ -336,7 +351,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
     if(!Number.isInteger(slot))return;
     const mine=epoch,playback=++playbackEpoch;
     try{
-      const asset=await preparedFiller(slot);
+      const asset=await preparedFiller(slot,turnId);
       if(!asset?.ready){
         if(mine===epoch && state.turn?.turn_id===turnId)armFiller(turnId,1500);
         return;
@@ -362,7 +377,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
       if(mine===epoch && state.turn?.turn_id===turnId && state.spokenKind==='filler')publish({spokenText:'',spokenKind:''});
       if(mine===epoch && playback===playbackEpoch && state.turn?.turn_id===turnId
         && state.turn?.phase==='thinking' && !(state.turn?.speech_segments || []).length){
-        prefetchBridgeFillers();armFiller(turnId);
+        prefetchBridgeFillers(turnId);armFiller(turnId);
       }
       else if(mine===epoch && (state.turn?.speech_segments || []).length)ensureSpeech();
     }
@@ -397,7 +412,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
     epoch++;playbackEpoch++;bargeMonitorSequence++;bargeMonitor=null;inputSubmission=null;
     connectedPending=false;openingPending=false;openingHandled='';failedTurn='';connectingStarted=0;startupMedia=null;
     stopTimer();stopCameraTimer();stopFiller(true);fillerPlaying=false;speechBridgePlaying=false;
-    speechRun=null;speechTurn='';speechPrefetch=null;playingIndex=-1;speechSkipTurn='';fillerSkipTurn='';
+    speechRun=null;speechTurn='';speechPrefetch=null;playingIndex=-1;speechSkipTurn='';fillerSkipTurn='';fillerLocale='';
     feedback.stopConnecting();media.close();
     inputCaptures.clear();uncertainInput=null;snapshotFailures=0;networkSuspended=false;networkResume='';
     detachCameraOperation();
@@ -530,6 +545,11 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
       ...(value.output?{output:value.output}:{}),
       billing:value.billing || state.billing,tts:value.tts || state.tts,callId:value.call_id,
       ...(cameraCurrent?authoritativeCameraPatch(value.camera,{source:cameraSource}):{})};
+    // Hold the reported locale until the turn reset below; applying it before
+    // the reset would let it be wiped, so the first snapshot after a language
+    // switch would prefetch under the wrong locale.
+    const reportedFillerLocale=typeof value.filler_locale==='string' && value.filler_locale
+      ? value.filler_locale : '';
     if(turn.phase==='ignored') {
       const fresh=turn.sequence>ignoredSequence;
       const alreadyListening=['listening','openingMic'].includes(state.stage);
@@ -545,9 +565,15 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
       bargeMonitor=null;
       stopFiller(true);
       speechRun=null;speechTurn=turn.turn_id;speechIndex=0;speechPrefetch=null;playingIndex=-1;
-      speechSkipTurn='';fillerSkipTurn='';fillerPlaying=false;speechBridgePlaying=false;
+      speechSkipTurn='';fillerSkipTurn='';fillerLocale='';fillerPlaying=false;speechBridgePlaying=false;
       Object.assign(patch,{spokenText:'',spokenKind:'',canRetrySpeech:false});
     }
+    // Reset the turn first, then apply this turn's filler locale, so the first
+    // prefetch after a mid-call language switch keys on the new locale instead
+    // of being cleared (or playing the previous language's cached audio).
+    // Older backends omit filler_locale; the cache then keys on this call's
+    // locale, which is exactly the previous behavior.
+    if(reportedFillerLocale)fillerLocale=reportedFillerLocale;
     const parts=turn.speech_segments || [];
     const waiting=['transcribing','observing','submitting','thinking'].includes(turn.phase);
     if(waiting && !speechRun && !fillerPlaying && !['listening','openingMic'].includes(state.stage))patch.stage=turn.phase;
@@ -558,7 +584,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
       if(fillerTurn!==turn.turn_id){
         stopFiller(true);fillerTurn=turn.turn_id;
       }
-      prefetchBridgeFillers();armFiller(turn.turn_id);
+      prefetchBridgeFillers(turn.turn_id);armFiller(turn.turn_id);
     }
     if(parts.length>speechIndex && speechSkipTurn!==turn.turn_id){
       stopFiller();
@@ -798,7 +824,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
         if(playback!==playbackEpoch || suspended || !state.active || state.turn?.turn_id!==turnId)return observed;
         const prepared=await Promise.race([
           observed.then(value=>({kind:'speech',value})),
-          preparedFiller(slot).then(asset=>({kind:'filler',asset}),error=>({kind:'error',error})),
+          preparedFiller(slot,turnId).then(asset=>({kind:'filler',asset}),error=>({kind:'error',error})),
         ]);
         if(prepared.kind==='speech')return prepared.value;
         if(prepared.kind==='error'){
@@ -902,7 +928,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
         playingIndex=speechIndex;
         const external=(asset?.output || state.output)?.mode==='external_av';
         if(!external)publish({spokenText:text,spokenKind:'answer'});
-        prefetchBridgeFillers();
+        prefetchBridgeFillers(turnId);
         if(speechIndex+1<currentParts.length)startSpeechPrefetch(turnId,speechIndex+1);
         if(external){
           const valid=()=>mine===epoch && playback===playbackEpoch && state.active && !suspended;
@@ -948,7 +974,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
     const endingEpoch=epoch+1;
     epoch++;playbackEpoch++;bargeMonitorSequence++;bargeMonitor=null;inputSubmission=null;connectedPending=false;openingPending=false;openingHandled='';failedTurn='';connectingStarted=0;startupMedia=null;
     stopTimer();stopCameraTimer();stopFiller(true);fillerPlaying=false;speechBridgePlaying=false;
-    speechRun=null;speechTurn='';speechPrefetch=null;playingIndex=-1;speechSkipTurn='';fillerSkipTurn='';
+    speechRun=null;speechTurn='';speechPrefetch=null;playingIndex=-1;speechSkipTurn='';fillerSkipTurn='';fillerLocale='';
     feedback.stopConnecting();media.close();
     inputCaptures.clear();uncertainInput=null;snapshotFailures=0;networkSuspended=false;networkResume='';
     detachCameraOperation();
@@ -1152,7 +1178,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
         feedback.stopConnecting();media.close();
         publish({visible:true,minimized:false,error:'call_session_required',stage:'settings',context:null,agent,rows:[],turn:null,billing:null,tts:null,output:null,
           video:false,cameraOffPending:false,cameraSwitching:false,cameraCanSwitch:false,cameraFacing:''});
-        stopFiller(true);fillerPlaying=false;speechBridgePlaying=false;fillerSkipTurn='';fillerAssets.clear();fillerRequests.clear();
+        stopFiller(true);fillerPlaying=false;speechBridgePlaying=false;fillerSkipTurn='';fillerLocale='';fillerAssets.clear();fillerRequests.clear();
         speechRun=null;speechTurn='';speechIndex=0;speechPrefetch=null;playingIndex=-1;speechSkipTurn='';
         return false;
       }
@@ -1161,7 +1187,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
       externalFence=null;externalInterruptions.clear();
       foregroundResumePending=false;foregroundSnapshotReady=false;foregroundResumeReason='';attemptId=makeId();correlate();
       onDuration(0,{active:false,terminal:false,reset:true});
-      stopFiller(true);fillerPlaying=false;speechBridgePlaying=false;fillerSkipTurn='';fillerAssets.clear();fillerRequests.clear();
+      stopFiller(true);fillerPlaying=false;speechBridgePlaying=false;fillerSkipTurn='';fillerLocale='';fillerAssets.clear();fillerRequests.clear();
       speechRun=null;speechTurn='';speechIndex=0;speechPrefetch=null;playingIndex=-1;speechSkipTurn='';
       log('opened');
       detachCameraOperation();

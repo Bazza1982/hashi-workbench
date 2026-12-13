@@ -11,13 +11,13 @@ const EXTRA = {
   speech_commit: ['generation', 'call_id', 'turn_id', 'segment', 'output_protocol'],
   speech_status: ['generation', 'call_id', 'turn_id', 'segment'],
   interrupt: ['generation', 'call_id', 'turn_id'],
-  filler: ['generation', 'call_id', 'slot'],
+  filler: ['generation', 'call_id', 'slot', 'locale'],
   camera: ['generation', 'call_id', 'enabled'],
   observe: ['generation', 'call_id', 'frame_sequence', 'image_b64', 'captured_at'],
   end: ['generation', 'call_id'],
 };
 const PUBLIC = new Set(['ok', 'protocol', 'generation', 'busy', 'batch_stt', 'native_image', 'revision',
-  'call_id', 'binding', 'phase', 'sequence', 'turn', 'rows', 'duration_seconds', 'billing',
+  'call_id', 'binding', 'phase', 'sequence', 'turn', 'rows', 'duration_seconds', 'billing', 'filler_locale',
   'ready', 'media_type', 'content_b64', 'filler', 'text', 'route', 'camera_available', 'call_ready', 'video_policy', 'camera',
   'output_protocols', 'output', 'presentation', 'skipped', 'tts', 'fallback_route',
   'retry_after_ms', 'wait_remaining_ms']);
