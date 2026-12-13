@@ -1,4 +1,4 @@
-import { hchatReplyAuthorLabel, isArchivedHchatReceipt, isCommandInput, isHashiSystemReceipt, isShadowBackend, messagePreviewText, normalizeContentFormat, stripPreviewMarkup, visibleMessageAttachments } from '../chat-panel/messagePolicy.js';
+import { hchatReplyAuthorLabel, hchatReplyOriginOf, isArchivedHchatReceipt, isCommandInput, isHashiSystemReceipt, isShadowBackend, messagePreviewText, normalizeContentFormat, stripPreviewMarkup, visibleMessageAttachments } from '../chat-panel/messagePolicy.js';
 import { isAgentActive } from '../workbench-runtime/runtimePolicy.js';
 
 /** Missing times stay missing: loading old history must never make it "now". */
@@ -150,7 +150,7 @@ export function conversationSummary(messages = []) {
   return {
     message: shown,
     receiptOnly,
-    receiptSender: receiptOnly ? hchatReplyAuthorLabel(receiptLatest.hchatReplyFrom) : '',
+    receiptSender: receiptOnly ? hchatReplyAuthorLabel(hchatReplyOriginOf(receiptLatest)) : '',
     time: latestTime,
     timestamp: latestTime === null ? '' : new Date(latestTime).toISOString(),
     preview: latest ? conversationPreview(latest) : '',

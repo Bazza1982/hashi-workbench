@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { conversationSummary } from '../src/features/chat-mode/conversationPolicy.js';
-import { normalizeMessages } from '../src/features/chat-panel/messagePolicy.js';
+import { declaredMessageChannel, hchatReplyOriginOf, normalizeMessages } from '../src/features/chat-panel/messagePolicy.js';
 
 const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_STATE_DIR = path.resolve(SERVER_DIR, '..', 'state', 'workbench');
@@ -93,11 +93,12 @@ function candidateMessage(message) {
     requestId: cleanText(message.requestId, 256) || null,
     runId: cleanText(message.runId, 256) || null,
     contextGeneration: safeInteger(message.contextGeneration),
-    channel: cleanText(message.channel, 64) || null,
+    // The raw transcript keeps the receipt marker on presentation_channel.
+    channel: cleanText(declaredMessageChannel(message), 64) || null,
     kind: cleanText(message.kind, 64) || null,
     // An incremental refresh rebuilds the summary from this candidate: a receipt
     // that lost its origin here would read back with an empty sender label.
-    hchatReplyFrom: candidateReplyOrigin(message.hchatReplyFrom),
+    hchatReplyFrom: candidateReplyOrigin(hchatReplyOriginOf(message)),
     canonical: message.canonical === true,
     presentationOnly: message.presentationOnly === true,
     activityTransient: message.activityTransient === true,

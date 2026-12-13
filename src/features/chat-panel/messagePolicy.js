@@ -182,7 +182,7 @@ export function normalizeMessages(messages = []) {
       const visibleContent = contentFormat === 'telegram-html' ? telegramHtmlText(rawContent) : rawContent;
       const presentationOnly = message.history_eligible === false || message.historyEligible === false
         || message.presentation_only === true || message.presentationOnly === true;
-      const declaredChannel = message.channel || message.presentation_channel || message.presentationChannel || null;
+      const declaredChannel = declaredMessageChannel(message);
       const streamMarker = !menu && message.role === 'assistant' && presentationOnly
         && ['status', 'command', 'commentary', 'thinking'].includes(declaredChannel)
         ? /^\s*(💬|💭)(?:\s|&nbsp;|\u00a0)/u.exec(visibleContent)?.[1] : null;
@@ -248,9 +248,25 @@ export function hchatReplyAuthorLabel(from) {
   return (instance ? `${agent}@${instance}` : agent).replace(/:+$/, '');
 }
 
+/** The channel a row declares: the app writes `channel`, a raw transcript keeps `presentation_channel`. */
+export function declaredMessageChannel(message) {
+  return message?.channel || message?.presentation_channel || message?.presentationChannel || null;
+}
+
+/** The peer that archived the reply: the UI names it `hchatReplyFrom`, a raw transcript `hchat_from_*`. */
+export function hchatReplyOriginOf(message) {
+  if (message?.hchatReplyFrom) return message.hchatReplyFrom;
+  const agent = String(message?.hchat_from_agent || '').trim();
+  if (!agent) return null;
+  return {
+    agent: agent.toLowerCase(),
+    instance: String(message?.hchat_from_instance || '').trim().toUpperCase(),
+  };
+}
+
 /** The archived HChat reply bubble and the list preview answer to one rule. */
 export function isArchivedHchatReceipt(message) {
-  return message?.channel === 'hchat-reply';
+  return declaredMessageChannel(message) === 'hchat-reply';
 }
 
 /** A preview is one line of plain text: strip the markers a reader should never see. */

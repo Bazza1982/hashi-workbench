@@ -3,6 +3,8 @@ import { isArchivedHchatReceipt } from '../src/features/chat-panel/messagePolicy
 export const COLD_PAGE_SIZE = 60;
 export const COLD_MAX_PAGES = 5;
 
+// Same rule the list and the bubble use: a raw transcript carries the receipt on
+// presentation_channel, the app on channel. Both go through one predicate.
 function carriesDialogue(messages) {
   return messages.some((message) => !isArchivedHchatReceipt(message));
 }
