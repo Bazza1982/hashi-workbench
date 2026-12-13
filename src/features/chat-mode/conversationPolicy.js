@@ -178,12 +178,19 @@ export function conversationRows(agents = [], stateMap = {}, recency = {}, draft
     const state = stateMap[agent.id] || {};
     const liveSummary = conversationSummary(state.messages || []);
     const indexedSummary = state.previewSummary;
-    const summary = !liveSummary.message && !state.hasTranscriptSnapshot && indexedSummary?.indexed === true
+    const indexedMatches = indexedSummary?.indexed === true
+      && (!state.sessionId || indexedSummary.sessionId === state.sessionId)
+      && (state.contextGeneration == null || indexedSummary.contextGeneration === state.contextGeneration)
+      && (!state.transcriptGeneration || indexedSummary.transcriptGeneration === state.transcriptGeneration);
+    const unverifiedReceipt = liveSummary.receiptOnly
+      && state.previewHistoryComplete !== true && state.olderHistoryComplete !== true;
+    const useIndexed = indexedMatches && (unverifiedReceipt || (!liveSummary.message && !state.hasTranscriptSnapshot));
+    const summary = useIndexed
       ? { message: null, preview: indexedSummary.receiptOnly ? '' : indexedSummary.preview,
         receiptOnly: indexedSummary.receiptOnly === true,
         receiptSender: indexedSummary.receiptOnly ? (indexedSummary.receiptSender || '') : '',
         timestamp: indexedSummary.timestamp || '', time: conversationTime(indexedSummary.time) }
-      : liveSummary;
+      : unverifiedReceipt ? conversationSummary() : liveSummary;
     const cached = Object.hasOwn(recency, agent.id) ? recency[agent.id]?.at : null;
     const knownTime = Number.isSafeInteger(cached) && cached >= 0 && cached <= 8.64e15 ? cached : null;
     // Cache affects ordering only, never the preview's displayed message time.

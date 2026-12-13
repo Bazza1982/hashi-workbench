@@ -10,7 +10,7 @@ const DEFAULT_STATE_DIR = path.resolve(SERVER_DIR, '..', 'state', 'workbench');
 // messages and noticed media whose copy lives only in the attachment caption, so a
 // retained offset would never rediscover them. Bumping the version is the one-time
 // rebuild: the next read starts from a snapshot instead of the stale cursor.
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 const MAX_SCOPES = 16;
 const MAX_AGENTS = 512;
 const MAX_CANDIDATE_TEXT = 4096;
@@ -255,20 +255,36 @@ export class ConversationPreviewStore {
       || agent?.transcript_generation || agent?.transcriptGeneration, 256) || null;
     // An empty/new primary must not inherit another Session's newer-looking
     // summary or its cursors, including foreground observations.
-    const reset = snapshot || Boolean(current && (
+    const scopeChanged = Boolean(current && (
       (sessionId && current.session_id && sessionId !== current.session_id)
       || (contextGeneration !== null && current.context_generation !== null
         && contextGeneration !== current.context_generation)
       || (transcriptGeneration && current.transcript_generation
         && transcriptGeneration !== current.transcript_generation)
+      || (current.history_generation != null && safeInteger(payload.history_generation, current.history_generation)
+        !== current.history_generation)
     ));
-    const messages = reset ? normalized : [current?.candidate, ...normalized].filter(Boolean);
+    const reset = snapshot || scopeChanged;
+    const historyGeneration = safeInteger(payload.history_generation, reset ? null : current?.history_generation ?? null);
+    // A plain foreground tail must not erase a deeper preview of the same
+    // history. A reset or a different history revision still discards it.
+    const keepOlder = snapshot && !scopeChanged && historyGeneration !== null
+      && current?.history_generation === historyGeneration
+      && payload.cursor_reset !== true && payload.history_reset !== true
+      && payload.preview_history_complete === undefined && payload.history_complete !== true;
+    const messages = !reset || keepOlder ? [current?.candidate, ...normalized].filter(Boolean) : normalized;
     const summary = conversationSummary(messages);
     const candidate = candidateMessage(summary.message);
+    const historyComplete = (reset && !keepOlder) || !current
+      ? (payload.preview_history_complete ?? payload.history_complete) === true
+      : current.history_complete === true;
+    const receiptOnly = historyComplete && summary.receiptOnly;
     const next = {
       preview: summary.preview,
-      receipt_only: summary.receiptOnly === true,
-      receipt_sender: cleanText(summary.receiptSender, 128) || null,
+      history_complete: historyComplete,
+      history_generation: historyGeneration,
+      receipt_only: receiptOnly,
+      receipt_sender: receiptOnly ? cleanText(summary.receiptSender, 128) || null : null,
       role: candidate?.role || null,
       timestamp: summary.timestamp,
       time: safeTime(summary.time),

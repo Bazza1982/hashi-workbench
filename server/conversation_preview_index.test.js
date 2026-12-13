@@ -341,7 +341,7 @@ test('a forced invalidation during an active same-session read queues one follow
 test('a receipt-only conversation keeps its label on the index and never the body', (t) => {
   const store = temporaryStore(t);
   const agent = { id: 'agent-a', name: 'Angie', session_id: 'session-1' };
-  store.observe('scope-a', agent, { messages: [
+  store.observe('scope-a', agent, { history_complete: true, messages: [
     { role: 'assistant', content: '**Peer says hello**', channel: 'hchat-reply',
       hchat_from_agent: 'kqs', hchat_from_instance: 'MSI', timestamp: '2026-11-12T00:01:00Z' },
   ] }, { snapshot: true });
@@ -355,7 +355,7 @@ test('a receipt-only conversation keeps its label on the index and never the bod
 test('an incremental refresh keeps the receipt sender on the retained candidate', (t) => {
   const store = temporaryStore(t);
   const agent = { id: 'agent-a', name: 'Angie', session_id: 'session-1' };
-  store.observe('scope-a', agent, { messages: [
+  store.observe('scope-a', agent, { history_complete: true, messages: [
     { role: 'assistant', content: '**Peer says hello**', channel: 'hchat-reply',
       hchat_from_agent: 'kqs', hchat_from_instance: 'MSI', timestamp: '2026-11-12T00:01:00Z' },
   ] }, { snapshot: true });
@@ -370,10 +370,36 @@ test('an incremental refresh keeps the receipt sender on the retained candidate'
   assert.equal(entry.preview, '');
 });
 
+test('an incomplete scan does not become a receipt-only label on forward polls', (t) => {
+  const store = temporaryStore(t);
+  const agent = { id: 'agent-a', session_id: 'session-1' };
+  const messages = [{ role: 'assistant', text: 'private receipt body', channel: 'hchat-reply' }];
+  store.observe('scope-a', agent, { messages, preview_history_complete: false }, { snapshot: true });
+  store.observe('scope-a', agent, { messages: [], history_complete: true });
+  assert.equal(store.read('scope-a').previews['agent-a'].receipt_only, false);
+  assert.equal(store.read('scope-a').previews['agent-a'].preview, '');
+  store.observe('scope-a', agent, { messages, preview_history_complete: true }, { snapshot: true });
+  assert.equal(store.read('scope-a').previews['agent-a'].receipt_only, true);
+});
+
+test('a foreground tail retains the older preview only for the same history', (t) => {
+  const store = temporaryStore(t);
+  const agent = { id: 'agent-a', session_id: 'session-1' };
+  const receipt = { role: 'assistant', text: 'peer-only', channel: 'hchat-reply' };
+  store.observe('scope-a', agent, { messages: [{ role: 'user', text: 'visible dialogue' }, receipt],
+    history_generation: 1, preview_history_complete: false }, { snapshot: true });
+  store.observe('scope-a', agent, { messages: [receipt], history_generation: 1, history_complete: false },
+    { snapshot: true });
+  assert.equal(store.read('scope-a').previews['agent-a'].preview, 'visible dialogue');
+  store.observe('scope-a', agent, { messages: [receipt], history_generation: 2, history_complete: false },
+    { snapshot: true });
+  assert.equal(store.read('scope-a').previews['agent-a'].preview, '');
+});
+
 test('an index written by the previous schema is rebuilt instead of trusted', (t) => {
   const store = temporaryStore(t);
   fs.writeFileSync(store.filePath, JSON.stringify({
-    schema_version: 4, revision: 9,
+    schema_version: 5, revision: 9,
     scopes: { 'scope-a': { touched_at: 1, agents: { 'agent-a': { preview: '**Peer says hello**', updated_at: 1 } } } },
   }));
   const reopened = temporaryStore(t, { filePath: store.filePath });

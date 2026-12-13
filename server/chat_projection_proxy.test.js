@@ -33,28 +33,10 @@ function reader(calls, answers) {
   return createChatProjectionReader({ registry, gateway, fetchImpl: async () => { throw new Error('no fetch expected'); } });
 }
 
-test('a worker projection asked to page backwards carries the skip count', async () => {
-  const calls = [];
-  await reader(calls, [{}])({ agent: { id: 'a1' }, limit: 60, before: 60 });
-  assert.match(calls[0].url, /[?&]before=60(&|$)/u);
-});
-
 test('a first page keeps the worker query it always had', async () => {
   const calls = [];
   await reader(calls, [{}])({ agent: { id: 'a1' }, limit: 60 });
   assert.doesNotMatch(calls[0].url, /before=/u);
-});
-
-test('an old worker that rejects the direct read still gets the skip count', async () => {
-  const calls = [];
-  const answers = [
-    { ok: false, status: 501, body: { ok: false, chat_projection_version: 1, error_code: 'chat_projection_route_absent' } },
-    { ok: true, body: { ok: true, chat_projection_version: 1, projection: { messages: [] } } },
-  ];
-  await reader(calls, answers)({ agent: { id: 'a1' }, limit: 60, before: 60 });
-  const operation = decodeCommand(calls[1].body);
-  assert.equal(operation.op, 'recent');
-  assert.equal(operation.before, 60);
 });
 
 test('the version 1 fallback leaves a first page without a skip count', async () => {
@@ -67,10 +49,10 @@ test('the version 1 fallback leaves a first page without a skip count', async ()
   assert.equal('before' in decodeCommand(calls[1].body), false);
 });
 
-test('a negative skip is refused rather than forwarded', async () => {
+test('a negative poll offset is refused rather than forwarded', async () => {
   const calls = [];
   await assert.rejects(
-    () => reader(calls, [{}])({ agent: { id: 'a1' }, limit: 60, before: -5 }),
+    () => reader(calls, [{}])({ agent: { id: 'a1' }, limit: 60, offset: -5 }),
     (error) => String(error.code || error.message).includes('chat_projection_cursor_invalid'),
   );
   assert.equal(calls.length, 0);

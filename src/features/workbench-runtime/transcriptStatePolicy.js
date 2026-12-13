@@ -734,6 +734,7 @@ export function applyTranscriptSnapshot(current = {}, result, startedMessages = 
     unreadBaselineMessages: !current.hasTranscriptSnapshot || changedSession ? result.messages || [] : current.unreadBaselineMessages,
     historyOffset: transcriptOffset(result.offset, null),
     transcriptGeneration: result.transcriptGeneration || current.transcriptGeneration || null,
+    previewHistoryComplete: result.payload?.history_complete === true,
     transcriptSnapshotFingerprint: snapshotFingerprint,
     unreadReplayGap: changedSession ? null : current.unreadReplayGap || (rotated ? 'transcript_rotated' : null),
     sessionId: result.sessionId || current.sessionId || null,

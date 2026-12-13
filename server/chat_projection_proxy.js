@@ -53,11 +53,10 @@ export function createChatProjectionReader({ registry, gateway, readJson, fetchI
   const decode = readJson || ((response) => response.json());
   // Negative capability observations expire and are scoped to the exact Worker.
   const unsupported = new Map();
-  return async ({ agent, limit = 50, offset, before = 0, messageCursor, sessionId, signal }) => {
+  return async ({ agent, limit = 50, offset, messageCursor, sessionId, signal }) => {
     if ((offset !== undefined && (!Number.isSafeInteger(offset) || offset < 0))
         || (messageCursor !== undefined
           && (!Number.isSafeInteger(messageCursor) || messageCursor < 0))
-        || !Number.isSafeInteger(before) || before < 0
         || !Number.isSafeInteger(limit) || limit < 1 || limit > 200) {
       fail('chat_projection_cursor_invalid', 400);
     }
@@ -72,8 +71,7 @@ export function createChatProjectionReader({ registry, gateway, readJson, fetchI
       }
     };
     const operation = offset === undefined
-      ? { version: 2, capabilities: { command_ui: true }, op: 'recent', limit,
-          ...(before > 0 ? { before } : {}) }
+      ? { version: 2, capabilities: { command_ui: true }, op: 'recent', limit }
       : { version: 2, capabilities: { command_ui: true }, op: 'poll', offset,
           ...(messageCursor === undefined ? {} : { message_cursor: messageCursor }) };
     // Shared PAO projection remains readable while Agent command routes are
@@ -82,7 +80,6 @@ export function createChatProjectionReader({ registry, gateway, readJson, fetchI
     if (sessionId) directQuery.set('session_id', String(sessionId));
     if (offset !== undefined) directQuery.set('offset', String(offset));
     if (messageCursor !== undefined) directQuery.set('message_cursor', String(messageCursor));
-    if (before > 0) directQuery.set('before', String(before));
     const direct = await gateway.request(`/api/chat-projection/${encodeURIComponent(agent.id)}?${directQuery}`, signal ? { signal } : {}, connection.id, fetchImpl);
     checkBinding();
     if (direct.ok) {
@@ -109,7 +106,7 @@ export function createChatProjectionReader({ registry, gateway, readJson, fetchI
       checkBinding();
       if (currentResult?.error_code === 'chat_projection_request_invalid' || (currentResponse.status === 400 && currentResult?.chat_projection_version === 1)) {
         const v1Operation = offset === undefined
-          ? { version: 1, op: 'recent', limit, ...(before > 0 ? { before } : {}) }
+          ? { version: 1, op: 'recent', limit }
           : { version: 1, op: 'poll', offset,
             ...(messageCursor === undefined ? {} : { message_cursor: messageCursor }) };
         const v1Response = await gateway.request('/api/admin/command', {

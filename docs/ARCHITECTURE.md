@@ -20,6 +20,11 @@ Agent overview section visibility is Workbench-owned presentation state, scoped
 by connection, endpoint and Agent. Each explicit section change is persisted
 independently, shared across devices via advisory events and refreshed on focus.
 An uncertain write is not automatically repeated.
+A chat sidebar preview skips archived HChat receipts and non-visible messages.
+When the newest transcript page lacks dialogue, Workbench reads older owner-scoped
+HASHI history using its Session anchor and cursor contract. A bounded or unavailable
+history read leaves the preview unverified. The receipt-only label requires an
+exhausted history source.
 Chat runtime selection uses the configured HERV3 Provider ID from the active
 grant when available. A command must read back that same ID before issuing a
 dependent model or effort command. Older projections that only report an adapter

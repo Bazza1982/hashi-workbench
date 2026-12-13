@@ -722,6 +722,21 @@ test('a preview strips markdown markers even when the message never declared a f
     'please read the notes');
 });
 
+test('a live receipt tail uses verified sidebar history and never claims the budget edge is receipt-only', () => {
+  const agent = { id: 'a' };
+  const row = message('archived receipt body', '2026-12-13T01:02:00Z', {
+    channel: 'hchat-reply', hchatReplyFrom: { agent: 'kqs', instance: 'MSI' },
+  });
+  const state = { messages: [row], hasTranscriptSnapshot: true, sessionId: 'live', contextGeneration: 2 };
+  const previewSummary = { indexed: true, preview: 'previous dialogue', sessionId: 'live', contextGeneration: 2 };
+  assert.equal(conversationRows([agent], { a: state })[0].receiptOnly, false);
+  assert.equal(conversationRows([agent], { a: { ...state, previewSummary } })[0].preview, 'previous dialogue');
+  assert.equal(conversationRows([agent], {
+    a: { ...state, previewSummary: { ...previewSummary, contextGeneration: 1 } },
+  })[0].preview, '');
+  assert.equal(conversationRows([agent], { a: { ...state, previewHistoryComplete: true } })[0].receiptSender, 'kqs@MSI');
+});
+
 test('an indexed receipt-only conversation shows the sender label, not the body', () => {
   const time = Date.parse('2026-12-13T01:00:00Z');
   const rows = conversationRows([{ id: 'a', name: 'Angie' }], {
