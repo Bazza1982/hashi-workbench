@@ -246,6 +246,10 @@ while the browser is closed. Signed per-source cursors, instance/token/endpoint 
 metadata-first waiting entries and verified retained copies survive reconnect/restart.
 Hidden/internal traffic and uncommitted draft attachments are excluded. Source failures
 keep the known directory and cannot masquerade as an empty completed history.
+A failed connection pauses catalogue polling for 30, 60, 120, 300, then at most
+900 seconds across consecutive failures. A successful poll clears its pause and other
+connections keep polling. Catalogue timeouts use the sync error code
+`fileshare_source_timeout`.
 
 Native text extraction covers PDF pages, Office text/cells/slides, archive names and
 plain/isolated-web text within parser limits. OCR and audio/video transcription require

@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {Readable} from 'node:stream';
 import {FileLibraryStore} from './fileshare_library_store.js';
+import {FileLibraryCollector, fileLibraryConnectionBinding} from './fileshare_library_source.js';
 import {fileShareValidator} from './fileshare_cache.js';
 function setup(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'wb-library-integrity-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return new FileLibraryStore({root});}
 const stream=value=>Readable.from([Buffer.from(value)]);
@@ -78,4 +79,66 @@ test('content locator reads land on the actual result page and indexing stops at
  const small=await limited.upload(stream('retained'),{name:'keep.txt'});
  assert.throws(()=>limited.setContent(small.file_id,[{text:'large index',locator:{kind:'text'}}]),{code:'fileshare_quota_exceeded'});
  assert.equal(limited.detail(small.file_id).available,true);assert.equal(limited.query().total,1);
+});
+
+test('collection backs off each failing connection and clears the delay on recovery', async t => {
+  const store = setup(t);
+  const connections = [
+    { id: 'slow', enabled: true, remote_url: 'https://slow.invalid' },
+    { id: 'healthy', enabled: true, remote_url: 'https://healthy.invalid' },
+  ];
+  const registry = {
+    list: () => connections,
+    get: id => connections.find(connection => connection.id === id),
+    sharedToken: () => 'fixture',
+  };
+  const binding = fileLibraryConnectionBinding(registry, connections[0]);
+  const key = 'catalogue:' + crypto.createHash('sha256').update(JSON.stringify([binding, 'slow'])).digest('hex');
+  store.syncState(key, { cursor: 'previous', checked_through: '2026-12-05T00:00:00.000Z' });
+  const calls = { slow: 0, healthy: 0 };
+  let now = Date.parse('2026-12-13T00:00:00Z');
+  let failure = new DOMException('fixture timed out', 'TimeoutError');
+  const gateway = {
+    verifiedInstanceId: async id => id,
+    request: async (_route, _options, id) => {
+      calls[id]++;
+      if (id === 'slow' && failure) throw failure;
+      return Response.json({
+        ok: true, catalogue_version: 1, instance_id: id, messages: [],
+        next_cursor: 'cursor-' + calls[id], history_complete: id === 'slow',
+      });
+    },
+  };
+  const collector = new FileLibraryCollector({ store, registry, gateway, now: () => now });
+  t.after(() => collector.stop());
+
+  assert.deepEqual(await collector.tick(), { more: true });
+  now += 500;
+  assert.deepEqual(await collector.tick(), { more: true });
+  assert.deepEqual(calls, { slow: 1, healthy: 2 });
+  assert.equal(store.syncState(key).error_code, 'fileshare_source_timeout');
+  assert.equal(store.syncState(key).cursor, 'previous');
+  for (const [index, delay] of [30_000, 60_000, 120_000, 300_000, 900_000, 900_000].entries()) {
+    now += delay - (index === 0 ? 500 : 0) - 1;
+    await collector.tick();
+    assert.equal(calls.slow, index + 1);
+    now++;
+    if (index === 5) failure = null;
+    await collector.tick();
+    assert.equal(calls.slow, index + 2);
+  }
+  assert.equal(store.syncState(key).status, 'current');
+  assert.equal(store.syncState(key).error_code, null);
+
+  failure = Object.assign(new Error('legacy timeout'), { code: 23 });
+  await collector.tick();
+  assert.equal(store.syncState(key).error_code, 'fileshare_source_timeout');
+  failure = Object.assign(new Error('named timeout'), { name: 'TimeoutError' });
+  now += 29_999;
+  await collector.tick();
+  assert.equal(calls.slow, 8);
+  now++;
+  await collector.tick();
+  assert.equal(calls.slow, 9);
+  assert.equal(store.syncState(key).error_code, 'fileshare_source_timeout');
 });
