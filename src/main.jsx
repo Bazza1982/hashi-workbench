@@ -6,8 +6,10 @@ import { installUiObservability } from './uiObservability.js';
 import { installUiInteractionOutcomes } from './uiInteractionOutcome.js';
 import { registerWorkbenchServiceWorker } from './features/ui-experience/pwaRegistration.js';
 import { installConnectionGraceFetch } from './features/workbench-runtime/connectionGraceFetch.js';
-import { applyUrlLanguageOverride } from './features/workbench-runtime/runtimePolicy.js';
-import { applyUrlThemeOverride } from './themePreference.js';
+import {
+  applyUrlLanguageOverride,
+  applyUrlThemeOverride,
+} from './features/workbench-runtime/runtimePolicy.js';
 import './design-system/tokens.generated.css';
 import './design-system/theme-tokens.css';
 import './styles.css';

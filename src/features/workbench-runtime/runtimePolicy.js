@@ -1,3 +1,5 @@
+export { applyUrlThemeOverride } from '../../themePreference.js';
+
 export const WORKBENCH_LANGUAGE_IDS = Object.freeze([
   'ar',
   'de',
