@@ -39,7 +39,9 @@ export function VoiceRecorderStatus({ voice, locale }) {
     </div>;
   }
   const seconds = Math.floor(elapsedMs / 1000);
-  const duration = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  const duration = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .slice(seconds >= 3600 ? 0 : 1)
+    .map((value, index) => String(value).padStart(index ? 2 : 1, '0')).join(':');
   const text = phase === 'recording' ? `${ui.recording} ${duration} · ${ui.toggleHint}`
     : phase === 'failed' && uncertain ? ui.voice_outcome_unknown
       : ui[notice] || ui[phase] || ui.voice_upload_failed;

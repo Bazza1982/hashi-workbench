@@ -74,7 +74,7 @@ function validConfirmation(value, expected) {
   return value?.version === 1 && value.state === 'pending_confirmation'
     && ID.test(String(value.pending_id || ''))
     && typeof value.transcript === 'string' && value.transcript.trim().length > 0
-    && value.transcript.length <= 32768
+    && value.transcript.length <= 262144
     && value.session_id === expected.sessionId
     && Number.isSafeInteger(value.context_generation)
     && (expected.contextGeneration === null || value.context_generation === expected.contextGeneration)

@@ -5,8 +5,8 @@ export const VOICE_MIME_TYPES = Object.freeze([
 ]);
 export const MAX_CHAT_UPLOAD_BYTES = 64 * 1024 * 1024;
 export const VOICE_LIMITS = Object.freeze({
-  minDurationMs: 300, maxDurationMs: 120_000,
-  maxBytes: Math.min(8 * 1024 * 1024, MAX_CHAT_UPLOAD_BYTES),
+  minDurationMs: 300, maxDurationMs: 2 * 60 * 60 * 1000,
+  maxBytes: MAX_CHAT_UPLOAD_BYTES,
   cancelDistancePx: 80,
 });
 
@@ -20,5 +20,5 @@ export function recordingExtension(mimeType) {
 export function chooseRecorderOptions(Recorder) {
   const mimeType = VOICE_MIME_TYPES.find((mime) => Recorder?.isTypeSupported?.(mime));
   if (!mimeType) throw new Error('no_verified_audio_format');
-  return { mimeType, audioBitsPerSecond: 64_000 };
+  return { mimeType, audioBitsPerSecond: 32_000 };
 }

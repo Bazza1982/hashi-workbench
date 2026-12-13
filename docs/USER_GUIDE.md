@@ -204,7 +204,12 @@ and its WORDO/Nexcel create/import actions were retired.
 - For voice input, allow microphone access in the browser or Electron.
   Plain LAN HTTP can limit browser microphone access; use the installation's
   secure origin when required. On supported live chats, recording can continue
-  while an Agent is busy. Safe Voice keeps the transcript as an editable draft
+  while an Agent is busy. Record for up to two hours with the chat open and
+  the device awake. At the limit, choose Send or Cancel. The browser may
+  interrupt recording in the background. The 64 MiB upload limit still
+  applies if the device ignores the requested 32 kbps bitrate. Download an
+  oversized recording before leaving. Long recordings need a HASHI backend
+  with segmented Compute transcription and FFmpeg. Safe Voice keeps the transcript as an editable draft
   until confirmation. [Saved readings](SAVED_READINGS.md) can replay completed
   audio without a new model request. Call availability depends on the
   selected media route and permissions.
