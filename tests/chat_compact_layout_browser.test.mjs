@@ -292,3 +292,55 @@ test('paging inside the preview still hands the keyboard back to the thumbnail t
     await page.close();
   }
 });
+
+test('mobile chat grid places .attachment-tray full-width right above the composer with unclipped circular remove buttons', async () => {
+  const page = await openPage('/?case=mobile-chat', { width: 390, height: 844 });
+  try {
+    await page.waitForFunction(() => Array.from(document.querySelectorAll('[data-testid="attachment-tile"] img')).every((img) => img.complete && img.naturalWidth > 0));
+
+    const panel = await box(page, '[data-testid="mobile-chat-panel"]');
+    const header = await box(page, '[data-testid="mobile-chat-header"]');
+    const tray = await box(page, '[data-testid="attachment-tray"]');
+    const composer = await box(page, '[data-testid="composer-input"]');
+
+    // Full width of the mobile panel (minus horizontal padding), NOT trapped in the 48px col 1 cell.
+    assert.ok(tray.width >= panel.width - 40, 'mobile tray spans full width: ' + tray.width + ' vs panel ' + panel.width);
+    // Positioned right above the composer, well below the top header.
+    assert.ok(tray.y > header.y + header.height + 200, 'mobile tray sits near bottom above composer, not at top-left: tray.y=' + tray.y);
+    assert.ok(tray.y + tray.height <= composer.y + 1, 'mobile tray sits above composer: tray bottom=' + (tray.y + tray.height) + ' composer.y=' + composer.y);
+    assert.ok(composer.y - (tray.y + tray.height) <= 16, 'mobile tray sits directly above composer: gap=' + (composer.y - (tray.y + tray.height)));
+
+    // All 3 thumbnails are 72x56 and fully visible horizontally.
+    const tiles = await page.locator('[data-testid="attachment-tile"]').all();
+    assert.equal(tiles.length, 3);
+    for (const tile of tiles) {
+      const rect = await tile.boundingBox();
+      assert.ok(Math.abs(rect.width - 72) <= 1, 'mobile tile width ' + rect.width);
+      assert.ok(Math.abs(rect.height - 56) <= 1, 'mobile tile height ' + rect.height);
+      assert.ok(rect.x + rect.width <= tray.x + tray.width + 1, 'tile fits horizontally inside tray');
+    }
+
+    // All 3 circular × remove buttons stay 22x22 and unclipped inside tray bounds.
+    const removes = await page.locator('[data-testid="attachment-remove"]').all();
+    assert.equal(removes.length, 3);
+    for (const btn of removes) {
+      const rect = await btn.boundingBox();
+      assert.ok(Math.abs(rect.width - 22) <= 1 && Math.abs(rect.height - 22) <= 1, 'mobile remove button 22x22: ' + rect.width + 'x' + rect.height);
+      assert.ok(rect.y >= tray.y - 1, 'remove button top is not clipped by tray top: btn.y=' + rect.y + ' tray.y=' + tray.y);
+      assert.ok(rect.x + rect.width <= tray.x + tray.width + 1, 'remove button right is not clipped by tray right');
+    }
+
+    // Clicking × removes a thumbnail cleanly.
+    await page.locator('[data-testid="attachment-remove"]').first().click();
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="attachment-tile"]').length === 2);
+
+    // Short / keyboard-open mobile height (<= 600px) keeps the tray unclipped above the composer.
+    await page.setViewportSize({ width: 390, height: 540 });
+    const shortTray = await box(page, '[data-testid="attachment-tray"]');
+    const shortComposer = await box(page, '[data-testid="composer-input"]');
+    assert.ok(shortTray.height >= 64, 'short-height mobile tray stays unclipped: height=' + shortTray.height);
+    assert.ok(shortTray.y + shortTray.height <= shortComposer.y + 1, 'short-height mobile tray stays above composer');
+  } finally {
+    await page.close();
+  }
+});
