@@ -12,6 +12,9 @@ import {
   backendOptionsForAgent,
   decodeModelChoice,
   encodeModelChoice,
+  providerMatchKey,
+  resolveProviderKey,
+  sameProviderIdentity,
   effortOptionsForModel,
   findMatchingProviderModelChoice,
   isFixedRoleConfiguredBackend,
@@ -476,3 +479,138 @@ test('HERV3 model dropdown deduplicates case-variant providers and matches selec
   );
 });
 
+
+test('the adapter suffix is the same Provider when matching the current model', () => {
+  const choices = [
+    { provider: 'OpenAI-compatible', model: 'm-1', providerLabel: 'OpenAI-compatible' },
+  ];
+  // The runtime reports the public name while the catalogue keys the adapter name.
+  assert.equal(providerMatchKey('openai-compatible-api'), 'openai-compatible');
+  assert.equal(providerMatchKey('OpenAI-Compatible-API'), 'openai-compatible');
+  assert.equal(findMatchingProviderModelChoice(choices, 'openai-compatible-api', 'm-1')?.model, 'm-1');
+  assert.equal(findMatchingProviderModelChoice(choices, 'openai-compatible', 'm-1')?.model, 'm-1');
+});
+
+test('the adapter suffix is the same Provider when reading effort options', () => {
+  const catalogue = {
+    'her-v3': {
+      providers: {
+        'openai-compatible-api': {
+          available: true,
+          models: ['m-1'],
+          model_efforts: { 'm-1': ['off', 'medium'] },
+        },
+      },
+    },
+  };
+  assert.deepEqual(effortOptionsForModel(catalogue, 'her-v3', 'm-1', {}, 'openai-compatible'), ['off', 'medium']);
+  assert.deepEqual(effortOptionsForModel(catalogue, 'her-v3', 'm-1', {}, 'OpenAI-Compatible-API'), ['off', 'medium']);
+});
+
+test('two Providers that differ only by the adapter suffix keep their own identity', () => {
+  const catalogue = {
+    'her-v3': {
+      providers: {
+        'openai-compatible': { label: 'OpenAI-compatible', available: true, models: ['m-1'] },
+        'openai-compatible-api': { label: 'OpenAI Compatible API', available: true, models: ['m-1'] },
+      },
+    },
+  };
+  const rows = providerModelChoicesForBackend(catalogue, 'her-v3');
+  assert.deepEqual(rows.map(row => row.provider).sort(), ['openai-compatible', 'openai-compatible-api']);
+});
+
+test('the adapter alias resolves a runtime name only when one Provider matches', () => {
+  const catalogue = {
+    'her-v3': {
+      providers: {
+        'openai-compatible-api': { label: 'OpenAI Compatible API', available: true, models: ['m-1'] },
+      },
+    },
+  };
+  const rows = providerModelChoicesForBackend(catalogue, 'her-v3');
+  assert.equal(rows.length, 1);
+  const choice = findMatchingProviderModelChoice(rows, 'openai-compatible', 'm-1');
+  assert.equal(choice?.provider, 'openai-compatible-api');
+});
+
+test('the matched row and its effort list belong to the same configured Provider', () => {
+  const catalogue = {
+    'her-v3': {
+      providers: {
+        'openai-compatible': { label: 'A', available: true, models: ['m-1'], model_efforts: { 'm-1': ['low'] } },
+        'openai-compatible-api': { label: 'B', available: true, models: ['m-1'], model_efforts: { 'm-1': ['high'] } },
+      },
+    },
+  };
+  const rows = providerModelChoicesForBackend(catalogue, 'her-v3');
+  for (const [runtimeName, expected] of [['openai-compatible', 'low'], ['openai-compatible-api', 'high']]) {
+    const choice = findMatchingProviderModelChoice(rows, runtimeName, 'm-1');
+    assert.equal(choice?.provider, runtimeName);
+    assert.deepEqual(effortOptionsForModel(catalogue, 'her-v3', 'm-1', {}, runtimeName), [expected]);
+  }
+});
+
+test('a custom Provider never merges with its own -api neighbour', () => {
+  const catalogue = {
+    'her-v3': {
+      providers: {
+        acme: { label: 'Acme', available: true, models: ['m-1'] },
+        'acme-api': { label: 'Acme API', available: true, models: ['m-1'] },
+      },
+    },
+  };
+  assert.equal(providerMatchKey('acme-api'), 'acme-api');
+  assert.equal(providerMatchKey('compute-b'), 'compute-b');
+  assert.equal(providerModelChoicesForBackend(catalogue, 'her-v3').length, 2);
+  const choices = [{ provider: 'Acme API', model: 'm-1', providerLabel: 'Acme API' }];
+  assert.equal(findMatchingProviderModelChoice(choices, 'acme', 'm-1'), null);
+  assert.deepEqual(effortOptionsForModel(
+    { 'her-v3': { providers: { 'acme-api': { available: true, models: ['m-1'], model_efforts: { 'm-1': ['off'] } } } } },
+    'her-v3', 'm-1', {}, 'acme',
+  ), []);
+});
+
+test('a mixed-case catalogue key resolves back to the caller spelling', () => {
+  // The guest catalogue can key a Provider as `OpenAI-Compatible-API` while the
+  // runtime selection says `openai-compatible`. Comparing case-folded is right, but
+  // the answer must stay in the catalogue's own spelling or `providers[answer]`
+  // misses and the effort list comes back empty.
+  assert.equal(resolveProviderKey(['OpenAI-Compatible-API'], 'openai-compatible'), 'OpenAI-Compatible-API');
+  assert.equal(resolveProviderKey(['OpenAI-Compatible-API'], 'openai-compatible-api'), 'OpenAI-Compatible-API');
+
+  const catalogue = {
+    'her-v3': {
+      providers: {
+        'OpenAI-Compatible-API': {
+          models: ['gpt-4o'],
+          model_efforts: { 'gpt-4o': ['low', 'high'] },
+        },
+      },
+    },
+  };
+  assert.deepEqual(
+    effortOptionsForModel(catalogue, 'her-v3', 'gpt-4o', {}, 'openai-compatible'),
+    ['low', 'high'],
+  );
+  assert.deepEqual(
+    effortOptionsForModel(catalogue, 'her-v3', 'gpt-4o', {}, 'openai-compatible-api'),
+    ['low', 'high'],
+  );
+});
+
+test('a disabled configured Provider does not borrow an available alias choice', () => {
+  const choices = [{ provider: 'openai-compatible', model: 'm-1' }];
+  const providerIds = ['openai-compatible', 'openai-compatible-api'];
+  assert.equal(findMatchingProviderModelChoice(choices, 'openai-compatible-api', 'm-1', { providerIds }), null);
+  assert.equal(findMatchingProviderModelChoice(choices, 'openai-compatible-api', 'm-1', { exact: true }), null);
+  assert.equal(findMatchingProviderModelChoice(choices, 'OPENAI-COMPATIBLE', 'm-1', { exact: true }), choices[0]);
+});
+
+test('two identifiers name one Provider only through the documented alias', () => {
+  assert.equal(sameProviderIdentity('openai-compatible', 'openai-compatible-api'), true);
+  assert.equal(sameProviderIdentity('OpenAI-Compatible-API', 'openai-compatible'), true);
+  assert.equal(sameProviderIdentity('acme', 'acme-api'), false);
+  assert.equal(sameProviderIdentity('openai-compatible', 'openrouter-api'), false);
+  assert.equal(sameProviderIdentity('', 'openai-compatible'), false);
+});

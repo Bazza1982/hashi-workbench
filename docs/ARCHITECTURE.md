@@ -20,6 +20,10 @@ Agent overview section visibility is Workbench-owned presentation state, scoped
 by connection, endpoint and Agent. Each explicit section change is persisted
 independently, shared across devices via advisory events and refreshed on focus.
 An uncertain write is not automatically repeated.
+Chat runtime selection uses the configured HERV3 Provider ID from the active
+grant when available. A command must read back that same ID before issuing a
+dependent model or effort command. Older projections that only report an adapter
+name resolve aliases against all configured Providers, including disabled ones.
 
 Agent document editing uses a user-selected external device application. The
 frontend exports the selected Agent's document and explicitly imports the edited

@@ -144,14 +144,12 @@ export function effortOptionsForModel(catalogue, engine, model, fallback = {}, p
   const row = catalogue?.[engine] || fallback?.[engine] || {};
   if (engine === 'her-v3' && row.providers && typeof row.providers === 'object') {
     const providers = row.providers;
-    let directProvider = provider ? providers[provider] : null;
-    if (provider && !directProvider) {
-      const targetProvider = String(provider).trim().toLowerCase();
-      const matchedEntry = Object.entries(providers).find(
-        ([id]) => String(id || '').trim().toLowerCase() === targetProvider,
-      );
-      directProvider = matchedEntry ? matchedEntry[1] : null;
-    }
+    const resolvedProviderId = provider
+      ? (Object.hasOwn(providers, provider)
+        ? provider
+        : resolveProviderKey(Object.keys(providers), provider))
+      : null;
+    const directProvider = resolvedProviderId ? providers[resolvedProviderId] : null;
     const matching = provider
       ? [directProvider].filter(Boolean)
       : Object.values(providers).filter((item) => (
@@ -303,13 +301,87 @@ function isPreferredProviderModelChoice(candidate, existing) {
   return false;
 }
 
-export function findMatchingProviderModelChoice(choices, provider, model) {
-  const targetProvider = String(provider || '').trim().toLowerCase();
+// The runtime reports the public engine name (`openai-compatible`) while the
+// catalogue keys the same Provider with its adapter suffix
+// (`openai-compatible-api`), so a plain string compare renders the current model
+// twice. Only these documented aliases are folded; any other Provider keeps its
+// own identity, so `acme` and `acme-api` never merge.
+const PROVIDER_ALIASES = new Map([
+  ['openai-compatible-api', 'openai-compatible'],
+  ['deepseek-api', 'deepseek'],
+  ['ollama-api', 'ollama'],
+  ['hli-api', 'hli'],
+  ['openrouter-api', 'openrouter'],
+]);
+
+export function providerMatchKey(value) {
+  const normalized = String(value || '').trim().toLowerCase();
+  return PROVIDER_ALIASES.get(normalized) || normalized;
+}
+
+// Resolve a runtime Provider name against the Provider ids configured right here.
+// An exact id always wins; the adapter alias is used only when it singles out
+// exactly one configured Provider, so two Providers that share an adapter keep
+// their own identity and an effort change never lands on the wrong one.
+export function resolveProviderKey(candidateIds, provider) {
+  const wanted = String(provider || '').trim();
+  if (!wanted) return null;
+  // Compare case-folded but hand back the caller's own spelling: the catalogue
+  // (`providers`) and the configured backend rows are keyed by the exact id, so a
+  // lower-cased answer would miss `OpenAI-Compatible-API` and read empty efforts.
+  const candidates = (candidateIds || [])
+    .map((id) => String(id || '').trim())
+    .filter(Boolean);
+  const exact = candidates.filter((id) => id.toLowerCase() === wanted.toLowerCase());
+  if (exact.length > 0) return exact[0];
+  const folded = providerMatchKey(wanted);
+  const matches = [...new Set(candidates.filter((id) => providerMatchKey(id) === folded))];
+  return matches.length === 1 ? matches[0] : null;
+}
+
+/**
+ * Do two Provider identifiers name the same Provider? Same rule as
+ * `resolveProviderKey`: exact identity first, then the documented `-api` alias -
+ * and the alias only counts when it resolves back to the value we already hold,
+ * so two separately configured Providers are never treated as one.
+ */
+export function sameProviderIdentity(actual, expected, authorized = null) {
+  const left = String(actual || '').trim();
+  const right = String(expected || '').trim();
+  if (!left || !right) return false;
+  if (left.toLowerCase() === right.toLowerCase()) return true;
+  // The documented alias only proves identity when the configured set makes it
+  // unambiguous. With both `openai-compatible` and `openai-compatible-api`
+  // configured they are two Providers, so selecting either must re-send
+  // `/provider` instead of folding into the other.
+  if (Array.isArray(authorized)) {
+    const pool = [...new Set(authorized.map((id) => String(id || '').trim()).filter(Boolean))];
+    if (!pool.length) return false;
+    const wanted = providerMatchKey(right);
+    const aliases = pool.filter((id) => providerMatchKey(id) === wanted);
+    // Two configured ids that fold together are two Providers: folding them
+    // would send the change to the wrong one and then claim confirmation.
+    if (aliases.length !== 1) return false;
+    return providerMatchKey(left) === wanted;
+  }
+  return resolveProviderKey([left], right) === left;
+}
+
+export function findMatchingProviderModelChoice(choices, provider, model, { exact = false, providerIds } = {}) {
   const targetModel = String(model || '').trim().toLowerCase();
-  if (!targetProvider || !targetModel) return null;
-  return (choices || []).find((choice) => (
-    String(choice?.provider || '').trim().toLowerCase() === targetProvider
-    && String(choice?.model || '').trim().toLowerCase() === targetModel
+  const exactProvider = String(provider || '').trim().toLowerCase();
+  if (!exactProvider || !targetModel) return null;
+  const list = choices || [];
+  const sameModel = (choice) => String(choice?.model || '').trim().toLowerCase() === targetModel;
+  const direct = list.find((choice) => (
+    String(choice?.provider || '').trim().toLowerCase() === exactProvider && sameModel(choice)
+  ));
+  if (direct || exact) return direct || null;
+  const resolved = resolveProviderKey(providerIds ?? list.map((choice) => choice?.provider), provider);
+  if (!resolved) return null;
+  const resolvedKey = resolved.toLowerCase();
+  return list.find((choice) => (
+    String(choice?.provider || '').trim().toLowerCase() === resolvedKey && sameModel(choice)
   )) || null;
 }
 
