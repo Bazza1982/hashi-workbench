@@ -298,33 +298,38 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
   // backends omit it, so the cache falls back to this call's locale; keying by
   // locale keeps one language's slot audio from playing under another.
   const currentFillerLocale = () => fillerLocale || language() || 'en';
-  async function preparedFiller(slot) {
+  async function preparedFiller(slot,turnId) {
     const fillerLocaleKey=`${currentFillerLocale()}:${slot}`;
     const cached=fillerAssets.get(fillerLocaleKey);
     if(cached?.ready)return cached;
     const existing=fillerRequests.get(fillerLocaleKey);
     if(existing)return existing;
     const mine=epoch;
-    const pending=request('filler',{slot,locale:currentFillerLocale()}).then(asset=>{
+    const requestedLocale=currentFillerLocale();
+    const pending=request('filler',{slot,locale:requestedLocale}).then(asset=>{
       if(mine!==epoch)return null;
-      // The backend may echo the language it actually synthesized. An asset
-      // whose receipt disagrees with the key it is about to be cached under
-      // (e.g. a late old-language reply after a mid-call switch) must not
-      // enter the new locale's cache nor be played as if it matched.
-      const matches=Boolean(asset?.ready) && (!asset.locale || asset.locale===currentFillerLocale());
+      // The backend may echo the language it actually synthesized as
+      // filler_locale; older backends use locale. An asset whose receipt
+      // disagrees with the key it is about to be cached under (e.g. a late
+      // old-language reply after a mid-call switch) must not enter the new
+      // locale's cache nor be played as if it matched. Re-check the live turn
+      // and locale at receipt time, not just the cached key.
+      const receiptLocale=asset?.filler_locale ?? asset?.locale;
+      const matches=Boolean(asset?.ready) && (!receiptLocale || receiptLocale===requestedLocale)
+        && state.turn?.turn_id===turnId && currentFillerLocale()===requestedLocale;
       if(matches)fillerAssets.set(fillerLocaleKey,asset);
       return matches?asset:null;
     }).finally(()=>{if(fillerRequests.get(fillerLocaleKey)===pending)fillerRequests.delete(fillerLocaleKey);});
     fillerRequests.set(fillerLocaleKey,pending);
     return pending;
   }
-  const prefetchFiller = slot => {
-    void preparedFiller(slot).catch(error=>log('filler.prefetch_unavailable',{filler_sequence:slot,...callErrorFacts(error)}));
+  const prefetchFiller = (slot,turnId) => {
+    void preparedFiller(slot,turnId).catch(error=>log('filler.prefetch_unavailable',{filler_sequence:slot,...callErrorFacts(error)}));
   };
-  const prefetchBridgeFillers = () => {
+  const prefetchBridgeFillers = (turnId) => {
     if(externalOutput())return;
     const slot=fillerSlotForStage(fillerStage);
-    if(Number.isInteger(slot))prefetchFiller(slot);
+    if(Number.isInteger(slot))prefetchFiller(slot,turnId);
   };
   function armFiller(turnId,delay) {
     if(externalOutput() || fillerTimer!==null || fillerPlaying || suspended || !state.active
@@ -346,7 +351,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
     if(!Number.isInteger(slot))return;
     const mine=epoch,playback=++playbackEpoch;
     try{
-      const asset=await preparedFiller(slot);
+      const asset=await preparedFiller(slot,turnId);
       if(!asset?.ready){
         if(mine===epoch && state.turn?.turn_id===turnId)armFiller(turnId,1500);
         return;
@@ -372,7 +377,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
       if(mine===epoch && state.turn?.turn_id===turnId && state.spokenKind==='filler')publish({spokenText:'',spokenKind:''});
       if(mine===epoch && playback===playbackEpoch && state.turn?.turn_id===turnId
         && state.turn?.phase==='thinking' && !(state.turn?.speech_segments || []).length){
-        prefetchBridgeFillers();armFiller(turnId);
+        prefetchBridgeFillers(turnId);armFiller(turnId);
       }
       else if(mine===epoch && (state.turn?.speech_segments || []).length)ensureSpeech();
     }
@@ -579,7 +584,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
       if(fillerTurn!==turn.turn_id){
         stopFiller(true);fillerTurn=turn.turn_id;
       }
-      prefetchBridgeFillers();armFiller(turn.turn_id);
+      prefetchBridgeFillers(turn.turn_id);armFiller(turn.turn_id);
     }
     if(parts.length>speechIndex && speechSkipTurn!==turn.turn_id){
       stopFiller();
@@ -819,7 +824,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
         if(playback!==playbackEpoch || suspended || !state.active || state.turn?.turn_id!==turnId)return observed;
         const prepared=await Promise.race([
           observed.then(value=>({kind:'speech',value})),
-          preparedFiller(slot).then(asset=>({kind:'filler',asset}),error=>({kind:'error',error})),
+          preparedFiller(slot,turnId).then(asset=>({kind:'filler',asset}),error=>({kind:'error',error})),
         ]);
         if(prepared.kind==='speech')return prepared.value;
         if(prepared.kind==='error'){
@@ -923,7 +928,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
         playingIndex=speechIndex;
         const external=(asset?.output || state.output)?.mode==='external_av';
         if(!external)publish({spokenText:text,spokenKind:'answer'});
-        prefetchBridgeFillers();
+        prefetchBridgeFillers(turnId);
         if(speechIndex+1<currentParts.length)startSpeechPrefetch(turnId,speechIndex+1);
         if(external){
           const valid=()=>mine===epoch && playback===playbackEpoch && state.active && !suspended;
