@@ -1,6 +1,7 @@
 import { callEnabled, createCallProxy, createCallJsonErrorHandler, createCallAvailability } from './call_proxy.js';
 import { cloudflareRayId } from '../shared/http_response_facts.js';
 import { createSimpleUpgradeRouter } from './simple_upgrade_routes.js';
+import { hubManagedDeployment } from './hub_managed.js';
 import { captureSimpleGatewayTarget, createFrozenSimpleRequest } from './simple_gateway.js';
 import express from 'express';
 import { createRemoteDesktopProxy } from './remote_desktop_proxy.js';
@@ -4099,6 +4100,9 @@ app.get('/api/system', async (_req, res) => {
     gpu,
     bridge,
     instance,
+    // Hub-managed appliances ship every release with the platform: the shell
+    // hides the GitHub self-update panel and the local desktop entry there.
+    hub: { managed: hubManagedDeployment() },
   });
 });
 

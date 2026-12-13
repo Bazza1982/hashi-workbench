@@ -55,6 +55,8 @@ import {
   backendOptionsForAgent,
   decodeModelChoice,
   encodeModelChoice,
+  dedupeModelChoices,
+  findModelChoice,
   effortOptionsForModel,
   isFixedRoleConfiguredBackend,
   isHerSingleModelSentinel,
@@ -2733,7 +2735,7 @@ export function AgentPanel({
   const modelChoices = useMemo(
     () => (isHerSelection
       ? []
-      : isHerV3Selection ? providerModelChoicesForBackend(agentBackendCatalogue, activeBackendKey) : modelChoicesForAgent(
+      : isHerV3Selection ? dedupeModelChoices(providerModelChoicesForBackend(agentBackendCatalogue, activeBackendKey)) : modelChoicesForAgent(
           backendCatalogue,
           supportsBackend
             ? agent.allowedBackends
@@ -2743,6 +2745,10 @@ export function AgentPanel({
         )),
     [activeBackendKey, agent.allowedBackends, agentBackendCatalogue, backendCatalogue, isHerSelection, isHerV3Selection, selectedModel, supportsBackend],
   );
+  // The runtime may name a Provider without the catalogue's adapter suffix; the
+  // normalised match keeps the real catalogue row selected instead of adding a
+  // second, disabled current-model line for the same model.
+  const currentModelChoice = isHerV3Selection ? findModelChoice(modelChoices, selectedModel, selectedProvider) : null;
   const effortOptions = effortOptionsForModel(
     agentBackendCatalogue,
     activeBackendKey,
@@ -2920,12 +2926,14 @@ export function AgentPanel({
                 <label>{ui.model}</label>
                 {isHerV3Selection ? (
                   <select
-                    value={encodeModelChoice('her-v3', selectedModel, selectedProvider)}
+                    value={currentModelChoice
+                      ? encodeModelChoice('her-v3', currentModelChoice.model, currentModelChoice.provider)
+                      : encodeModelChoice('her-v3', selectedModel, selectedProvider)}
                     disabled={isApplying || modelChoices.length === 0}
                     aria-label={ui.model}
                     onChange={(event) => void onModelChange(event.target.value)}
                   >
-                    {!modelChoices.some(choice => choice.provider === selectedProvider && choice.model === selectedModel) ? (
+                    {!currentModelChoice ? (
                       <option value={encodeModelChoice('her-v3', selectedModel, selectedProvider)} disabled>
                         {selectedProvider ? `${selectedProvider} · ${selectedModel}` : ui.unknownModel}
                       </option>

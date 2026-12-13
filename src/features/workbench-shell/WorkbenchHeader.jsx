@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useHeightFold } from './useHeightFold.js';
 import { fileShareText } from '../fileshare/fileShareText.js';
 import { remoteDesktopText } from '../remote-desktop/remoteDesktopText.js';
+import { isHubManagedDeployment } from './hubManaged.js';
 import { getBlackboardText } from '../blackboard/blackboardText.js';
 import { getSupervisionText } from '../supervision/supervisionText.js';
 import { syncBrowserBranding } from './browserBranding.js';
@@ -26,6 +27,10 @@ export default function WorkbenchHeader({
   experienceSettings = null,
   showInactiveAgents = true, onShowInactiveAgentsChange, readOnly = false,
 }) {
+  // A Hub-managed appliance has no local desktop surface to offer, so the layout
+  // picker keeps the parity entry only on private/local deployments.
+  const hubManaged = isHubManagedDeployment(system);
+
   useEffect(() => {
     syncBrowserBranding(theme, document, import.meta.env.BASE_URL);
   }, [theme]);
@@ -180,7 +185,11 @@ export default function WorkbenchHeader({
               <option value="minato">{ui.layoutMinato}</option>
               <option value="blackboard">{ui.layoutBlackboard}</option>
                 <option value="supervision">{ui.layoutSupervision}</option>
-              <option value="remote-desktop">{remoteDesktopText(language).title}</option>
+              {/* A Hub-managed appliance ships its own desktop surface; offering the
+                  local one there only lands the customer on an unusable screen. */}
+              {hubManaged ? null : (
+                <option value="remote-desktop">{remoteDesktopText(language).title}</option>
+              )}
               <option value="fileshare">{fileShareText(language).title}</option>
               <option value="workspace">{ui.layoutWorkspace}</option>
             </select>

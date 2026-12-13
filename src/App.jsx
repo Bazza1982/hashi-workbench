@@ -21,6 +21,7 @@ import WorkbenchHeader, { SystemSettings } from './features/workbench-shell/Work
 import useChatPanelLayout from './features/chat-mode/useChatPanelLayout.js';
 import InstanceRestartActions from './features/workbench-shell/InstanceRestartActions.jsx';
 import SelfUpdatePanel from './features/workbench-shell/SelfUpdatePanel.jsx';
+import { isHubManagedDeployment } from './features/workbench-shell/hubManaged.js';
 import HashiConnectionTransition from './features/workbench-shell/HashiConnectionTransition.jsx';
 import { useWorkbenchController } from './features/workbench-runtime/useWorkbenchController.js';
 import { resolveDisplayedActiveAgentId } from './features/workbench-runtime/instanceActiveAgentPolicy.js';
@@ -474,7 +475,9 @@ export default function App() {
                 canHotRestart={systemRestartAvailability.hot === true}
                 canColdRestart={systemRestartAvailability.cold === true}
                 onRestart={handleSystemRestart} />
-              <SelfUpdatePanel ui={ui} />
+              {/* Hub-managed appliances ship every release with the platform, so the
+                  customer never updates from GitHub and must not see that panel. */}
+              {isHubManagedDeployment(system) ? null : <SelfUpdatePanel ui={ui} />}
             </>}
             renderRosterControls={({ label, disabled } = {}) => <RosterControls roster={roster}
               agents={displayAgents} language={language} buttonLabel={label} disabled={disabled}

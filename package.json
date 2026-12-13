@@ -65,6 +65,7 @@
     "test:e2e:file-library-scope": "node scripts/run_node_tests.mjs --test --test-reporter=tap --test-concurrency=1 src/features/fileshare/fileLibraryScope.browser.test.js",
     "test:fileshare-compact": "node scripts/run_node_tests.mjs --test tests/fileshare_compact_layout_browser.test.mjs",
     "test:guards": "node scripts/run_node_tests.mjs --test tests/guards/i18n_integrity.test.mjs tests/guards/test_suite_hygiene.test.mjs tests/guards/test_memory_ceiling.test.mjs tests/invariants/no_artificial_limits.test.mjs scripts/build_identity_recovery.test.mjs",
+  "test:hub-managed": "node scripts/run_node_tests.mjs --test server/hub_managed.test.js src/features/workbench-shell/hubManaged.test.js src/features/chat-panel/modelCataloguePolicy.providerKey.test.js",
     "test:diag-logs-browser": "node scripts/run_node_tests.mjs --test src/features/workbench-shell/diagLogGate.browser.test.js",
     "test:e2e:overlay-containment": "node scripts/run_node_tests.mjs --test tests/overlay_containment_browser.test.mjs",
     "test:e2e:canvas-notice": "node scripts/run_node_tests.mjs --test --test-concurrency=1 src/features/shared/NoticeDismiss.test.js src/features/canvas-mode/CanvasNotice.test.js tests/canvas_notice_dismiss_browser.test.mjs",

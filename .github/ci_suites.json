@@ -1,4 +1,17 @@
 {
+  "hub-managed-shell": {
+    "language": "javascript",
+    "command": [
+      "node",
+      "--test",
+      "--test-concurrency=1"
+    ],
+    "tests": [
+      "server/hub_managed.test.js",
+      "src/features/workbench-shell/hubManaged.test.js",
+      "src/features/chat-panel/modelCataloguePolicy.providerKey.test.js"
+    ]
+  },
   "chat-compact": {
     "language": "javascript",
     "command": [

@@ -234,6 +234,42 @@ export function decodeModelChoice(value) {
   }
 }
 
+// The runtime reports a Provider by its public engine name (`openai-compatible`)
+// while the catalogue lists the same Provider with the adapter suffix
+// (`openai-compatible-api`). Comparing the raw strings drew a second, disabled
+// "current model" row beside the real one, so the Provider key is normalised
+// once here and every consumer compares the normalised key.
+export function providerChoiceKey(value) {
+  const key = String(value ?? '').trim().toLowerCase();
+  if (!key) return '';
+  return key.endsWith('-api') ? key.slice(0, -4) : key;
+}
+
+export function sameProviderChoice(left, right) {
+  const key = providerChoiceKey(left);
+  return Boolean(key) && key === providerChoiceKey(right);
+}
+
+export function findModelChoice(choices, model, provider) {
+  const wanted = String(model ?? '').trim();
+  if (!wanted) return null;
+  return (choices || []).find(choice => String(choice?.model ?? '').trim() === wanted
+    && sameProviderChoice(choice?.provider, provider)) || null;
+}
+
+/** One row per (Provider, model); the catalogue may carry both Provider spellings. */
+export function dedupeModelChoices(choices) {
+  const seen = new Set();
+  const kept = [];
+  for (const choice of choices || []) {
+    const key = `${providerChoiceKey(choice?.provider)}::${String(choice?.model ?? '').trim()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    kept.push(choice);
+  }
+  return kept;
+}
+
 export function backendCommandFor(engine, model) {
   const normalizedEngine = String(engine || '').trim();
   if (!normalizedEngine) return '';
