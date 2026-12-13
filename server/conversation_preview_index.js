@@ -68,6 +68,14 @@ function candidateAttachments(message) {
   }));
 }
 
+function candidateReplyOrigin(from) {
+  if (!from || typeof from !== 'object') return null;
+  const agent = cleanText(from.agent, 128);
+  const instance = cleanText(from.instance, 128);
+  if (!agent && !instance) return null;
+  return { agent: agent || '', instance: instance || '' };
+}
+
 function candidateMessage(message) {
   if (!message || typeof message !== 'object') return null;
   return {
@@ -87,6 +95,9 @@ function candidateMessage(message) {
     contextGeneration: safeInteger(message.contextGeneration),
     channel: cleanText(message.channel, 64) || null,
     kind: cleanText(message.kind, 64) || null,
+    // An incremental refresh rebuilds the summary from this candidate: a receipt
+    // that lost its origin here would read back with an empty sender label.
+    hchatReplyFrom: candidateReplyOrigin(message.hchatReplyFrom),
     canonical: message.canonical === true,
     presentationOnly: message.presentationOnly === true,
     activityTransient: message.activityTransient === true,

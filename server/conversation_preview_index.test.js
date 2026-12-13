@@ -352,6 +352,24 @@ test('a receipt-only conversation keeps its label on the index and never the bod
   assert.ok(!String(entry.preview).includes('Peer says hello'));
 });
 
+test('an incremental refresh keeps the receipt sender on the retained candidate', (t) => {
+  const store = temporaryStore(t);
+  const agent = { id: 'agent-a', name: 'Angie', session_id: 'session-1' };
+  store.observe('scope-a', agent, { messages: [
+    { role: 'assistant', content: '**Peer says hello**', channel: 'hchat-reply',
+      hchat_from_agent: 'kqs', hchat_from_instance: 'MSI', timestamp: '2026-11-12T00:01:00Z' },
+  ] }, { snapshot: true });
+  assert.equal(store.read('scope-a').previews['agent-a'].receipt_sender, 'kqs@MSI');
+
+  // A later incremental read brings no new messages: the entry is rebuilt from
+  // the retained candidate, which has to keep the origin behind the label.
+  store.observe('scope-a', agent, { messages: [] }, { snapshot: false });
+  const entry = store.read('scope-a').previews['agent-a'];
+  assert.equal(entry.receipt_only, true);
+  assert.equal(entry.receipt_sender, 'kqs@MSI');
+  assert.equal(entry.preview, '');
+});
+
 test('an index written by the previous schema is rebuilt instead of trusted', (t) => {
   const store = temporaryStore(t);
   fs.writeFileSync(store.filePath, JSON.stringify({
