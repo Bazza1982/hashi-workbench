@@ -4,7 +4,7 @@ import {normalizeCommandMenu} from '../command-menu/commandMenuPolicy.js';
 import {CommandMenuRows} from '../command-menu/CommandMenuControls.jsx';
 import CommandMenuInputs from '../command-menu/CommandMenuInputs.jsx';
 import {parseTelegramHtml} from '../chat-panel/telegramHtmlPolicy.js';
-import {serviceSetupText,serviceSetupError} from './serviceSetupText.js';
+import {serviceSetupText,serviceSetupError,extractReadOnlySetupErrorCode} from './serviceSetupText.js';
 import {liveCallAvailabilityText} from '../live-call/liveCallText.js';
 import './serviceSetup.css';
 
@@ -70,6 +70,9 @@ export default function ServiceSetup({scope,entrypoint,language='en',busy=false,
     // aborted load must still release its pending flag.
     const settled=(promise,apply)=>promise.then(value=>{if(!owner.signal.aborted)apply(value,null);return value;},
       error=>{if(!owner.signal.aborted)apply(null,error);});
+    let statusErrorCode='';
+    let commandErrorCode='';
+    const isGenericReadError=code=>!code || code==='setup_read_failed' || code==='setup_upstream_failed';
     try{
       await Promise.all([
         settled(requestServiceSetup(scope,entrypoint,{operation:'status'},{signal:owner.signal}),(value,error)=>{
@@ -77,7 +80,11 @@ export default function ServiceSetup({scope,entrypoint,language='en',busy=false,
           // as it arrives instead of waiting for a slow Agent command. Only the
           // request that still owns the pending state may release it.
           if(pendingTicket.current===ticket){inFlight.current=false;setPending(false);}
-          if(!value){setStatus(null);setLocked(true);setNotice(serviceSetupError(error?.code || '',language));setFailed(true);return;}
+          if(!value){
+            statusErrorCode=error?.code || '';
+            const effectiveCode=isGenericReadError(statusErrorCode) && commandErrorCode?commandErrorCode:statusErrorCode;
+            setStatus(null);setLocked(true);setNotice(serviceSetupError(effectiveCode,language));setFailed(true);return;
+          }
           setStatus(value);setBinding(value.binding || null);
           setSelected(value.services?.find(s=>s.credential_editable)?.id || '');
           setLocked(false);
@@ -86,6 +93,15 @@ export default function ServiceSetup({scope,entrypoint,language='en',busy=false,
         }),
         settled(command({op:'open',command:'/'+entrypoint},owner.signal),(value,error)=>{
           if(!value){setMenu(null);setCopy(t.commandFailed);return;}
+          const readOnlyError=extractReadOnlySetupErrorCode(value.copy);
+          if(readOnlyError){
+            commandErrorCode=readOnlyError;
+            setMenu(null);setCopy('');
+            if(isGenericReadError(statusErrorCode) || statusErrorCode===readOnlyError){
+              setNotice(serviceSetupError(readOnlyError,language));setFailed(true);
+            }
+            return;
+          }
           setMenu(value.menu);setCopy(value.copy);
         }),
       ]);
