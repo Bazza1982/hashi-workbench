@@ -388,6 +388,7 @@ export function useWorkbenchController() {
   const [sessions, setSessions] = useState({});
   const [system, setSystem] = useState(null);
   const [hubManaged, setHubManaged] = useState(false);
+  const [hubPortalUrl, setHubPortalUrl] = useState(null);
   const [internetReachable, setInternetReachable] = useState(true);
   const [hashi, setHashi] = useState({
     mode: 'offline',
@@ -1469,6 +1470,11 @@ export function useWorkbenchController() {
       if (typeof cfg.hub_managed === 'boolean') {
         setHubManaged(cfg.hub_managed);
       }
+      if ('hub_portal_url' in cfg) {
+        setHubPortalUrl(cfg.hub_portal_url || null);
+      } else if (cfg.hub_managed === false) {
+        setHubPortalUrl(null);
+      }
       void hydrateSystem();
       void hydrateSessions();
       setHashi(cfg.hashi || {
@@ -2211,6 +2217,11 @@ export function useWorkbenchController() {
         }
         if (typeof cfg.hub_managed === 'boolean') {
           setHubManaged(cfg.hub_managed);
+        }
+        if ('hub_portal_url' in cfg) {
+          setHubPortalUrl(cfg.hub_portal_url || null);
+        } else if (cfg.hub_managed === false) {
+          setHubPortalUrl(null);
         }
         setSystem(previous => retainEqualJson(previous, sys));
         setSessions(previous => retainEqualJson(previous, sess.sessions || {}));
@@ -4944,6 +4955,7 @@ export function useWorkbenchController() {
     hashi,
     hashiSelecting,
     hubManaged: Boolean(hubManaged || system?.hub_managed),
+    hubPortalUrl: hubPortalUrl || system?.hub_portal_url || null,
     internetReachable,
     language,
     layout,
