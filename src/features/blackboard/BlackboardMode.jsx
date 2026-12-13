@@ -4,6 +4,7 @@ import { HOST_RUNTIME_SOURCE } from './blackboardHostRuntime.js';
 import { createBlackboardClient } from './blackboardClient.js';
 import {
   BLACKBOARD_EGRESS_HOST_REQUIRED,
+  blackboardBarVisible,
   buildSrcDoc,
   createStateCoalescer,
   libraryPlan,
@@ -695,6 +696,12 @@ export default function BlackboardMode({
   const bridgeWarning = warnings.filter((entry) => entry.kind === 'bridge');
   const stateWarning = warnings.some((entry) => entry.kind === 'state');
 
+  // The bar earns its height only when it carries something to act on: a loaded
+  // document (title and actions), an error naming the instance, or the back
+  // affordance the mobile/standalone surface depends on. An empty board used to
+  // show nothing but a title strip, so it is not rendered at all.
+  const barVisible = blackboardBarVisible({ doc, status, standalone, onExit });
+
   return (
     <main
       className="blackboard-mode"
@@ -702,7 +709,7 @@ export default function BlackboardMode({
       data-blackboard-status={status}
       data-blackboard-warnings={warnings.map((entry) => entry.kind).join(',')}
     >
-      <header className="blackboard-bar">
+      {barVisible ? <header className="blackboard-bar">
         {standalone && onExit ? (
           <button type="button" className="blackboard-back" data-ui-variant="quiet" onClick={onExit}>
             ‹ {text.back}
@@ -743,7 +750,7 @@ export default function BlackboardMode({
             {text.deleteAction}
           </button>
         ) : null}
-      </header>
+      </header> : null}
 
       {libraryWarning.length ? (
         <p className="blackboard-note" data-blackboard-warning="library">

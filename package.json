@@ -87,7 +87,7 @@
     "test:e2e:panel-toggle": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/panel_toggle_style_browser.test.mjs",
     "test:minato-console": "node scripts/run_node_tests.mjs --test src/features/minato-mode/minatoConsolePolicy.test.js src/features/minato-mode/minatoConsolePanels.test.js",
     "test:e2e:minato-console": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/minato_console_browser.test.mjs",
-    "test:blackboard": "node scripts/run_node_tests.mjs --test src/features/blackboard/blackboardPolicy.test.js src/features/blackboard/blackboardM2.test.js src/features/blackboard/blackboardClient.test.js server/blackboard_routes.test.js",
+    "test:blackboard": "node scripts/run_node_tests.mjs --test src/features/blackboard/blackboardPolicy.test.js src/features/blackboard/blackboardBar.test.js src/features/blackboard/blackboardM2.test.js src/features/blackboard/blackboardClient.test.js server/blackboard_routes.test.js",
     "test:e2e:blackboard": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/blackboard_browser.test.mjs tests/blackboard_alias_sweep.test.mjs",
     "test:e2e:supervision": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/supervision_browser.test.mjs",
     "test:e2e:minato-workflow-artifacts": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/minato_workflow_artifacts_browser.test.mjs",
