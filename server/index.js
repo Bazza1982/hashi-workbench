@@ -43,7 +43,7 @@ import {
   operatorSessionsFromEnv,
 } from './operator_session.js';
 import { accessJwtVerifierFromEnv } from './trusted_entry_identity.js';
-import { isHubManaged } from './hub_managed.js';
+import { hubPortalUrl, isHubManaged } from './hub_managed.js';
 import { ChatSearchService } from './chat_search_service.js';
 import { readSearchJson } from './chat_search_source.js';
 import {
@@ -2958,6 +2958,7 @@ app.get('/api/config', async (req, res) => {
       sourceBranch: SOURCE_BRANCH,
       internet_reachable: internetReachable,
       hub_managed: isHubManaged(),
+      ...(isHubManaged() ? { hub_portal_url: hubPortalUrl() } : {}),
       agents: getWorkbenchConfigAgents(),
     });
   } catch (error) {
@@ -2972,6 +2973,7 @@ app.get('/api/config', async (req, res) => {
       sourceBranch: SOURCE_BRANCH,
       internet_reachable: internetReachable,
       hub_managed: isHubManaged(),
+      ...(isHubManaged() ? { hub_portal_url: hubPortalUrl() } : {}),
       agents: getWorkbenchConfigAgents(),
       warning: String(error.message || error),
     });
@@ -4103,6 +4105,7 @@ app.get('/api/system', async (_req, res) => {
     bridge,
     instance,
     hub_managed: isHubManaged(),
+    ...(isHubManaged() ? { hub_portal_url: hubPortalUrl() } : {}),
   });
 });
 

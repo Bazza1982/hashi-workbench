@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  HUB_PORTAL_URL_STORAGE_KEY,
   HUB_PREFERENCES_PATH,
   createHubPreferencesReporter,
   hubLanguageOf,
   hubPreferenceChange,
   hubPreferencePayload,
+  resolveHubPortalUrl,
+  sanitizeHubPortalUrl,
 } from './hubPreferences.js';
 
 function recorder(status, body = '{}') {
@@ -145,4 +148,41 @@ test('only the field that moved is selected for the post', () => {
   assert.deepEqual(hubPreferenceChange(start, { theme: 'dark', language: 'zh-CN' }), { lang: 'zh-CN' });
   assert.deepEqual(hubPreferenceChange(start, { theme: 'dark', language: 'en' }), {});
   assert.deepEqual(hubPreferenceChange(null, { theme: 'cli', language: 'ja' }), { theme: 'cli', lang: 'ja' });
+});
+
+test('sanitizeHubPortalUrl allows only http/https URLs and rejects javascript or invalid values', () => {
+  assert.equal(sanitizeHubPortalUrl('https://hub.example.com/'), 'https://hub.example.com/');
+  assert.equal(sanitizeHubPortalUrl('http://localhost:8080/hub?tab=home'), 'http://localhost:8080/hub?tab=home');
+  assert.equal(sanitizeHubPortalUrl('javascript:alert(1)'), null);
+  assert.equal(sanitizeHubPortalUrl('JAVASCRIPT:void(0)'), null);
+  assert.equal(sanitizeHubPortalUrl('data:text/plain,hi'), null);
+  assert.equal(sanitizeHubPortalUrl('not-a-url'), null);
+  assert.equal(sanitizeHubPortalUrl(''), null);
+  assert.equal(sanitizeHubPortalUrl(undefined), null);
+});
+
+test('resolveHubPortalUrl returns null in standalone mode and validates server or localStorage fallback when hub-managed', () => {
+  const storageWithValid = { getItem: (k) => (k === HUB_PORTAL_URL_STORAGE_KEY ? 'https://stored.hub.local/' : null) };
+  const storageWithUnsafe = { getItem: () => 'javascript:alert(1)' };
+
+  assert.equal(
+    resolveHubPortalUrl({ hubManaged: false, serverUrl: 'https://hub.example.com/', storage: storageWithValid }),
+    null,
+  );
+  assert.equal(
+    resolveHubPortalUrl({ hubManaged: true, serverUrl: 'https://hub.example.com/', storage: storageWithValid }),
+    'https://hub.example.com/',
+  );
+  assert.equal(
+    resolveHubPortalUrl({ hubManaged: true, serverUrl: null, storage: storageWithValid }),
+    'https://stored.hub.local/',
+  );
+  assert.equal(
+    resolveHubPortalUrl({ hubManaged: true, serverUrl: 'javascript:alert(1)', storage: storageWithValid }),
+    'https://stored.hub.local/',
+  );
+  assert.equal(
+    resolveHubPortalUrl({ hubManaged: true, serverUrl: 'javascript:alert(1)', storage: storageWithUnsafe }),
+    null,
+  );
 });

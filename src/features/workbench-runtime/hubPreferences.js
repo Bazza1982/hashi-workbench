@@ -17,6 +17,37 @@
  * Hub never surfaces as an error.
  */
 export const HUB_PREFERENCES_PATH = '/__hub/preferences';
+export const HUB_PORTAL_URL_STORAGE_KEY = 'hashi-hub-portal-url';
+
+/** Accepts only valid http: or https: URLs; rejects javascript:, data:, or malformed strings. */
+export function sanitizeHubPortalUrl(raw) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+/** Resolves the safe Hub Portal return URL when hubManaged is true; always null in standalone mode. */
+export function resolveHubPortalUrl({
+  hubManaged = false,
+  serverUrl = null,
+  storage = globalThis.localStorage,
+} = {}) {
+  if (!hubManaged) return null;
+  const fromServer = sanitizeHubPortalUrl(serverUrl);
+  if (fromServer) return fromServer;
+  try {
+    return sanitizeHubPortalUrl(storage?.getItem?.(HUB_PORTAL_URL_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
 
 /** Folds a Workbench language id to the one Hub persists, or null when Hub has no such column. */
 export function hubLanguageOf(language) {

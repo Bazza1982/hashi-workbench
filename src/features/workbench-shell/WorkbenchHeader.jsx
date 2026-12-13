@@ -8,6 +8,7 @@ import { syncBrowserBranding } from './browserBranding.js';
 import { normalizeWorkbenchTheme } from '../../themePreference.js';
 import { WORKBENCH_THEME_CATALOG, workbenchThemeMetadata } from '../../themeCatalog.js';
 import HashiRemoteDiagnostics from './HashiRemoteDiagnostics.jsx';
+import { resolveHubPortalUrl } from '../workbench-runtime/hubPreferences.js';
 import {
   backendConnectionOptionDisabled,
   backendConnectionDisplayName,
@@ -26,9 +27,10 @@ export default function WorkbenchHeader({
   experienceSettings = null,
   showInactiveAgents = true, onShowInactiveAgentsChange, readOnly = false,
   hubManaged = false,
+  hubPortalUrl = null,
 }) {
   useEffect(() => {
-    syncBrowserBranding(theme, document, import.meta.env.BASE_URL);
+    syncBrowserBranding(theme, document, import.meta.env?.BASE_URL || '/');
   }, [theme]);
   // The shell chrome folds on short windows so the conversation keeps the room;
   // the toggle below is the way back to the full row of controls.
@@ -64,6 +66,28 @@ export default function WorkbenchHeader({
       <span aria-hidden="true">›</span></> : sharedFiles.title}
   </button>;
   const isHubManaged = Boolean(hubManaged || system?.hub_managed);
+  const resolvedHubPortalUrl = resolveHubPortalUrl({
+    hubManaged: isHubManaged,
+    serverUrl: hubPortalUrl ?? system?.hub_portal_url ?? null,
+  });
+  const hubReturnLabel = ui.returnToHashiHub || 'Return to HASHI Hub';
+  const hubReturnMobileEntry = resolvedHubPortalUrl ? (
+    <a
+      href={resolvedHubPortalUrl}
+      rel="noopener noreferrer"
+      data-ui-variant="secondary"
+      data-testid="hub-return-mobile-link"
+      className="workbench-hub-return-mobile-entry mobile-agent-management-link"
+      aria-label={hubReturnLabel}
+      title={hubReturnLabel}
+    >
+      <span className="mobile-agent-management-copy">
+        <strong>← HASHI Hub</strong>
+        <small>{hubReturnLabel}</small>
+      </span>
+      <span aria-hidden="true">›</span>
+    </a>
+  ) : null;
   const remoteDesktopEntry = isHubManaged ? null : <button type="button" data-ui-variant="secondary" data-testid="remote-desktop-navigation"
     className="workbench-remote-entry mobile-agent-management-link"
     aria-label={remoteDesktop.title} onClick={()=>onLayoutChange('remote-desktop')}>
@@ -99,6 +123,19 @@ export default function WorkbenchHeader({
             title={bridgeOnline ? ui.bridgeOnline : ui.bridgeOffline}>
             <span className={`status-dot ${bridgeDegraded ? 'yellow' : bridgeOnline ? 'green' : 'red'}`} />
           </span>
+          {!mobile && resolvedHubPortalUrl ? (
+            <a
+              href={resolvedHubPortalUrl}
+              rel="noopener noreferrer"
+              className="workbench-hub-return-pill"
+              data-testid="hub-return-pill"
+              aria-label={hubReturnLabel}
+              title={hubReturnLabel}
+            >
+              <span aria-hidden="true">←</span>
+              <span>HASHI Hub</span>
+            </a>
+          ) : null}
         </div>
         <button
           type="button"
@@ -126,7 +163,7 @@ export default function WorkbenchHeader({
           <span aria-hidden="true">›</span>
         </button>
       ) : null}
-      {mobile ? <>{fileShareEntry}{remoteDesktopEntry}{blackboardEntry}{supervisionEntry}</> : null}
+      {mobile ? <>{hubReturnMobileEntry}{fileShareEntry}{remoteDesktopEntry}{blackboardEntry}{supervisionEntry}</> : null}
       <div className="header-right">
         <div className="metrics">
           {/* Diagnostics never depends on a live connection: any saved or

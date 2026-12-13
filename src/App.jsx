@@ -70,7 +70,7 @@ export default function App() {
   useDesktopProjection(controller);
   const {
     agentLifecycle, agents, backendCatalogue, creationBackendCatalogue, cancelMessage, commandMap, connectionTransition, decideIngressConfirmation, dismissConnectionTransition, handleAgentDeleted,
-    handleSystemRestart, hashi, hashiSelecting, hubManaged, internetReachable, language, layout, refreshMode,
+    handleSystemRestart, hashi, hashiSelecting, hubManaged, hubPortalUrl, internetReachable, language, layout, refreshMode,
     refreshAgents, refreshing, requestTranscriptRefresh, restartAction, restartProgress, pendingRestartReference, recentConversationTimes, runAgentCommand, runCommandInteraction, resumeRestartObservation, saveAgentIdentity, ensureCommandCatalogue,
     selected, selectedAgents, selectedSessions, selectHashiConnection, sendMessage, sendVoiceMessage, sessions, showInactiveAgents,
     unreadByAgent, captureRendered, acknowledgeRendered, markAgentsRead, prepareOutgoingMessage, markPreparedMessageFailed, setLanguage, setLayout, setRefreshMode, setShowInactiveAgents, setTelegramActiveId, setPresentedAgentIds, setTheme, stateMap, system,
@@ -331,6 +331,7 @@ export default function App() {
         onThemeChange={setTheme}
         system={system} theme={theme} ui={ui} mobile={adaptive} readOnly={offlineMode}
         hubManaged={isHubManaged}
+        hubPortalUrl={hubPortalUrl || system?.hub_portal_url || null}
         showInactiveAgents={showInactiveAgents} onShowInactiveAgentsChange={setShowInactiveAgents}
         instanceLabel={instanceLabel} restartAction={restartAction} restartProgress={restartProgress}
         systemRestartAvailability={systemRestartAvailability} onSystemRestart={handleSystemRestart}

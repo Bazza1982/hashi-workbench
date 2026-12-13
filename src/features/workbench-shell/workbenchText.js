@@ -1948,6 +1948,18 @@ const WORKBENCH_EDITION_TEXT = Object.freeze({
   'zh-tw': '工作台',
 });
 
+const HUB_RETURN_TEXT = Object.freeze({
+  ar: 'العودة إلى HASHI Hub',
+  de: 'Zurück zu HASHI Hub',
+  en: 'Return to HASHI Hub',
+  fr: 'Retour à HASHI Hub',
+  ja: 'HASHI Hub に戻る',
+  ko: 'HASHI Hub로 돌아가기',
+  ru: 'Вернуться в HASHI Hub',
+  zh: '返回 HASHI Hub',
+  'zh-tw': '返回 HASHI Hub',
+});
+
 function extendedWorkbenchText(locale) {
   return Object.freeze({
     ...LEGACY_WORKBENCH_UI_TEXT.en,
@@ -1976,6 +1988,7 @@ function extendedWorkbenchText(locale) {
     brandName: 'HASHI Workbench',
     // One source of truth for the wordmark suffix in every locale.
     workbenchEdition: WORKBENCH_EDITION_TEXT[locale] || WORKBENCH_EDITION_TEXT.en,
+    returnToHashiHub: HUB_RETURN_TEXT[locale] || HUB_RETURN_TEXT.en,
   });
 }
 
