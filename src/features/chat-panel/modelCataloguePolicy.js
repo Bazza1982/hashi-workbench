@@ -324,15 +324,33 @@ export function providerMatchKey(value) {
 // exactly one configured Provider, so two Providers that share an adapter keep
 // their own identity and an effort change never lands on the wrong one.
 export function resolveProviderKey(candidateIds, provider) {
-  const exact = String(provider || '').trim().toLowerCase();
-  if (!exact) return null;
-  const ids = (candidateIds || [])
-    .map((id) => String(id || '').trim().toLowerCase())
+  const wanted = String(provider || '').trim();
+  if (!wanted) return null;
+  // Compare case-folded but hand back the caller's own spelling: the catalogue
+  // (`providers`) and the configured backend rows are keyed by the exact id, so a
+  // lower-cased answer would miss `OpenAI-Compatible-API` and read empty efforts.
+  const candidates = (candidateIds || [])
+    .map((id) => String(id || '').trim())
     .filter(Boolean);
-  if (ids.includes(exact)) return exact;
-  const folded = providerMatchKey(provider);
-  const matches = [...new Set(ids.filter((id) => providerMatchKey(id) === folded))];
+  const exact = candidates.filter((id) => id.toLowerCase() === wanted.toLowerCase());
+  if (exact.length > 0) return exact[0];
+  const folded = providerMatchKey(wanted);
+  const matches = [...new Set(candidates.filter((id) => providerMatchKey(id) === folded))];
   return matches.length === 1 ? matches[0] : null;
+}
+
+/**
+ * Do two Provider identifiers name the same Provider? Same rule as
+ * `resolveProviderKey`: exact identity first, then the documented `-api` alias -
+ * and the alias only counts when it resolves back to the value we already hold,
+ * so two separately configured Providers are never treated as one.
+ */
+export function sameProviderIdentity(actual, expected) {
+  const left = String(actual || '').trim();
+  const right = String(expected || '').trim();
+  if (!left || !right) return false;
+  if (left.toLowerCase() === right.toLowerCase()) return true;
+  return resolveProviderKey([left], right) === left;
 }
 
 export function findMatchingProviderModelChoice(choices, provider, model) {
@@ -347,8 +365,9 @@ export function findMatchingProviderModelChoice(choices, provider, model) {
   if (exact) return exact;
   const resolved = resolveProviderKey(list.map((choice) => choice?.provider), provider);
   if (!resolved) return null;
+  const resolvedKey = resolved.toLowerCase();
   return list.find((choice) => (
-    String(choice?.provider || '').trim().toLowerCase() === resolved && sameModel(choice)
+    String(choice?.provider || '').trim().toLowerCase() === resolvedKey && sameModel(choice)
   )) || null;
 }
 

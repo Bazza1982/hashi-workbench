@@ -1,4 +1,6 @@
-import { isHerV3Backend, normalizeModelEffort } from '../chat-panel/modelCataloguePolicy.js';
+import {
+  isHerV3Backend, normalizeModelEffort, sameProviderIdentity,
+} from '../chat-panel/modelCataloguePolicy.js';
 
 export function runtimeConfigurationFromAgent(agent = {}, session = {}, configuredFallback = false) {
   const engine = agent.active_backend || agent.activeBackend || agent.engine || session.engine || '';
@@ -23,6 +25,7 @@ function selectionError(code, configuration) {
 function assertTarget(actual, expected) {
   for (const [key, value] of Object.entries(expected)) {
     const normalized = key === 'effort' ? normalizeModelEffort(expected.engine || actual.engine, value) : value;
+    if (key === 'provider' && sameProviderIdentity(actual[key], normalized)) continue;
     if (actual[key] !== normalized) throw selectionError('runtime_configuration_not_applied', actual);
   }
   if (isHerV3Backend(actual.engine) && (!actual.provider || !actual.model)) {
@@ -57,7 +60,10 @@ export async function applyRuntimeSelection({ target, readConfiguration, execute
   try {
     await read();
     if (actual.engine !== 'her-v3') await apply('/backend her-v3', { engine: 'her-v3' });
-    if (target.provider && target.provider !== actual.provider) {
+    // Same identity rule as the catalogue: exact id first, then the documented
+    // `-api` alias. A plain string compare re-sends `/provider` for the unique-alias
+    // case and then fails its own read-back with runtime_configuration_not_applied.
+    if (target.provider && !sameProviderIdentity(actual.provider, target.provider)) {
       await apply(`/provider ${target.provider}`, { engine: 'her-v3', provider: target.provider });
     }
     const provider = target.provider || actual.provider;

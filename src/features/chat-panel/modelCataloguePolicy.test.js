@@ -13,6 +13,8 @@ import {
   decodeModelChoice,
   encodeModelChoice,
   providerMatchKey,
+  resolveProviderKey,
+  sameProviderIdentity,
   effortOptionsForModel,
   findMatchingProviderModelChoice,
   isFixedRoleConfiguredBackend,
@@ -567,4 +569,40 @@ test('a custom Provider never merges with its own -api neighbour', () => {
     { 'her-v3': { providers: { 'acme-api': { available: true, models: ['m-1'], model_efforts: { 'm-1': ['off'] } } } } },
     'her-v3', 'm-1', {}, 'acme',
   ), []);
+});
+
+test('a mixed-case catalogue key resolves back to the caller spelling', () => {
+  // The guest catalogue can key a Provider as `OpenAI-Compatible-API` while the
+  // runtime selection says `openai-compatible`. Comparing case-folded is right, but
+  // the answer must stay in the catalogue's own spelling or `providers[answer]`
+  // misses and the effort list comes back empty.
+  assert.equal(resolveProviderKey(['OpenAI-Compatible-API'], 'openai-compatible'), 'OpenAI-Compatible-API');
+  assert.equal(resolveProviderKey(['OpenAI-Compatible-API'], 'openai-compatible-api'), 'OpenAI-Compatible-API');
+
+  const catalogue = {
+    'her-v3': {
+      providers: {
+        'OpenAI-Compatible-API': {
+          models: ['gpt-4o'],
+          model_efforts: { 'gpt-4o': ['low', 'high'] },
+        },
+      },
+    },
+  };
+  assert.deepEqual(
+    effortOptionsForModel(catalogue, 'her-v3', 'gpt-4o', {}, 'openai-compatible'),
+    ['low', 'high'],
+  );
+  assert.deepEqual(
+    effortOptionsForModel(catalogue, 'her-v3', 'gpt-4o', {}, 'openai-compatible-api'),
+    ['low', 'high'],
+  );
+});
+
+test('two identifiers name one Provider only through the documented alias', () => {
+  assert.equal(sameProviderIdentity('openai-compatible', 'openai-compatible-api'), true);
+  assert.equal(sameProviderIdentity('OpenAI-Compatible-API', 'openai-compatible'), true);
+  assert.equal(sameProviderIdentity('acme', 'acme-api'), false);
+  assert.equal(sameProviderIdentity('openai-compatible', 'openrouter-api'), false);
+  assert.equal(sameProviderIdentity('', 'openai-compatible'), false);
 });
