@@ -18,12 +18,54 @@ const THEME_ALIASES = Object.freeze({
 /** Resolves a theme alias to a real id; anything unsupported is null. */
 export function resolveWorkbenchThemeId(value) {
   const normalized = String(value || '').trim().toLowerCase();
+  if (!normalized) return null;
   const resolved = THEME_ALIASES[normalized] || normalized;
   return WORKBENCH_THEME_IDS.includes(resolved) ? resolved : null;
 }
 
+export const resolveWorkbenchTheme = resolveWorkbenchThemeId;
+
 export function normalizeWorkbenchTheme(value) {
   return resolveWorkbenchThemeId(value) ?? WORKBENCH_DEFAULT_THEME;
+}
+
+/**
+ * Honors an explicit `?theme=` handoff query parameter (e.g. from HASHI Hub
+ * portal) by persisting the requested theme before React mounts and stripping
+ * the one-shot query parameter from the URL. Unknown ids are ignored without
+ * touching storage or the URL.
+ */
+export function applyUrlThemeOverride({
+  search = globalThis.location?.search ?? '',
+  storage = globalThis.localStorage,
+  history = globalThis.history,
+  location = globalThis.location,
+  storageKey = WORKBENCH_THEME_STORAGE_KEY,
+} = {}) {
+  try {
+    const params = new URLSearchParams(String(search || ''));
+    const raw = params.get('theme');
+    if (!raw || !raw.trim()) return null;
+    const theme = resolveWorkbenchThemeId(raw);
+    if (!theme) return null;
+    // Keep the palette in memory as well: a blocked storage write must not
+    // drop a theme the URL explicitly asked for.
+    setRuntimeThemeOverride(theme);
+    try {
+      storage?.setItem?.(storageKey, theme);
+    } catch {
+      // private mode / storage blocked — the in-memory override still applies
+    }
+    if (history?.replaceState && location?.pathname) {
+      params.delete('theme');
+      const nextSearch = params.toString();
+      const nextUrl = `${location.pathname}${nextSearch ? `?${nextSearch}` : ''}${location.hash || ''}`;
+      history.replaceState(null, '', nextUrl);
+    }
+    return theme;
+  } catch {
+    return null;
+  }
 }
 
 function resolveStorage(storage) {

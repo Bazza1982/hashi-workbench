@@ -1,8 +1,4 @@
-import {
-  resolveWorkbenchThemeId,
-  setRuntimeThemeOverride,
-  WORKBENCH_THEME_STORAGE_KEY,
-} from '../../themePreference.js';
+export { applyUrlThemeOverride } from '../../themePreference.js';
 
 export const WORKBENCH_LANGUAGE_IDS = Object.freeze([
   'ar',
@@ -92,44 +88,6 @@ export function applyUrlLanguageOverride({
       history.replaceState(null, '', nextUrl);
     }
     return language;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Honors an explicit `?theme=` handoff parameter (e.g. from Hashi Hub) by
- * persisting the requested theme before React mounts and stripping the
- * one-shot parameter. Unknown ids are ignored without touching the URL.
- */
-export function applyUrlThemeOverride({
-  search = globalThis.location?.search ?? '',
-  storage = globalThis.localStorage,
-  history = globalThis.history,
-  location = globalThis.location,
-  storageKey = WORKBENCH_THEME_STORAGE_KEY,
-} = {}) {
-  try {
-    const params = new URLSearchParams(String(search || ''));
-    const raw = params.get('theme');
-    if (!raw || !raw.trim()) return null;
-    const theme = resolveWorkbenchThemeId(raw);
-    if (!theme) return null;
-    // Keep the palette in memory as well: a blocked storage write must not
-    // drop a theme the URL explicitly asked for.
-    setRuntimeThemeOverride(theme);
-    try {
-      storage?.setItem?.(storageKey, theme);
-    } catch {
-      // private mode / storage blocked — the in-memory override still applies
-    }
-    if (history?.replaceState && location?.pathname) {
-      params.delete('theme');
-      const nextSearch = params.toString();
-      const nextUrl = `${location.pathname}${nextSearch ? `?${nextSearch}` : ''}${location.hash || ''}`;
-      history.replaceState(null, '', nextUrl);
-    }
-    return theme;
   } catch {
     return null;
   }
