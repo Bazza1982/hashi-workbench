@@ -112,8 +112,11 @@ export function persistWorkbenchTheme(
   value,
   { storage, logger = console, source = 'unknown' } = {},
 ) {
-  if (theme !== runtimeThemeOverride) clearRuntimeThemeOverride();
   const theme = normalizeWorkbenchTheme(value);
+  // A choice that differs from the launch handover ends its precedence. Persisting
+  // the handover's own value must not: the controller echoes the starting theme
+  // once on mount, and a blocked write there must not drop the override.
+  if (theme !== runtimeThemeOverride) clearRuntimeThemeOverride();
   // A choice that differs from the launch handover ends its precedence. Persisting
   // the handover's own value must not: the controller echoes the starting theme
   // once on mount, and a blocked write there must not drop the override.
