@@ -2849,7 +2849,14 @@ export function AgentPanel({
     setIsApplying(true);
     setRuntimeApplyError(null);
     try {
-      const result = await onRunCommand(agent.id, command, { runtimeSelection: selection });
+      const authorizedProviders = [...new Set(
+        providerModelChoicesForBackend(agentBackendCatalogue, selection?.engine || effectiveBackend || '')
+          .map((choice) => choice?.provider)
+          .filter(Boolean),
+      )];
+      const result = await onRunCommand(agent.id, command, {
+        runtimeSelection: { ...selection, providers: authorizedProviders },
+      });
       if (!mountedRef.current || runtimeScopeRef.current !== scope) return;
       if (!result?.runtimeConfiguration) throw new Error('runtime_configuration_unverified');
       applyConfirmedConfiguration(result.runtimeConfiguration);

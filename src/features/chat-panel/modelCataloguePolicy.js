@@ -345,11 +345,25 @@ export function resolveProviderKey(candidateIds, provider) {
  * and the alias only counts when it resolves back to the value we already hold,
  * so two separately configured Providers are never treated as one.
  */
-export function sameProviderIdentity(actual, expected) {
+export function sameProviderIdentity(actual, expected, authorized = null) {
   const left = String(actual || '').trim();
   const right = String(expected || '').trim();
   if (!left || !right) return false;
   if (left.toLowerCase() === right.toLowerCase()) return true;
+  // The documented alias only proves identity when the configured set makes it
+  // unambiguous. With both `openai-compatible` and `openai-compatible-api`
+  // configured they are two Providers, so selecting either must re-send
+  // `/provider` instead of folding into the other.
+  if (Array.isArray(authorized)) {
+    const pool = [...new Set(authorized.map((id) => String(id || '').trim()).filter(Boolean))];
+    if (!pool.length) return false;
+    const wanted = providerMatchKey(right);
+    const aliases = pool.filter((id) => providerMatchKey(id) === wanted);
+    // Two configured ids that fold together are two Providers: folding them
+    // would send the change to the wrong one and then claim confirmation.
+    if (aliases.length !== 1) return false;
+    return providerMatchKey(left) === wanted;
+  }
   return resolveProviderKey([left], right) === left;
 }
 
