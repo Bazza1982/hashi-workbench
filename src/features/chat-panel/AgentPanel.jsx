@@ -2817,7 +2817,11 @@ export function AgentPanel({
     if (isHerV3Backend(choice.engine)) {
       const matchedChoice = findMatchingProviderModelChoice(modelChoices, choice.provider, choice.model);
       if (!choice.provider || !matchedChoice) return;
-      await runRuntimeSelection(`/model ${matchedChoice.model}`, matchedChoice);
+      await runRuntimeSelection(`/model ${matchedChoice.model}`, {
+        engine: matchedChoice.engine,
+        provider: matchedChoice.provider,
+        model: matchedChoice.model,
+      });
       return;
     }
     if (isFixedRoleConfiguredBackend(choice.engine, choice.model, backendCatalogue)) return;

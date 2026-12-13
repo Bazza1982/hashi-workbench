@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applyRuntimeSelection } from "../src/features/workbench-runtime/runtimeSelectionPolicy.js";
 import { providerModelChoicesForBackend } from "../src/features/chat-panel/modelCataloguePolicy.js";
+import { readFileSync } from "node:fs";
+import { getChatRuntimeText } from "../src/features/chat-panel/chatRuntimeText.js";
 
 // The real model dropdown hands over the catalogue choice (see the onChange handler
 // in AgentPanel), which carries display text next to the runtime fields.
@@ -88,4 +90,30 @@ test("unknown display fields are ignored while a wrong runtime field still fails
     }),
     (error) => error.code === "runtime_configuration_not_applied",
   );
+});
+
+// The panel now hands the runtime an explicit target instead of the whole catalogue
+// row: display text such as `label` must never enter the confirmation contract.
+test("the dropdown switch the panel performs never shows the configuration failure notice", async () => {
+  const [choice] = providerModelChoicesForBackend(CATALOGUE, "her-v3");
+  assert.ok(choice && choice.label, "the catalogue row must still carry its display label");
+
+  const h = harness({ engine: "her-v3", provider: "openai-compatible-api", model: "gpt-old" });
+  let notice = null;
+  try {
+    await applyRuntimeSelection({
+      target: { engine: choice.engine, provider: choice.provider, model: choice.model },
+      ...h,
+    });
+  } catch {
+    notice = getChatRuntimeText("en").runtimeApplyFailed;
+  }
+  assert.equal(notice, null, "a completed switch must not report Configuration could not be completed");
+});
+
+test("the panel's dropdown call site hands over the runtime fields only", () => {
+  const panel = readFileSync(new URL("../src/features/chat-panel/AgentPanel.jsx", import.meta.url), "utf8");
+  assert.match(panel, /runRuntimeSelection\(`\/model \$\{matchedChoice\.model\}`, \{\n\s*engine: matchedChoice\.engine,/);
+  assert.match(panel, /provider: matchedChoice\.provider,\n\s*model: matchedChoice\.model,/);
+  assert.doesNotMatch(panel, /runRuntimeSelection\(`\/model \$\{matchedChoice\.model\}`, matchedChoice\)/);
 });
