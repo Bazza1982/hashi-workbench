@@ -11,6 +11,7 @@ import { policyEligibleCatalogue } from '../command-menu/commandPanelDispatchPol
 import { getCommandMenuText } from '../command-menu/commandMenuText.js';
 import { normalizeWorkbenchLayout, WORKBENCH_DEFAULT_LAYOUT } from '../../layoutPolicy.js';
 import { persistWorkbenchTheme, readWorkbenchTheme } from '../../themePreference.js';
+import { createHubPreferencesReporter, hubPreferencePatchFrom } from './hubPreferences.js';
 import { emitDebugUiEvent } from '../../uiObservability.js';
 import { observeReceptionCommit, traceReceptionState } from './refreshDiagnostics.js';
 import {
@@ -1705,6 +1706,27 @@ export function useWorkbenchController() {
   useEffect(() => {
     persistWorkbenchTheme(theme, { source: 'state' });
   }, [theme]);
+
+  // Mirror the operator's choice to Hashi Hub; a standalone build answers 404
+  // once and the reporter then stays quiet for the rest of the session.
+  const hubPreferencesRef = useRef(null);
+  const hubPreferencesBaseline = useRef(null);
+  useEffect(() => {
+    if (!hubPreferencesRef.current) hubPreferencesRef.current = createHubPreferencesReporter();
+    const previous = hubPreferencesBaseline.current;
+    if (!previous) {
+      hubPreferencesBaseline.current = { theme, language };
+      return;
+    }
+    // Only the field the operator touched travels: a theme change in an English
+    // tab must not carry `lang` and overwrite the portal's Chinese, and a
+    // language the Hub cannot express must not turn the theme request into 400.
+    const patch = hubPreferencePatchFrom(previous, { theme, language });
+    hubPreferencesBaseline.current = { theme, language };
+    if (!patch) return;
+    void hubPreferencesRef.current.report(patch);
+  }, [theme, language]);
+
 
   useEffect(() => {
     persistPreference(STORAGE_KEY_LAYOUT, layout, 'layout');
