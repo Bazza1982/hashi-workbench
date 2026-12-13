@@ -13,6 +13,12 @@ export function isVisibleSavedReading(record, agent, connectionId) {
   if (record.state !== 'running' && !(record.parts?.length)) return false;
   return true;
 }
+// The failure line belongs to the "show more readings" action: the transcript
+// only reports it while that action is still on offer. A silent preload failure
+// has no action behind it, so it never reaches the chat.
+export function savedReadingsLoadErrorVisible({ readOnly = false, loadError = false, hasMore = false } = {}) {
+  return Boolean(!readOnly && loadError && hasMore);
+}
 export function useSavedReadings(agent, { readOnly = false } = {}) {
   const state = useSyncExternalStore(subscribeReadings, readingSnapshot, readingSnapshot);
   const [next, setNext] = useState(null), [loadError, setLoadError] = useState(false);
@@ -21,8 +27,10 @@ export function useSavedReadings(agent, { readOnly = false } = {}) {
     setNext(null);
     setLoadError(false);
     if (readOnly) return;
+    // Background preload: nobody asked for this list yet, so a failure here stays
+    // silent instead of painting an error under an ordinary chat transcript.
     void loadReadings(agent).then(page => { if (!stale) setNext(page?.next || null); })
-      .catch(() => { if (!stale) setLoadError(true); });
+      .catch(() => {});
     return () => { stale = true; };
   }, [agent, state.connectionId, readOnly]);
   const more = async () => {
