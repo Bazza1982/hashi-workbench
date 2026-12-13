@@ -12,6 +12,7 @@ import {
   backendOptionsForAgent,
   decodeModelChoice,
   encodeModelChoice,
+  providerMatchKey,
   effortOptionsForModel,
   findMatchingProviderModelChoice,
   isFixedRoleConfiguredBackend,
@@ -476,3 +477,62 @@ test('HERV3 model dropdown deduplicates case-variant providers and matches selec
   );
 });
 
+
+test('the adapter suffix is the same Provider when matching the current model', () => {
+  const choices = [
+    { provider: 'OpenAI-compatible', model: 'm-1', providerLabel: 'OpenAI-compatible' },
+  ];
+  // The runtime reports the public name while the catalogue keys the adapter name.
+  assert.equal(providerMatchKey('openai-compatible-api'), 'openai-compatible');
+  assert.equal(providerMatchKey('OpenAI-Compatible-API'), 'openai-compatible');
+  assert.equal(findMatchingProviderModelChoice(choices, 'openai-compatible-api', 'm-1')?.model, 'm-1');
+  assert.equal(findMatchingProviderModelChoice(choices, 'openai-compatible', 'm-1')?.model, 'm-1');
+});
+
+test('the adapter suffix is the same Provider when reading effort options', () => {
+  const catalogue = {
+    'her-v3': {
+      providers: {
+        'openai-compatible-api': {
+          available: true,
+          models: ['m-1'],
+          model_efforts: { 'm-1': ['off', 'medium'] },
+        },
+      },
+    },
+  };
+  assert.deepEqual(effortOptionsForModel(catalogue, 'her-v3', 'm-1', {}, 'openai-compatible'), ['off', 'medium']);
+  assert.deepEqual(effortOptionsForModel(catalogue, 'her-v3', 'm-1', {}, 'OpenAI-Compatible-API'), ['off', 'medium']);
+});
+
+test('one Provider spelled with and without the adapter suffix is listed once', () => {
+  const catalogue = {
+    'her-v3': {
+      providers: {
+        'openai-compatible': { label: 'OpenAI-compatible', available: true, models: ['m-1'] },
+        'openai-compatible-api': { label: 'OpenAI Compatible API', available: true, models: ['m-1'] },
+      },
+    },
+  };
+  assert.equal(providerModelChoicesForBackend(catalogue, 'her-v3').length, 1);
+});
+
+test('a custom Provider never merges with its own -api neighbour', () => {
+  const catalogue = {
+    'her-v3': {
+      providers: {
+        acme: { label: 'Acme', available: true, models: ['m-1'] },
+        'acme-api': { label: 'Acme API', available: true, models: ['m-1'] },
+      },
+    },
+  };
+  assert.equal(providerMatchKey('acme-api'), 'acme-api');
+  assert.equal(providerMatchKey('compute-b'), 'compute-b');
+  assert.equal(providerModelChoicesForBackend(catalogue, 'her-v3').length, 2);
+  const choices = [{ provider: 'Acme API', model: 'm-1', providerLabel: 'Acme API' }];
+  assert.equal(findMatchingProviderModelChoice(choices, 'acme', 'm-1'), null);
+  assert.deepEqual(effortOptionsForModel(
+    { 'her-v3': { providers: { 'acme-api': { available: true, models: ['m-1'], model_efforts: { 'm-1': ['off'] } } } } },
+    'her-v3', 'm-1', {}, 'acme',
+  ), []);
+});

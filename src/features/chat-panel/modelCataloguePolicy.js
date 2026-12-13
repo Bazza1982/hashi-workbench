@@ -146,9 +146,9 @@ export function effortOptionsForModel(catalogue, engine, model, fallback = {}, p
     const providers = row.providers;
     let directProvider = provider ? providers[provider] : null;
     if (provider && !directProvider) {
-      const targetProvider = String(provider).trim().toLowerCase();
+      const targetProvider = providerMatchKey(provider);
       const matchedEntry = Object.entries(providers).find(
-        ([id]) => String(id || '').trim().toLowerCase() === targetProvider,
+        ([id]) => providerMatchKey(id) === targetProvider,
       );
       directProvider = matchedEntry ? matchedEntry[1] : null;
     }
@@ -303,12 +303,30 @@ function isPreferredProviderModelChoice(candidate, existing) {
   return false;
 }
 
+// The runtime reports the public engine name (`openai-compatible`) while the
+// catalogue keys the same Provider with its adapter suffix
+// (`openai-compatible-api`), so a plain string compare renders the current model
+// twice. Only these documented aliases are folded; any other Provider keeps its
+// own identity, so `acme` and `acme-api` never merge.
+const PROVIDER_ALIASES = new Map([
+  ['openai-compatible-api', 'openai-compatible'],
+  ['deepseek-api', 'deepseek'],
+  ['ollama-api', 'ollama'],
+  ['hli-api', 'hli'],
+  ['openrouter-api', 'openrouter'],
+]);
+
+export function providerMatchKey(value) {
+  const normalized = String(value || '').trim().toLowerCase();
+  return PROVIDER_ALIASES.get(normalized) || normalized;
+}
+
 export function findMatchingProviderModelChoice(choices, provider, model) {
-  const targetProvider = String(provider || '').trim().toLowerCase();
+  const targetProvider = providerMatchKey(provider);
   const targetModel = String(model || '').trim().toLowerCase();
   if (!targetProvider || !targetModel) return null;
   return (choices || []).find((choice) => (
-    String(choice?.provider || '').trim().toLowerCase() === targetProvider
+    providerMatchKey(choice?.provider) === targetProvider
     && String(choice?.model || '').trim().toLowerCase() === targetModel
   )) || null;
 }
@@ -320,7 +338,7 @@ export function providerModelChoicesForBackend(catalogue, engine) {
     const providerLabel = rawLabel || provider.id;
     const hasExplicitLabel = Boolean(rawLabel && rawLabel !== provider.id);
     for (const model of provider.models) {
-      const key = `${String(provider.id || '').trim().toLowerCase()}\u0000${String(model || '').trim().toLowerCase()}`;
+      const key = `${providerMatchKey(provider.id)}\u0000${String(model || '').trim().toLowerCase()}`;
       const candidate = {
         choice: {
           engine,
