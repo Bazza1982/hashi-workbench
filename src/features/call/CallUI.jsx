@@ -1,9 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import AgentAvatar from '../agent-avatar/AgentAvatar.jsx';
 import { PhoneIcon, CameraIcon, LiveCallControls } from '../live-call/LiveCallUI.jsx';
-import { isLiveTranscriptNearLatest, scrollLiveTranscriptToLatest } from '../live-call/liveCallScrollPolicy.js';
 import { useLiveCallWindow } from '../live-call/useLiveCallWindow.js';
-import { callVoiceCost } from '../live-call/voiceBilling.js';
 import { getCallText } from './callText.js';
 import { operationFailureMessage } from '../../../shared/operation_failure_contract.js';
 import './call.css';
@@ -29,24 +27,13 @@ function CallDuration({ call, className='' }) {
 }
 
 export default function CallDock({call,language='en',connectionScope='',onOpenSetup=null}) {
-  const t=getCallText(language),video=useRef(null),transcriptRef=useRef(null);
-  const [followLatest,setFollowLatest]=useState(true);
+  const t=getCallText(language),video=useRef(null);
   const callWindow=useLiveCallWindow(call.visible,{expandedHeight:640});
   useEffect(()=>{if(call.minimized)callWindow.minimize();else callWindow.reveal();},[call.minimized,call.callId]);
   useEffect(()=>{if(video.current){video.current.srcObject=call.cameraStream;void video.current.play().catch(()=>{});}},[call.cameraStream,call.video,callWindow.collapsed]);
-  useEffect(()=>setFollowLatest(true),[call.callId]);
   const name=call.agent?.displayName || call.agent?.display_name || call.agent?.name || call.scope?.agent_id || '';
-  const captionRows=(call.rows || []).slice(-24).filter(row=>row?.text).map((row,index)=>({
-    ...row,key:row.event_id || `${row.turn_id || 'call'}:${row.kind || row.speaker || 'row'}:${index}`,
-  }));
-  const visibleCaptions=captionRows.slice(-24);
-  const captionRevision=`${call.callId || ''}:${call.turn?.turn_id || ''}:${visibleCaptions.length}:${visibleCaptions.at(-1)?.text || ''}`;
-  useLayoutEffect(()=>{
-    if(followLatest)scrollLiveTranscriptToLatest(transcriptRef.current);
-  },[captionRevision,followLatest]);
   if(!call.enabled || !call.visible || call.stage==='idle')return null;
   if(!call.active && call.stage!=='ended' && call.stage!=='connecting' && !call.error)return null;
-  const voiceCost=callVoiceCost(call.billing);
   const status=call.stage==='ending'?t.ending:call.cameraOffPending?t.cameraClosing:call.muted && call.stage==='paused'?t.muted:t[call.stage] || t.paused;
   const cameraState=call.cameraStatus?.state;
   const cameraLabel=!call.video?t.cameraOffState:call.cameraSwitching?t.cameraSwitching:cameraState==='fresh'?t.cameraFresh:cameraState==='delayed'?t.cameraDelayed:cameraState==='pending'?t.cameraPending:t.cameraUnavailable;
@@ -65,17 +52,13 @@ export default function CallDock({call,language='en',connectionScope='',onOpenSe
   const ttsDegradationReason=t.ttsFallbackReason(String(call.tts?.reason_code || ''));
   const externalOutput=Boolean(call.active && call.output?.mode==='external_av');
   const hasContextAction=showStop || showListen || showRetry || (showConfigure && Boolean(handleConfigure));
-  const returnToLatest=()=>{
-    setFollowLatest(true);
-    scrollLiveTranscriptToLatest(transcriptRef.current);
-  };
   return <aside className="live-call-global-owner" data-call-window="true" style={callWindow.style}>
     <article ref={callWindow.panelRef} className={`live-call-card call-dock${callWindow.collapsed?' is-collapsed is-minimized':''}${callWindow.mobile?' is-mobile-window':''}${callWindow.short?' is-short-window':''}${call.video?' is-video':''}${call.error || call.cameraOffPending || ttsDegraded || externalOutput?' has-notice':''}`}
       data-call-panel="true" tabIndex={-1} role="region" aria-label={t.open}>
       <header className="live-call-heading">
         <button type="button" className="live-call-drag-handle" data-ui-variant="quiet" {...callWindow.dragHandle} title={name}>
           <PhoneIcon/><span className="live-call-heading-label"><strong dir="auto">{name}</strong>
-            <span className="live-call-compact-status">{status} · <CallDuration call={call}/>{voiceCost?` · ${voiceCost.label}`:''}</span></span>
+            <span className="live-call-compact-status">{status} · <CallDuration call={call}/></span></span>
         </button>
         <CallDuration call={call} className="call-header-duration live-call-expanded-content"/>
         <button type="button" className="live-call-window-toggle" data-ui-variant="quiet" aria-label={callWindow.collapsed?t.restore:t.minimize}
@@ -96,21 +79,7 @@ export default function CallDock({call,language='en',connectionScope='',onOpenSe
           </span>
           {call.video?<span className="call-identity-name" dir="auto">{name}</span>:null}
         </div>
-        <p className="call-status" role="status">{status}{voiceCost?<span className="live-call-voice-cost" title={t.voiceCostHint}> · {voiceCost.label}</span>:null}</p>
-        <section className="call-captions" aria-label={t.captions}>
-          <div className="live-call-transcript-heading"><span>{t.captions}</span>
-            {!followLatest && visibleCaptions.length?<button type="button" className="live-call-return" onClick={returnToLatest}>{t.latest}</button>:null}
-          </div>
-          {/* Deliberately not aria-live: streaming text changes should not interrupt screen readers. */}
-          <div ref={transcriptRef} className="call-caption-scroll" aria-label={t.captions}
-            onScroll={event=>setFollowLatest(isLiveTranscriptNearLatest(event.currentTarget))}>
-            {!visibleCaptions.length?<p className="live-call-transcript-empty">{t.noRows}</p>
-              :visibleCaptions.map(row=><div className={`live-call-row${row.kind==='filler'?' is-filler':''}`} key={row.key}>
-                <div className="live-call-speaker"><b>{row.speaker==='user' || row.kind==='user'?t.you:name}</b></div>
-                <p dir="auto">{row.text}</p>
-              </div>)}
-          </div>
-        </section>
+        <p className="call-status" role="status">{status}</p>
       </div>
       {hasContextAction?<div className="call-context-actions live-call-expanded-content">
         {showStop?<button onClick={call.stop}>{t.stop}</button>:null}

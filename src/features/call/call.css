@@ -32,14 +32,6 @@
   border-radius:var(--live-call-avatar-radius);background:var(--ui-chat-avatar-background);color:var(--ui-chat-avatar-foreground); }
 .call-avatar img { width:100%;height:100%;object-fit:cover; }
 .call-status { margin:0;color:var(--ui-text-secondary);font-size:.85rem;text-align:center; }
-.call-captions { width:100%;min-height:120px;flex:1 1 auto;display:flex;flex-direction:column;gap:var(--ui-space-1);
-  padding:var(--ui-space-2);overflow:hidden;background:color-mix(in srgb,var(--ui-surface-card) 82%,transparent);
-  border:var(--ui-border-width-subtle) solid var(--ui-border-normal);border-radius:var(--ui-radius-card); }
-.call-captions .live-call-transcript-heading { display:flex; }
-.call-caption-scroll { min-height:0;flex:1 1 auto;padding-inline:var(--ui-space-2);overflow-y:auto;
-  overscroll-behavior:contain;scrollbar-width:thin; }
-.call-captions .live-call-row p { margin-block:4px;line-height:1.55;font-size:1rem;overflow-wrap:anywhere;white-space:pre-wrap; }
-.call-captions .live-call-row.is-filler p { color:var(--ui-text-secondary);font-style:italic; }
 .call-context-actions { min-height:0;flex:0 0 auto;display:flex;justify-content:center;flex-wrap:wrap;gap:8px; }
 .call-context-actions button { min-width:44px;min-height:44px; }
 .call-video { width:100%;min-height:0;flex:0 0 auto;display:flex;flex-direction:column;align-items:center; }
@@ -64,7 +56,6 @@
 .call-video small svg { width:16px;height:16px; }
 .call-notice { font-size:.8rem;color:var(--ui-text-secondary);margin:0; }
 .call-notices { flex:0 0 auto;display:flex;flex-direction:column;gap:var(--ui-space-2); }
-.call-dock.has-notice .call-captions { min-height:0; }
 .call-dock.is-minimized { align-items:center;flex-direction:row;gap:8px; }
 .call-dock.is-minimized .live-call-heading { flex:1;min-width:0; }
 .call-dock.is-minimized .live-call-heading-label { display:flex;flex-direction:column;align-items:flex-start;gap:3px; }
@@ -80,7 +71,6 @@
 .call-dock.is-short-window:not(.is-video) .call-identity { display:none; }
 .call-dock.is-short-window.is-video .call-identity-name { display:none; }
 .call-dock.is-short-window.is-video .call-video video { height:clamp(96px,24vh,140px);aspect-ratio:auto; }
-.call-dock.is-short-window .call-captions { min-height:76px; }
 @media(max-width:759px) {
   .call-body { justify-content:flex-start; }
   .live-call-card .live-call-row p { font-size:1.125rem;line-height:1.55; }
