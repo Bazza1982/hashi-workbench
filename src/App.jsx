@@ -369,7 +369,7 @@ export default function App() {
         onOpenFileShare={()=>changeLayout('fileshare')} onOpenLayout={changeLayout} /> : null}
       {renderedView === 'fileshare' ? <Suspense fallback={<main role="status">…</main>}>
         <FileShareMode language={language} agents={offlineMode ? [] : displayAgents} connectionId={displayConnectionId}
-          onBack={closeFileShare}
+          onBack={adaptive ? closeFileShare : undefined}
           onSendToAgent={offlineMode ? undefined : async (file,agentId) => {
             const target = fileShareScope.current;
             await copySharedFileToDraft(file,{connectionId:displayConnectionId,connectionScope:displayScope,agentId,
@@ -385,7 +385,7 @@ export default function App() {
         <RemoteDesktopEntry language={language} mobile={mobile}
           active={renderedView === 'remote-desktop'}
           onOpenSettings={openRemoteDesktopSettings}
-          onBack={() => { setLayout('telegram'); if (adaptive) navigate({ tab: 'chats', agentId: displayActiveAgentId }); }} />
+          onBack={adaptive ? () => { setLayout('telegram'); if (adaptive) navigate({ tab: 'chats', agentId: displayActiveAgentId }); } : undefined} />
       </Suspense> : null}
       {renderedView === 'blackboard' ? (
         <Suspense fallback={<main className="blackboard-mode blackboard-interim">{getBlackboardText(language).loading}</main>}>
@@ -394,7 +394,8 @@ export default function App() {
               instance={blackboardEntry?.instance || displayConnectionId || ''}
               blackboardId={blackboardEntry?.blackboardId || ''}
               language={language}
-              onExit={closeBlackboard}
+              standalone={adaptive}
+              onExit={adaptive ? closeBlackboard : undefined}
             />
           </BlackboardBoundary>
         </Suspense>
@@ -405,7 +406,7 @@ export default function App() {
             <SupervisionMode
               instance={displayConnectionId || hashi.active_connection || ''}
               language={language}
-              onExit={leaveToChat}
+              onExit={adaptive ? leaveToChat : undefined}
             />
           </SupervisionBoundary>
         </Suspense>

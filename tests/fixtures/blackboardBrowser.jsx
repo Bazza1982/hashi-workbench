@@ -47,6 +47,7 @@ function Harness() {
             blackboardId={entry ? entry.blackboardId : ''}
             language={language}
             onExit={close}
+            standalone
           />
         </BlackboardBoundary>
       ) : null}
