@@ -305,10 +305,15 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
     const existing=fillerRequests.get(fillerLocaleKey);
     if(existing)return existing;
     const mine=epoch;
-    const pending=request('filler',{slot}).then(asset=>{
+    const pending=request('filler',{slot,locale:currentFillerLocale()}).then(asset=>{
       if(mine!==epoch)return null;
-      if(asset?.ready)fillerAssets.set(fillerLocaleKey,asset);
-      return asset;
+      // The backend may echo the language it actually synthesized. An asset
+      // whose receipt disagrees with the key it is about to be cached under
+      // (e.g. a late old-language reply after a mid-call switch) must not
+      // enter the new locale's cache nor be played as if it matched.
+      const matches=Boolean(asset?.ready) && (!asset.locale || asset.locale===currentFillerLocale());
+      if(matches)fillerAssets.set(fillerLocaleKey,asset);
+      return matches?asset:null;
     }).finally(()=>{if(fillerRequests.get(fillerLocaleKey)===pending)fillerRequests.delete(fillerLocaleKey);});
     fillerRequests.set(fillerLocaleKey,pending);
     return pending;
@@ -535,10 +540,11 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
       ...(value.output?{output:value.output}:{}),
       billing:value.billing || state.billing,tts:value.tts || state.tts,callId:value.call_id,
       ...(cameraCurrent?authoritativeCameraPatch(value.camera,{source:cameraSource}):{})};
-    // Older backends omit filler_locale; the cache then keys on this call's
-    // locale, which is exactly the previous behavior.
-    if(typeof value.filler_locale==='string' && value.filler_locale)
-      fillerLocale=value.filler_locale;
+    // Hold the reported locale until the turn reset below; applying it before
+    // the reset would let it be wiped, so the first snapshot after a language
+    // switch would prefetch under the wrong locale.
+    const reportedFillerLocale=typeof value.filler_locale==='string' && value.filler_locale
+      ? value.filler_locale : '';
     if(turn.phase==='ignored') {
       const fresh=turn.sequence>ignoredSequence;
       const alreadyListening=['listening','openingMic'].includes(state.stage);
@@ -557,6 +563,12 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
       speechSkipTurn='';fillerSkipTurn='';fillerLocale='';fillerPlaying=false;speechBridgePlaying=false;
       Object.assign(patch,{spokenText:'',spokenKind:'',canRetrySpeech:false});
     }
+    // Reset the turn first, then apply this turn's filler locale, so the first
+    // prefetch after a mid-call language switch keys on the new locale instead
+    // of being cleared (or playing the previous language's cached audio).
+    // Older backends omit filler_locale; the cache then keys on this call's
+    // locale, which is exactly the previous behavior.
+    if(reportedFillerLocale)fillerLocale=reportedFillerLocale;
     const parts=turn.speech_segments || [];
     const waiting=['transcribing','observing','submitting','thinking'].includes(turn.phase);
     if(waiting && !speechRun && !fillerPlaying && !['listening','openingMic'].includes(state.stage))patch.stage=turn.phase;

@@ -11,7 +11,7 @@ const EXTRA = {
   speech_commit: ['generation', 'call_id', 'turn_id', 'segment', 'output_protocol'],
   speech_status: ['generation', 'call_id', 'turn_id', 'segment'],
   interrupt: ['generation', 'call_id', 'turn_id'],
-  filler: ['generation', 'call_id', 'slot'],
+  filler: ['generation', 'call_id', 'slot', 'locale'],
   camera: ['generation', 'call_id', 'enabled'],
   observe: ['generation', 'call_id', 'frame_sequence', 'image_b64', 'captured_at'],
   end: ['generation', 'call_id'],

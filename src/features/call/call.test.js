@@ -988,3 +988,66 @@ test('filler cache keys isolate same-slot assets across languages and fall back 
   await controller.end();
 });
 
+test('the first snapshot after a mid-call language switch prefetches and plays the new locale, never the old cache',async()=>{
+  const fetched=[],spoken=[],timers=new Map();let seq=0,poll=null,turn={},callback;
+  const feedback={prepare(){},connecting(){},stopConnecting(){},connected(){},ended(){},failed(){},close(){},
+    setCallActive(){}};
+  const media={prepare(){},stopMic(){},stopPlayback(){},stopCamera(){},close(){},
+    async listen(cb){callback=cb;},finish(){},
+    async camera(){},async capture(){return{image_b64:'image',captured_at:'now'};},
+    async play(asset){spoken.push(asset.text);}};
+  // The call starts in zh-CN without any backend override; the backend then
+  // reports the caller switched to en on the next turn.
+  let localeOverride=null;
+  const controller=createCallController({api:async body=>{
+      if(body.operation==='filler'){
+        fetched.push({slot:body.slot,locale:body.locale});
+        return{ready:true,media_type:'audio/wav',content_b64:'audio',
+          locale:body.locale,text:`filler-${body.locale}-${body.slot}`};
+      }
+      if(body.operation==='turn'){turn={sequence:body.sequence,turn_id:body.turn_id,phase:'thinking'};return turn;}
+      if(body.operation==='context')return context;
+      if(body.operation==='end')return{ok:true,phase:'ended',sequence:turn.sequence||0,turn,
+        camera:{state:'off',enabled:false},rows:[],duration_seconds:1};
+      return{ok:true,phase:'active',sequence:turn.sequence||0,turn,camera:{state:'off',enabled:false},
+        rows:[],duration_seconds:1,...(localeOverride?{filler_locale:localeOverride}:{})};
+    },media,feedback,makeId:()=>`id-${++seq}`,
+    schedule:(fn,ms)=>{if([300,900,10000].includes(ms))poll=fn;else if(ms!==2000)queueMicrotask(fn);return 1;},
+    cancelTimer(){},fillerSchedule:(fn,ms)=>{timers.set(`filler-${ms}`,fn);return `filler-${ms}`;},
+    fillerCancel:id=>timers.delete(id),language:()=>'zh-CN'});
+  await controller.open(scope,{id:'lily'});await controller.start();
+  let utterCount=0;
+  const settle=()=>new Promise(resolve=>setImmediate(resolve));
+  const utter=async()=>{
+    turn={sequence:++utterCount,turn_id:`t${utterCount}`,phase:'thinking'};
+    await settle();
+    await poll();await settle();
+    for(;;){
+      const entry=[...timers].find(([key])=>key.startsWith('filler-'));
+      if(!entry)break;
+      timers.delete(entry[0]);await entry[1]();await settle();
+    }
+  };
+  // Turn 1 under the call locale: the baseline cache is populated for zh-CN.
+  await callback('wav-audio');await utter();
+  const zhFetched=fetched.length,zhSpoken=spoken.length;
+  assert.ok(zhFetched>=1,'the call locale populates its cache first');
+  // Turn 2: the backend reports the switch to en. The reset must not wipe the
+  // locale, so this turn's first snapshot prefetches under en.
+  localeOverride='en';
+  await callback('wav-audio');await utter();
+  const enFetched=fetched.slice(zhFetched);
+  assert.ok(enFetched.length>=1,'the switched locale fetches instead of reusing the old cache');
+  for(const row of enFetched){
+    assert.equal(row.locale,'en','the filler request names the new locale');
+    assert.ok(spoken.includes(`filler-en-${row.slot}`),`the new locale's audio is played, not the old one: slot ${row.slot}`);
+  }
+  // The old language's cached audio may still serve later zh-CN turns, but it
+  // must never have been played during this en turn: every spoken asset from
+  // the switch onward is an en asset.
+  const enSpoken=spoken.slice(zhSpoken).filter(text=>text.startsWith('filler-'));
+  assert.ok(enSpoken.length>=1 && enSpoken.every(text=>text.startsWith('filler-en-')),
+    'nothing from the old-locale cache plays under the new locale');
+  await controller.end();
+});
+
