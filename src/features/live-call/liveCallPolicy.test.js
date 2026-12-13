@@ -377,3 +377,26 @@ test('configured service is not presented as verified and availability causes re
   assert.equal(liveCallAvailabilityText(configured, 'frozen-language'),
     liveCallAvailabilityText(configured, 'en'));
 });
+
+test('interpretation captions merge mid-sentence chunks into paragraphs and split on pause or script switch', () => {
+  let s = { ...state(), phone: { entrypoint: 'translate', mode: 'interpretation' } };
+  const chunks = [
+    { id: 't1', seq: 1, start: 129000, end: 135000, text: 'Because there is a very large number of people,' },
+    { id: 't2', seq: 2, start: 138500, end: 144000, text: 'the demand keeps growing every year.' },
+    { id: 't3', seq: 3, start: 150000, end: 154000, text: 'Now let us look at the next topic.' },
+    { id: 't4', seq: 4, start: 155000, end: 158000, text: '接下来我们看看中文部分的翻译，' },
+    { id: 't5', seq: 5, start: 161000, end: 164000, text: '这里不需要额外插空格。' },
+  ];
+  for (const c of chunks) {
+    s = applyCallEvent(s, {
+      scope, sequence: c.seq, kind: 'transcript.fragment',
+      detail: { provider_event_id: c.id, speaker: 'assistant', text: c.text, start_ms: c.start, end_ms: c.end },
+    });
+  }
+  const rows = projectTranscriptRows(s);
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].text, 'Because there is a very large number of people, the demand keeps growing every year.');
+  assert.equal(rows[0].start_ms, 129000);
+  assert.equal(rows[1].text, 'Now let us look at the next topic.');
+  assert.equal(rows[2].text, '接下来我们看看中文部分的翻译，这里不需要额外插空格。');
+});

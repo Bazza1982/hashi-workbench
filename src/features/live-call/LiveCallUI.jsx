@@ -208,8 +208,12 @@ export function LiveCallCard({ projection, displayName, agent = null, connection
         onScroll={event=>setFollowLatest(isLiveTranscriptNearLatest(event.currentTarget))}>
         {!visibleRows.length ? <p className="live-call-transcript-empty">{liveCallEmptyTranscriptText(projection.phase, language, t)}</p>
           : visibleRows.map(row => <div className="live-call-row" key={row.key}>
-            <div className="live-call-speaker"><b>{interpreting ? (row.speaker === 'user' ? t.source : t.target) : row.speaker === 'user' ? t.me : displayName}</b>
-              <time>{elapsedLabel(row.start_ms)}</time></div>
+            <div className="live-call-speaker">
+              {interpreting
+                ? (row.speaker === 'user' ? <b>{t.source}</b> : null)
+                : <b>{row.speaker === 'user' ? t.me : displayName}</b>}
+              <time>{elapsedLabel(row.start_ms)}</time>
+            </div>
             <p dir="auto">{row.text}</p>{!row.durable ? <small>{row.unconfirmed ? t.unconfirmed : t.pending}</small> : null}
           </div>)}
       </div>

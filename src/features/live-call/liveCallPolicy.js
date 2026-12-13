@@ -179,8 +179,34 @@ export function applyCallEvent(state, event, source = 'canonical', observedAtMs 
   // a presentation-layer permission gate and therefore creates no UI state.
   return state;
 }
+const INTERP_SENTENCE_END_RE = /[.!?。！？]["'”’)\]]*\s*$/u;
+const INTERP_CJK_RE = /[\u3400-\u9fff\uf900-\ufaff]/gu;
+const INTERP_LATIN_RE = /[A-Za-z]/g;
+const INTERP_PAUSE_NEW_PARAGRAPH_MS = 5000;
+const INTERP_MID_SENTENCE_MAX_GAP_MS = 15000;
+const INTERP_PARAGRAPH_SOFT_LIMIT = 280;
+
+function dominantScript(text) {
+  const cjk = (String(text || '').match(INTERP_CJK_RE) || []).length;
+  const latin = (String(text || '').match(INTERP_LATIN_RE) || []).length;
+  if (!cjk && !latin) return '';
+  return cjk >= latin ? 'cjk' : 'latin';
+}
+
+function joinInterpretationText(left, right) {
+  const leftPart = String(left || '').trimEnd();
+  const rightPart = String(right || '').trimStart();
+  if (!leftPart) return rightPart;
+  if (!rightPart) return leftPart;
+  const lastChar = leftPart[leftPart.length - 1];
+  const firstChar = rightPart[0];
+  const needsSpace = /[A-Za-z0-9,.;:!?)\]"']/.test(lastChar) && /[A-Za-z0-9(["']/.test(firstChar);
+  return needsSpace ? `${leftPart} ${rightPart}` : `${leftPart}${rightPart}`;
+}
+
 export function projectTranscriptRows(state, nowMs = Date.now()) {
   // Timestamp order is display policy; no silence threshold admits a task.
+  const interpreting = state?.phone?.entrypoint === 'translate' || state?.phone?.mode === 'interpretation';
   const fragments = Object.values(state.fragments).sort((a, b) =>
     a.start_ms - b.start_ms || a.end_ms - b.end_ms || a.key.localeCompare(b.key));
   const rows = [];
@@ -194,6 +220,31 @@ export function projectTranscriptRows(state, nowMs = Date.now()) {
     const completeReplyBetween = previous && other
       && other.end_ms > previous.end_ms && other.end_ms < part.start_ms
       && (other.end_ms - other.start_ms >= 800 || /[.!?。！？]\s*$/u.test(other.text));
+    if (interpreting) {
+      const partText = String(part.text || '').trim();
+      if (!partText) continue;
+      const script = dominantScript(partText);
+      const gapMs = previous ? part.start_ms - previous.end_ms : Infinity;
+      const scriptSwitched = Boolean(previous && previous._script && script && previous._script !== script);
+      const sentenceEnded = Boolean(previous && INTERP_SENTENCE_END_RE.test(previous.text));
+      const shouldMerge = Boolean(previous) && !completeReplyBetween && !scriptSwitched && (
+        (!sentenceEnded && gapMs < INTERP_MID_SENTENCE_MAX_GAP_MS)
+        || (sentenceEnded && gapMs < INTERP_PAUSE_NEW_PARAGRAPH_MS && previous.text.length < INTERP_PARAGRAPH_SOFT_LIMIT)
+      );
+      if (shouldMerge) {
+        previous.text = joinInterpretationText(previous.text, partText);
+        previous.end_ms = Math.max(previous.end_ms, part.end_ms);
+        previous.durable = previous.durable && part.durable;
+        previous.unconfirmed = previous.unconfirmed || unconfirmed;
+        previous.sourceIds.push(part.provider_event_id);
+        if (script) previous._script = script;
+      } else {
+        const row = { ...part, text: partText, unconfirmed, sourceIds: [part.provider_event_id], _script: script };
+        rows.push(row);
+        latestBySpeaker.set(part.speaker, row);
+      }
+      continue;
+    }
     if (previous && part.start_ms - previous.end_ms <= 1200 && !completeReplyBetween) {
       previous.text += part.text; // Do not trim, deduplicate words, or insert spaces.
       previous.end_ms = Math.max(previous.end_ms, part.end_ms);
@@ -205,6 +256,9 @@ export function projectTranscriptRows(state, nowMs = Date.now()) {
       rows.push(row);
       latestBySpeaker.set(part.speaker, row);
     }
+  }
+  if (interpreting) {
+    for (const row of rows) delete row._script;
   }
   return rows;
 }
