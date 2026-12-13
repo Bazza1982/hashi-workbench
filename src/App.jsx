@@ -70,7 +70,7 @@ export default function App() {
   useDesktopProjection(controller);
   const {
     agentLifecycle, agents, backendCatalogue, creationBackendCatalogue, cancelMessage, commandMap, connectionTransition, decideIngressConfirmation, dismissConnectionTransition, handleAgentDeleted,
-    handleSystemRestart, hashi, hashiSelecting, internetReachable, language, layout, refreshMode,
+    handleSystemRestart, hashi, hashiSelecting, hubManaged, internetReachable, language, layout, refreshMode,
     refreshAgents, refreshing, requestTranscriptRefresh, restartAction, restartProgress, pendingRestartReference, recentConversationTimes, runAgentCommand, runCommandInteraction, resumeRestartObservation, saveAgentIdentity, ensureCommandCatalogue,
     selected, selectedAgents, selectedSessions, selectHashiConnection, sendMessage, sendVoiceMessage, sessions, showInactiveAgents,
     unreadByAgent, captureRendered, acknowledgeRendered, markAgentsRead, prepareOutgoingMessage, markPreparedMessageFailed, setLanguage, setLayout, setRefreshMode, setShowInactiveAgents, setTelegramActiveId, setPresentedAgentIds, setTheme, stateMap, system,
@@ -148,15 +148,17 @@ export default function App() {
   }, [commandMap, displayAgents, ensureCommandCatalogue, hashi.active_connection, hashiSelecting,
     runAgentCommand, selectedAgents, telegramActiveId]);
 
+  const isHubManaged = Boolean(hubManaged || system?.hub_managed);
   const fileShareReturn = useRef(null);
   const changeLayout = useCallback((next) => {
-    if (next==='fileshare' && layout!=='fileshare') fileShareReturn.current={layout,route};
+    const resolvedNext = isHubManaged && next === 'remote-desktop' ? 'telegram' : next;
+    if (resolvedNext==='fileshare' && layout!=='fileshare') fileShareReturn.current={layout,route};
     // Switching to Chat/Canvas/Control Panel from a Blackboard deep link has to
     // leave the mode, entry and URL alike.
-    applyLayoutSwitch({ entry: blackboardEntry, exit: exitBlackboard, setLayout, next });
-    const mobileTab = adaptive ? layoutMobileTab(next) : null;
+    applyLayoutSwitch({ entry: blackboardEntry, exit: exitBlackboard, setLayout, next: resolvedNext });
+    const mobileTab = adaptive ? layoutMobileTab(resolvedNext) : null;
     if (mobileTab) navigate({tab: mobileTab});
-  },[layout,route,setLayout,adaptive,navigate,blackboardEntry,exitBlackboard]);
+  },[layout,route,setLayout,adaptive,navigate,blackboardEntry,exitBlackboard,isHubManaged]);
   const closeFileShare = () => {
     const previous=fileShareReturn.current; fileShareReturn.current=null;
     setLayout(previous?.layout || 'telegram');
@@ -169,7 +171,17 @@ export default function App() {
     if (window.location.hash === '#wb/fileshare' || new URLSearchParams(window.location.search).has('sharedFile')) setLayout('fileshare');
   }, [setLayout]);
   const [chatVisited, setChatVisited] = useState(view === 'telegram'); useEffect(() => { if (view === 'telegram') setChatVisited(true); }, [view]);
-  const [remoteDesktopVisited, setRemoteDesktopVisited] = useState(view === 'remote-desktop'); useEffect(() => { if (view === 'remote-desktop') setRemoteDesktopVisited(true); }, [view]);
+  const [remoteDesktopVisited, setRemoteDesktopVisited] = useState(!isHubManaged && view === 'remote-desktop');
+  useEffect(() => {
+    if (isHubManaged) {
+      if (layout === 'remote-desktop' || view === 'remote-desktop') {
+        setLayout('telegram');
+        if (adaptive) navigate({ tab: 'chats' }, { replace: true });
+      }
+      return;
+    }
+    if (view === 'remote-desktop') setRemoteDesktopVisited(true);
+  }, [adaptive, isHubManaged, layout, navigate, setLayout, view]);
   const [systemSettingsRequest,setSystemSettingsRequest]=useState(0);
   const openRemoteDesktopSettings=useCallback(() => {
     setSystemSettingsRequest(current => current + 1);
@@ -318,6 +330,7 @@ export default function App() {
         onHashiConnectionChange={selectHashiConnection}
         onThemeChange={setTheme}
         system={system} theme={theme} ui={ui} mobile={adaptive} readOnly={offlineMode}
+        hubManaged={isHubManaged}
         showInactiveAgents={showInactiveAgents} onShowInactiveAgentsChange={setShowInactiveAgents}
         instanceLabel={instanceLabel} restartAction={restartAction} restartProgress={restartProgress}
         systemRestartAvailability={systemRestartAvailability} onSystemRestart={handleSystemRestart}
@@ -367,7 +380,7 @@ export default function App() {
             setLayout('canvas'); if (adaptive) navigate({tab:'canvas'});
           }} />
       </Suspense> : null}
-      {remoteDesktopVisited || renderedView === 'remote-desktop' ? <Suspense fallback={renderedView === 'remote-desktop' ? <main role="status">…</main> : null}>
+      {!isHubManaged && (remoteDesktopVisited || renderedView === 'remote-desktop') ? <Suspense fallback={renderedView === 'remote-desktop' ? <main role="status">…</main> : null}>
         <RemoteDesktopEntry language={language} mobile={mobile}
           active={renderedView === 'remote-desktop'}
           onOpenSettings={openRemoteDesktopSettings}
@@ -464,6 +477,7 @@ export default function App() {
               <SystemSettings language={language} refreshMode={refreshMode}
                 connectionId={displayConnectionId} connectionScope={displayScope}
                 readOnly={offlineMode}
+                hubManaged={isHubManaged}
                 onRefreshModeChange={setRefreshMode}
                 onCatalogueRefresh={offlineMode ? null : refreshAgents}
                 onOpenCallSettings={entrypoint => openServiceSetup(entrypoint)}
@@ -474,7 +488,7 @@ export default function App() {
                 canHotRestart={systemRestartAvailability.hot === true}
                 canColdRestart={systemRestartAvailability.cold === true}
                 onRestart={handleSystemRestart} />
-              <SelfUpdatePanel ui={ui} />
+              <SelfUpdatePanel ui={ui} hubManaged={isHubManaged} />
             </>}
             renderRosterControls={({ label, disabled } = {}) => <RosterControls roster={roster}
               agents={displayAgents} language={language} buttonLabel={label} disabled={disabled}

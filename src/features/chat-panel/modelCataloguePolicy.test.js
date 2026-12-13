@@ -13,6 +13,7 @@ import {
   decodeModelChoice,
   encodeModelChoice,
   effortOptionsForModel,
+  findMatchingProviderModelChoice,
   isFixedRoleConfiguredBackend,
   isHerBackend,
   isHerSingleModelSentinel,
@@ -408,5 +409,70 @@ test('Agent model choices inherit the catalogue unless HASHI supplies an explici
   ]);
   assert.deepEqual(modelChoicesForAgent(catalogue,
     [{ ...backend, available_models: [] }], 'codex-cli', 'existing'), []);
+});
+
+test('HERV3 model dropdown deduplicates case-variant providers and matches selected value case-insensitively', () => {
+  const lowerFirst = normalizeBackendCatalogue({
+    backends: {
+      'her-v3': {
+        creation: { mode: 'provider_model' },
+        providers: {
+          'openai-compatible': {
+            available: true,
+            models: ['hashi-deepseek-flash'],
+            model_efforts: { 'hashi-deepseek-flash': ['off', 'medium'] },
+          },
+          'OpenAI-compatible': {
+            available: true,
+            label: 'OpenAI-compatible',
+            models: ['hashi-deepseek-flash'],
+            model_efforts: { 'hashi-deepseek-flash': ['off', 'medium'] },
+          },
+        },
+      },
+    },
+  });
+
+  const choices = providerModelChoicesForBackend(lowerFirst, 'her-v3');
+  assert.equal(choices.length, 1);
+  assert.deepEqual(choices[0], {
+    engine: 'her-v3',
+    provider: 'OpenAI-compatible',
+    model: 'hashi-deepseek-flash',
+    label: 'OpenAI-compatible · hashi-deepseek-flash',
+  });
+
+  const upperFirst = normalizeBackendCatalogue({
+    backends: {
+      'her-v3': {
+        creation: { mode: 'provider_model' },
+        providers: {
+          'OpenAI-compatible': {
+            available: true,
+            label: 'OpenAI-compatible',
+            models: ['hashi-deepseek-flash'],
+          },
+          'openai-compatible': {
+            available: true,
+            models: ['hashi-deepseek-flash'],
+          },
+        },
+      },
+    },
+  });
+  const upperFirstChoices = providerModelChoicesForBackend(upperFirst, 'her-v3');
+  assert.equal(upperFirstChoices.length, 1);
+  assert.equal(upperFirstChoices[0].label, 'OpenAI-compatible · hashi-deepseek-flash');
+
+  // Selected value with lowercase provider id still matches the single canonical choice.
+  const matched = findMatchingProviderModelChoice(choices, 'openai-compatible', 'hashi-deepseek-flash');
+  assert.equal(matched?.provider, 'OpenAI-compatible');
+  assert.equal(matched?.model, 'hashi-deepseek-flash');
+
+  // Effort lookup also tolerates case differences in the provider key.
+  assert.deepEqual(
+    effortOptionsForModel(lowerFirst, 'her-v3', 'hashi-deepseek-flash', {}, 'OPENAI-COMPATIBLE'),
+    ['off', 'medium'],
+  );
 });
 

@@ -258,3 +258,27 @@ test('both Chinese tables translate every key, including the group block', () =>
     }
   }
 });
+
+test('hubManaged mode hides Remote Desktop Access switch while standalone keeps it intact', async () => {
+  const text = getSystemSettingsText('en');
+  const standalone = await render(props({ hubManaged: false }));
+  try {
+    assert.ok(
+      standalone.host.querySelector(`input[role="switch"][aria-label="${text.desktopAccess}"]`),
+      'standalone shows Remote Desktop Access switch',
+    );
+  } finally {
+    await standalone.cleanup();
+  }
+
+  const managed = await render(props({ hubManaged: true }));
+  try {
+    assert.equal(
+      managed.host.querySelector(`input[role="switch"][aria-label="${text.desktopAccess}"]`),
+      null,
+      'hubManaged hides Remote Desktop Access switch',
+    );
+  } finally {
+    await managed.cleanup();
+  }
+});
