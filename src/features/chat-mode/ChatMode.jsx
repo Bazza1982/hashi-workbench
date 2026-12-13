@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 
 import { RosterSections } from '../roster/RosterSections.jsx';
 import { orderRosterConversationRows } from '../roster/rosterIntegrationPolicy.js';
+import { getChatRuntimeText } from '../chat-panel/chatRuntimeText.js';
 import { projectAgentMembers, projectRosterSections, rosterGroupLabels } from '../roster/rosterPolicy.js';
 import { moveControlPanelAgentToGroup } from '../control-panel/controlPanelPolicy.js';
 import { getControlPanelText } from '../control-panel/controlPanelText.js';
@@ -554,10 +555,12 @@ export default function ChatMode({
             presence={readOnly ? 'offline' : 'online'}
             onMarkGroupRead={readOnly ? undefined : onMarkGroupRead}
             revealAgentId={activeAgentId} revealRequest={conversationOpenRequest}>
-          {rows.map(({ agent, preview, timestamp, hasDraft, draftText }) => {
+          {rows.map(({ agent, preview, timestamp, hasDraft, draftText, receiptSender }) => {
             const agentSession = sessions[agent.id];
             const chatState = stateMap[agent.id];
-            const loadLabel = conversationLoadLabel(chatState, ui, Boolean(preview));
+            const receiptText = !preview && receiptSender
+              ? `${getChatRuntimeText(language).chatHchatReceiptShort} · ${receiptSender}` : '';
+            const loadLabel = conversationLoadLabel(chatState, ui, Boolean(preview || receiptText));
             const isCurrent = activeAgentId === agent.id;
             const state = agentRegistryStatus(agent, { internetReachable });
             const time = mobileMessageTime(timestamp, language);
@@ -595,7 +598,7 @@ export default function ChatMode({
                           <span className="telegram-chat-working-label">{ui.chatAgentWorking}</span></> : hasDraft ? <>
                           <span className="telegram-chat-draft-prefix">{ui.chatDraftPrefix || 'Draft: '}</span>
                           <span className="telegram-chat-draft-text">{draftText}</span>
-                        </> : preview || loadLabel}
+                        </> : preview || receiptText || loadLabel}
                       </div>
                       {hasUnread ? <span className="telegram-chat-unread" aria-label={unreadLabel} title={unreadLabel}>{unread.badge}</span> : null}
                     </div>

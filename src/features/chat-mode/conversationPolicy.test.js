@@ -10,6 +10,7 @@ import { getChatExperienceText } from './chatExperienceText.js';
 import { normalizeMessages } from '../chat-panel/messagePolicy.js';
 import { composeChatPathTurn } from '../../../server/chat_path_attachments.js';
 import { parseTranscriptText } from '../../../server/transcript_policy.js';
+import { normalizeConversationPreviewPayload } from '../workbench-runtime/conversationPreviewIndexPolicy.js';
 import {
   insightAgentDisplayName,
   insightMissingText,
@@ -689,4 +690,90 @@ test('a path turn keeps its shadow wait after the compat transcript conversion',
   const bare = JSON.stringify({ role: 'user', timestamp: at(60_000), text: '/status' });
   assert.equal(isShadowAgentAwaitingReply(shadow,
     { messages: normalizeMessages(parseTranscriptText(`${bare}\n`)) }, now), false);
+});
+
+test('the list preview reads past an archived HChat receipt to the newest real exchange', () => {
+  const summary = conversationSummary([
+    message('the newest real question', '2026-12-13T01:00:00Z', { role: 'user', channel: 'user', id: 'u1' }),
+    message('the newest real answer', '2026-12-13T01:01:00Z', { channel: 'final', id: 'a1' }),
+    message('a receipt body nobody should read', '2026-12-13T01:02:00Z', {
+      channel: 'hchat-reply', id: 'r1', hchatReplyFrom: { agent: 'kqs', instance: 'MSI' },
+    }),
+  ]);
+  assert.equal(summary.message.id, 'a1');
+  assert.equal(summary.preview, 'the newest real answer');
+  assert.equal(summary.receiptOnly, false);
+  assert.equal(summary.receiptSender, '');
+});
+
+test('a conversation that holds only receipts names the receipt instead of its body', () => {
+  const summary = conversationSummary([
+    message('a receipt body nobody should read', '2026-12-13T01:02:00Z', {
+      channel: 'hchat-reply', id: 'r1', hchatReplyFrom: { agent: 'kqs', instance: 'MSI' },
+    }),
+  ]);
+  assert.equal(summary.receiptOnly, true);
+  assert.equal(summary.receiptSender, 'kqs@MSI');
+  assert.equal(summary.preview, '');
+});
+
+test('a preview strips markdown markers even when the message never declared a format', () => {
+  assert.equal(conversationPreview(message('please **read** the `notes`', '2026-12-13T01:00:00Z')),
+    'please read the notes');
+});
+
+test('a live receipt tail uses verified sidebar history and never claims the budget edge is receipt-only', () => {
+  const agent = { id: 'a' };
+  const row = message('archived receipt body', '2026-12-13T01:02:00Z', {
+    channel: 'hchat-reply', hchatReplyFrom: { agent: 'kqs', instance: 'MSI' },
+  });
+  const state = { messages: [row], hasTranscriptSnapshot: true, sessionId: 'live', contextGeneration: 2 };
+  const previewSummary = { indexed: true, preview: 'previous dialogue', sessionId: 'live', contextGeneration: 2 };
+  assert.equal(conversationRows([agent], { a: state })[0].receiptOnly, false);
+  assert.equal(conversationRows([agent], { a: { ...state, previewSummary } })[0].preview, 'previous dialogue');
+  const afterCanonicalHistory = { ...state, olderHistoryComplete: true };
+  assert.equal(conversationRows([agent], { a: { ...afterCanonicalHistory, previewSummary } })[0].preview,
+    'previous dialogue');
+  assert.equal(conversationRows([agent], { a: afterCanonicalHistory })[0].receiptOnly, false);
+  const verifiedReceipt = { ...previewSummary, preview: '', receiptOnly: true, receiptSender: 'kqs@MSI' };
+  assert.equal(conversationRows([agent], {
+    a: { ...afterCanonicalHistory, previewSummary: verifiedReceipt },
+  })[0].receiptSender, 'kqs@MSI');
+  assert.equal(conversationRows([agent], {
+    a: { ...state, previewSummary: { ...previewSummary, contextGeneration: 1 } },
+  })[0].preview, '');
+  assert.equal(conversationRows([agent], { a: { ...state, previewHistoryComplete: true } })[0].receiptSender, 'kqs@MSI');
+});
+
+test('an indexed receipt-only conversation shows the sender label, not the body', () => {
+  const time = Date.parse('2026-12-13T01:00:00Z');
+  const rows = conversationRows([{ id: 'a', name: 'Angie' }], {
+    a: { messages: [], previewSummary: {
+      indexed: true, preview: '', receiptOnly: true, receiptSender: 'kqs@MSI',
+      timestamp: '2026-12-13T01:00:00.000Z', time,
+    } },
+  }, {}, {});
+  assert.equal(rows[0].preview, '');
+  assert.equal(rows[0].receiptSender, 'kqs@MSI');
+  assert.equal(rows[0].receiptOnly, true);
+});
+
+test('an indexed entry that still carries a receipt body never renders it', () => {
+  const time = Date.parse('2026-12-13T01:00:00Z');
+  const rows = conversationRows([{ id: 'a', name: 'Angie' }], {
+    a: { messages: [], previewSummary: {
+      indexed: true, preview: '**Peer says hello**', receiptOnly: true, receiptSender: 'kqs@MSI',
+      timestamp: '2026-12-13T01:00:00.000Z', time,
+    } },
+  }, {}, {});
+  assert.equal(rows[0].preview, '');
+  assert.ok(!rows[0].preview.includes('Peer says hello'));
+});
+
+test('the preview index payload carries the receipt label through to the row', () => {
+  const previews = normalizeConversationPreviewPayload({ ok: true, previews: {
+    a: { indexed: true, preview: '', receipt_only: true, receipt_sender: 'kqs@MSI', time: 1 },
+  } });
+  assert.equal(previews.a.receiptOnly, true);
+  assert.equal(previews.a.receiptSender, 'kqs@MSI');
 });

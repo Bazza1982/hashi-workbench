@@ -24,6 +24,7 @@ import { handleSpeechProxy } from './speech_proxy.js';
 import { SpeechJobs, handleSpeechJob } from './speech_jobs.js';
 import { SpeechReadingStore } from './speech_reading_store.js';
 import { createChatProjectionReader } from './chat_projection_proxy.js';
+import { legacyPreviewPath } from './conversation_preview_bridge.js';
 import {
   ConversationPreviewCoordinator,
   ConversationPreviewStore,
@@ -31,6 +32,7 @@ import {
   indexesCurrentConversation,
   normalizeConversationPreviewMode,
 } from './conversation_preview_index.js';
+import { readColdPreviewPayload } from './conversation_preview_cold_open.js';
 import { createChatSearchRouter } from './chat_search_router.js';
 import {
   createDiagLogsGate, createDiagLogsRouter, defaultLogRoots, operatorLoginClient,
@@ -1398,13 +1400,15 @@ function rejectOfflineCloudChatIfNeeded(res, agentId, text) {
   return true;
 }
 
-function readTranscriptRecent(filePath, limit = 50) {
-  if (!fs.existsSync(filePath)) return { messages: [], offset: 0 };
+function readTranscriptRecent(filePath, limit = 50, before = 0) {
+  if (!fs.existsSync(filePath)) return { messages: [], offset: 0, history_complete: true };
   const text = fs.readFileSync(filePath, 'utf8');
   const messages = parseTranscriptText(text);
+  const end = before > 0 ? Math.max(0, messages.length - before) : messages.length;
   return {
-    messages: messages.slice(-limit),
+    messages: messages.slice(Math.max(0, end - limit), end),
     offset: Buffer.byteLength(text, 'utf8'),
+    history_complete: end <= limit,
   };
 }
 
@@ -1444,6 +1448,7 @@ function conversationPreviewScopeKey() {
 
 async function readConversationProjectionPayload(agent, {
   limit = 60,
+  before = 0,
   offset,
   messageCursor,
   sessionId,
@@ -1451,7 +1456,7 @@ async function readConversationProjectionPayload(agent, {
 } = {}) {
   if (bridgeMode() === 'offline') {
     return offset === undefined
-      ? readTranscriptRecent(agent.transcriptPath, limit)
+      ? readTranscriptRecent(agent.transcriptPath, limit, before)
       : readTranscriptIncrement(agent.transcriptPath, offset);
   }
   let response;
@@ -1465,12 +1470,8 @@ async function readConversationProjectionPayload(agent, {
       signal,
     });
   } else {
-    const suffix = offset === undefined
-      ? `?limit=${limit}`
-      : `/poll?offset=${offset}`
-        + (messageCursor === undefined ? '' : `&message_cursor=${messageCursor}`);
     response = await bridgeRequest(
-      `/api/transcript/${encodeURIComponent(agent.id)}${suffix}`,
+      legacyPreviewPath(agent.id, { limit, offset, messageCursor }),
       signal ? { signal } : {},
     );
   }
@@ -1490,18 +1491,33 @@ async function readConversationPreviewProjection({ scopeKey, agent, entry, signa
   }
   const primary = conversationSessionScope(agent);
   const indexedAgentSessionId = entry?.agent_session_id || entry?.session_id;
-  const canPoll = Number.isSafeInteger(entry?.offset) && entry.offset >= 0
+  const readCold = () => readColdPreviewPayload({
+    readPage: (before, limit) => readConversationProjectionPayload(agent, { limit, before, signal }),
+    readHistory: bridgeMode() === 'offline' ? undefined : async (request) => {
+      const response = await bridgeRequest(agentHistoryPath(agent.id, request), signal ? { signal } : {});
+      if (response.status === 404 || response.status === 501) {
+        await response.body?.cancel().catch(() => {});
+        return null;
+      }
+      if (!response.ok) throw Object.assign(new Error('agent_history_unavailable'), { status: response.status });
+      return validateAgentHistoryPayload(await response.json(), request.limit);
+    },
+  });
+  const canPoll = Boolean(entry?.preview || entry?.history_complete)
+    && Number.isSafeInteger(entry?.offset) && entry.offset >= 0
     && (!primary.sessionId || !indexedAgentSessionId || primary.sessionId === indexedAgentSessionId)
     && (primary.contextGeneration == null || entry.context_generation == null
       || primary.contextGeneration === Number(entry.context_generation));
   let snapshot = !canPoll;
   // Resolve the live PAO primary on every read. Pinning the cached Session
   // would keep polling historical data after a primary change with stale metadata.
-  let payload = await readConversationProjectionPayload(agent, canPoll ? {
-    offset: entry.offset,
-    messageCursor: entry.message_cursor,
-    signal,
-  } : { limit: 60, signal });
+  let payload = canPoll
+    ? await readConversationProjectionPayload(agent, {
+      offset: entry.offset,
+      messageCursor: entry.message_cursor,
+      signal,
+    })
+    : await readCold();
   if (canPoll && (
     payload.cursor_reset === true
     || (Number.isSafeInteger(payload.offset) && payload.offset < entry.offset)
@@ -1512,8 +1528,10 @@ async function readConversationPreviewProjection({ scopeKey, agent, entry, signa
       && Number(payload.context_generation) !== Number(entry.context_generation))
     || (entry.transcript_generation && payload.transcript_generation
       && entry.transcript_generation !== payload.transcript_generation)
+    || (entry.history_generation != null && payload.history_generation != null
+      && entry.history_generation !== Number(payload.history_generation))
   )) {
-    payload = await readConversationProjectionPayload(agent, { limit: 60, signal });
+    payload = await readCold();
     snapshot = true;
   }
   if (scopeKey !== conversationPreviewScopeKey()) {

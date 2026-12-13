@@ -484,3 +484,10 @@ test('a render only vouches for the versions its snapshot covered', () => {
   const itemsOnly = confirmedUnreadReads({ scopeToken: scope, items: [{ id: 'reply', revision: 3 }] });
   assert.equal(itemsOnly.entries.reply.readRevision, 3);
 });
+
+test('an archived HChat receipt is never an unread item', () => {
+  assert.equal(unreadItem({
+    id: 'r1', logicalId: 'r1', role: 'assistant', channel: 'hchat-reply',
+    timestamp: '2026-12-13T01:02:00Z',
+  }), null);
+});

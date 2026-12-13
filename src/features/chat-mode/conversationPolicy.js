@@ -1,4 +1,4 @@
-import { isCommandInput, isHashiSystemReceipt, isShadowBackend, messagePreviewText, normalizeContentFormat, visibleMessageAttachments } from '../chat-panel/messagePolicy.js';
+import { hchatReplyAuthorLabel, hchatReplyOriginOf, isArchivedHchatReceipt, isCommandInput, isHashiSystemReceipt, isShadowBackend, messagePreviewText, normalizeContentFormat, stripPreviewMarkup, visibleMessageAttachments } from '../chat-panel/messagePolicy.js';
 import { isAgentActive } from '../workbench-runtime/runtimePolicy.js';
 
 /** Missing times stay missing: loading old history must never make it "now". */
@@ -78,7 +78,11 @@ export function conversationPreview(message) {
       .replace(/(^|\W)\*([^*\n]+)\*(?=\W|$)/g, '$1$2')
       .replace(/(^|\W)_([^_\n]+)_(?=\W|$)/g, '$1$2');
   }
-  return text.replace(/\s+/g, ' ').trim().slice(0, 280);
+  // An explicit plain-text message promised its markers are literal; everything
+  // else is a reading preview and must not show them.
+  const literal = normalizeContentFormat(message.contentFormat) === 'plain-text';
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return (literal ? flat : stripPreviewMarkup(flat)).slice(0, 280);
 }
 
 function compatibleRequestScope(left, right) {
@@ -97,15 +101,19 @@ export function conversationSummary(messages = []) {
   const candidates = messages.filter(message => isConversationMessage(message)
     && (String(message.content || message.text || message.plainContent || '').trim()
       || attachmentPreviewText(message)));
+  // A peer's archived HChat receipt is not a turn of this conversation: the list
+  // reads past it to the newest real exchange, exactly as the bubble does.
+  const dialogue = candidates.filter(message => !isArchivedHchatReceipt(message));
+  const receipts = candidates.filter(message => isArchivedHchatReceipt(message));
   const inputs = new Map();
-  for (const message of candidates) {
+  for (const message of dialogue) {
     if ((message.role !== 'user' && !isPublicCommentary(message)) || !message.requestId) continue;
     if (!inputs.has(message.requestId)) inputs.set(message.requestId, []);
     inputs.get(message.requestId).push(message);
   }
   const answeredInputs = new Set();
   const answerOrderTimes = new Map();
-  for (const message of candidates) {
+  for (const message of dialogue) {
     if (message.role !== 'assistant' || message.presentationOnly
       || (message.kind !== 'final' && message.channel !== 'final')) continue;
     let time = conversationTime(message.timestamp);
@@ -119,7 +127,7 @@ export function conversationSummary(messages = []) {
   }
   let latest = null;
   let latestOrderTime = null;
-  for (const message of candidates) {
+  for (const message of dialogue) {
     if (answeredInputs.has(message)) continue;
     const time = answerOrderTimes.has(message)
       ? answerOrderTimes.get(message) : conversationMessageTime(message);
@@ -129,9 +137,20 @@ export function conversationSummary(messages = []) {
       latestOrderTime = time;
     }
   }
-  const latestTime = latest ? conversationMessageTime(latest) : null;
+  // Nothing but receipts: name the receipt and its sender, never its body.
+  const receiptLatest = latest || receipts.reduce((newest, message) => {
+    if (!newest) return message;
+    const left = conversationMessageTime(message);
+    const right = conversationMessageTime(newest);
+    return left !== null && (right === null || left >= right) ? message : newest;
+  }, null);
+  const receiptOnly = !latest && Boolean(receiptLatest);
+  const shown = latest || receiptLatest;
+  const latestTime = shown ? conversationMessageTime(shown) : null;
   return {
-    message: latest,
+    message: shown,
+    receiptOnly,
+    receiptSender: receiptOnly ? hchatReplyAuthorLabel(hchatReplyOriginOf(receiptLatest)) : '',
     time: latestTime,
     timestamp: latestTime === null ? '' : new Date(latestTime).toISOString(),
     preview: latest ? conversationPreview(latest) : '',
@@ -159,10 +178,20 @@ export function conversationRows(agents = [], stateMap = {}, recency = {}, draft
     const state = stateMap[agent.id] || {};
     const liveSummary = conversationSummary(state.messages || []);
     const indexedSummary = state.previewSummary;
-    const summary = !liveSummary.message && !state.hasTranscriptSnapshot && indexedSummary?.indexed === true
-      ? { message: null, preview: indexedSummary.preview,
+    const indexedMatches = indexedSummary?.indexed === true
+      && (!state.sessionId || indexedSummary.sessionId === state.sessionId)
+      && (state.contextGeneration == null || indexedSummary.contextGeneration === state.contextGeneration)
+      && (!state.transcriptGeneration || indexedSummary.transcriptGeneration === state.transcriptGeneration);
+    // The older-message pager only exhausts canonical history. The transcript
+    // may still contain legacy dialogue that the matching sidebar index found.
+    const unverifiedReceipt = liveSummary.receiptOnly && state.previewHistoryComplete !== true;
+    const useIndexed = indexedMatches && (unverifiedReceipt || (!liveSummary.message && !state.hasTranscriptSnapshot));
+    const summary = useIndexed
+      ? { message: null, preview: indexedSummary.receiptOnly ? '' : indexedSummary.preview,
+        receiptOnly: indexedSummary.receiptOnly === true,
+        receiptSender: indexedSummary.receiptOnly ? (indexedSummary.receiptSender || '') : '',
         timestamp: indexedSummary.timestamp || '', time: conversationTime(indexedSummary.time) }
-      : liveSummary;
+      : unverifiedReceipt ? conversationSummary() : liveSummary;
     const cached = Object.hasOwn(recency, agent.id) ? recency[agent.id]?.at : null;
     const knownTime = Number.isSafeInteger(cached) && cached >= 0 && cached <= 8.64e15 ? cached : null;
     // Cache affects ordering only, never the preview's displayed message time.

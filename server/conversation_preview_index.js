@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { conversationSummary } from '../src/features/chat-mode/conversationPolicy.js';
-import { normalizeMessages } from '../src/features/chat-panel/messagePolicy.js';
+import { declaredMessageChannel, hchatReplyOriginOf, normalizeMessages } from '../src/features/chat-panel/messagePolicy.js';
 
 const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_STATE_DIR = path.resolve(SERVER_DIR, '..', 'state', 'workbench');
@@ -10,7 +10,7 @@ const DEFAULT_STATE_DIR = path.resolve(SERVER_DIR, '..', 'state', 'workbench');
 // messages and noticed media whose copy lives only in the attachment caption, so a
 // retained offset would never rediscover them. Bumping the version is the one-time
 // rebuild: the next read starts from a snapshot instead of the stale cursor.
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 6;
 const MAX_SCOPES = 16;
 const MAX_AGENTS = 512;
 const MAX_CANDIDATE_TEXT = 4096;
@@ -68,6 +68,14 @@ function candidateAttachments(message) {
   }));
 }
 
+function candidateReplyOrigin(from) {
+  if (!from || typeof from !== 'object') return null;
+  const agent = cleanText(from.agent, 128);
+  const instance = cleanText(from.instance, 128);
+  if (!agent && !instance) return null;
+  return { agent: agent || '', instance: instance || '' };
+}
+
 function candidateMessage(message) {
   if (!message || typeof message !== 'object') return null;
   return {
@@ -85,8 +93,12 @@ function candidateMessage(message) {
     requestId: cleanText(message.requestId, 256) || null,
     runId: cleanText(message.runId, 256) || null,
     contextGeneration: safeInteger(message.contextGeneration),
-    channel: cleanText(message.channel, 64) || null,
+    // The raw transcript keeps the receipt marker on presentation_channel.
+    channel: cleanText(declaredMessageChannel(message), 64) || null,
     kind: cleanText(message.kind, 64) || null,
+    // An incremental refresh rebuilds the summary from this candidate: a receipt
+    // that lost its origin here would read back with an empty sender label.
+    hchatReplyFrom: candidateReplyOrigin(hchatReplyOriginOf(message)),
     canonical: message.canonical === true,
     presentationOnly: message.presentationOnly === true,
     activityTransient: message.activityTransient === true,
@@ -107,6 +119,8 @@ function publicEntry(entry) {
   return {
     indexed: true,
     preview: cleanText(entry.preview, 280),
+    receipt_only: entry.receipt_only === true,
+    receipt_sender: cleanText(entry.receipt_sender, 128) || null,
     role: cleanText(entry.role, 32) || null,
     timestamp: cleanText(entry.timestamp, 80),
     time: safeTime(entry.time),
@@ -241,18 +255,36 @@ export class ConversationPreviewStore {
       || agent?.transcript_generation || agent?.transcriptGeneration, 256) || null;
     // An empty/new primary must not inherit another Session's newer-looking
     // summary or its cursors, including foreground observations.
-    const reset = snapshot || Boolean(current && (
+    const scopeChanged = Boolean(current && (
       (sessionId && current.session_id && sessionId !== current.session_id)
       || (contextGeneration !== null && current.context_generation !== null
         && contextGeneration !== current.context_generation)
       || (transcriptGeneration && current.transcript_generation
         && transcriptGeneration !== current.transcript_generation)
+      || (current.history_generation != null && safeInteger(payload.history_generation, current.history_generation)
+        !== current.history_generation)
     ));
-    const messages = reset ? normalized : [current?.candidate, ...normalized].filter(Boolean);
+    const reset = snapshot || scopeChanged;
+    const historyGeneration = safeInteger(payload.history_generation, reset ? null : current?.history_generation ?? null);
+    // A plain foreground tail must not erase a deeper preview of the same
+    // history. A reset or a different history revision still discards it.
+    const keepOlder = snapshot && !scopeChanged && historyGeneration !== null
+      && current?.history_generation === historyGeneration
+      && payload.cursor_reset !== true && payload.history_reset !== true
+      && payload.preview_history_complete === undefined && payload.history_complete !== true;
+    const messages = !reset || keepOlder ? [current?.candidate, ...normalized].filter(Boolean) : normalized;
     const summary = conversationSummary(messages);
     const candidate = candidateMessage(summary.message);
+    const historyComplete = (reset && !keepOlder) || !current
+      ? (payload.preview_history_complete ?? payload.history_complete) === true
+      : current.history_complete === true;
+    const receiptOnly = historyComplete && summary.receiptOnly;
     const next = {
       preview: summary.preview,
+      history_complete: historyComplete,
+      history_generation: historyGeneration,
+      receipt_only: receiptOnly,
+      receipt_sender: receiptOnly ? cleanText(summary.receiptSender, 128) || null : null,
       role: candidate?.role || null,
       timestamp: summary.timestamp,
       time: safeTime(summary.time),

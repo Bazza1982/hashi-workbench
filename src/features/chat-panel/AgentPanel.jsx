@@ -148,7 +148,7 @@ import {
   formatSpeechFallback,
 } from './speechPresentation.js';
 import { requestSavedSpeech as requestWorkbenchSpeech } from './readingPlayback.js';
-import { ReadingCard, useSavedReadings } from './ReadingCards.jsx';
+import { ReadingCard, savedReadingsLoadErrorVisible, useSavedReadings } from './ReadingCards.jsx';
 import { readingText } from './readingText.js';
 import { NoticeDismiss } from '../shared/NoticeDismiss.jsx';
 import { createPortal } from 'react-dom';
@@ -1295,7 +1295,8 @@ export const ChatTranscript = memo(function ChatTranscript({
         ))}
         {!readOnly && savedReadings.next ? <button type="button" data-ui-variant="quiet"
           onClick={()=>void savedReadings.more()}>{readingUi.more}</button> : null}
-        {!readOnly && savedReadings.loadError ? <span role="status">{readingUi.loadFailed}</span> : null}
+        {savedReadingsLoadErrorVisible({ readOnly, loadError: savedReadings.loadError,
+          hasMore: Boolean(savedReadings.next) }) ? <span role="status">{readingUi.loadFailed}</span> : null}
       </div>
       {unmatchedPendingConfirmations.map(item => (
         <div key={item.id} className="ingress-confirmation-unmatched">
