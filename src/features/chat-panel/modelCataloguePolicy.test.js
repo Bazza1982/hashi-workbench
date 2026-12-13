@@ -614,3 +614,36 @@ test('two identifiers name one Provider only through the documented alias', () =
   assert.equal(sameProviderIdentity('openai-compatible', 'openrouter-api'), false);
   assert.equal(sameProviderIdentity('', 'openai-compatible'), false);
 });
+
+test('a custom Provider id (e.g. hub-gateway) matches uniquely by its engine display label when runtime reports public engine name', () => {
+  const catalogue = normalizeBackendCatalogue({
+    backends: {
+      'her-v3': {
+        creation: { mode: 'provider_model' },
+        providers: {
+          'hub-gateway': {
+            available: true,
+            engine: 'openai-compatible-api',
+            label: 'OpenAI-compatible',
+            models: ['hashi-deepseek-flash'],
+          },
+        },
+      },
+    },
+  });
+  const choices = providerModelChoicesForBackend(catalogue, 'her-v3');
+  assert.equal(choices.length, 1);
+  assert.equal(
+    findMatchingProviderModelChoice(choices, 'openai-compatible', 'hashi-deepseek-flash'),
+    choices[0],
+  );
+  // Ambiguous: two different providers with the same display label do not guess.
+  const duplicateLabelChoices = [
+    { engine: 'her-v3', provider: 'hub-a', model: 'hashi-deepseek-flash', label: 'OpenAI-compatible · hashi-deepseek-flash' },
+    { engine: 'her-v3', provider: 'hub-b', model: 'hashi-deepseek-flash', label: 'OpenAI-compatible · hashi-deepseek-flash' },
+  ];
+  assert.equal(
+    findMatchingProviderModelChoice(duplicateLabelChoices, 'openai-compatible', 'hashi-deepseek-flash'),
+    null,
+  );
+});

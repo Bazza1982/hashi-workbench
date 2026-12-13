@@ -378,11 +378,18 @@ export function findMatchingProviderModelChoice(choices, provider, model, { exac
   ));
   if (direct || exact) return direct || null;
   const resolved = resolveProviderKey(providerIds ?? list.map((choice) => choice?.provider), provider);
-  if (!resolved) return null;
-  const resolvedKey = resolved.toLowerCase();
-  return list.find((choice) => (
-    String(choice?.provider || '').trim().toLowerCase() === resolvedKey && sameModel(choice)
-  )) || null;
+  if (resolved) {
+    const resolvedKey = resolved.toLowerCase();
+    return list.find((choice) => (
+      String(choice?.provider || '').trim().toLowerCase() === resolvedKey && sameModel(choice)
+    )) || null;
+  }
+  const wantedFolded = providerMatchKey(provider);
+  const labelMatches = list.filter((choice) => (
+    sameModel(choice)
+    && providerMatchKey(String(choice?.label || '').split(' · ')[0]) === wantedFolded
+  ));
+  return labelMatches.length === 1 ? labelMatches[0] : null;
 }
 
 export function providerModelChoicesForBackend(catalogue, engine) {
