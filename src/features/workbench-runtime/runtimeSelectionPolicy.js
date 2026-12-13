@@ -15,8 +15,11 @@ export function runtimeConfigurationFromAgent(agent = {}, session = {}, configur
   // configured id rides on the HERv3 allowed_backends row, which the Workbench
   // projection keeps; read it there instead of guessing from the public name.
   const rows = agent.allowed_backends || agent.allowedBackends || [];
+  // The server may project the authorised row as `her-v2` or as `her-v3`; both
+  // carry the configured Provider id, and only that id can tell apart two
+  // Providers that share one adapter.
   const herRow = isHerV3Backend(engine)
-    ? rows.find((row) => row && isHerBackend(row.engine)) || configured
+    ? rows.find((row) => row && (isHerBackend(row.engine) || isHerV3Backend(row.engine))) || configured
     : null;
   const providerId = String(herRow?.provider_id || herRow?.providerId || '').trim();
   const configuration = {
@@ -47,9 +50,16 @@ function sameExplicitProviderId(left, right) {
 // adapter must never be folded by the alias rule. Old runtimes without the field
 // keep the exact-then-unambiguous-alias rule.
 function providerMatches(actual, expected, providers) {
-  const explicit = explicitProviderId(actual);
-  if (explicit) return sameExplicitProviderId(explicit, expected);
-  return sameProviderIdentity(actual?.provider, expected, providers);
+  const liveId = explicitProviderId(actual);
+  const want = typeof expected === 'string' ? expected.trim() : explicitProviderId(expected);
+  if (!want) return !liveId;
+  // A live explicit id is authoritative: it may only be confirmed by that same
+  // id. The public adapter name never stands in for it, otherwise two Providers
+  // sharing one adapter would silently accept each other and `/model` would be
+  // applied to the Provider the user did not pick.
+  if (liveId) return sameExplicitProviderId(liveId, want) || sameExplicitProviderId(liveId, explicitProviderId(expected));
+  // Older runtimes do not echo an id; keep the exact-then-unambiguous-alias rule.
+  return sameProviderIdentity(actual?.provider, want, providers);
 }
 
 function assertTarget(actual, expected, providers = null) {
