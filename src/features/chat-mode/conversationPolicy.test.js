@@ -10,6 +10,7 @@ import { getChatExperienceText } from './chatExperienceText.js';
 import { normalizeMessages } from '../chat-panel/messagePolicy.js';
 import { composeChatPathTurn } from '../../../server/chat_path_attachments.js';
 import { parseTranscriptText } from '../../../server/transcript_policy.js';
+import { normalizeConversationPreviewPayload } from '../workbench-runtime/conversationPreviewIndexPolicy.js';
 import {
   insightAgentDisplayName,
   insightMissingText,
@@ -719,4 +720,37 @@ test('a conversation that holds only receipts names the receipt instead of its b
 test('a preview strips markdown markers even when the message never declared a format', () => {
   assert.equal(conversationPreview(message('please **read** the `notes`', '2026-12-13T01:00:00Z')),
     'please read the notes');
+});
+
+test('an indexed receipt-only conversation shows the sender label, not the body', () => {
+  const time = Date.parse('2026-12-13T01:00:00Z');
+  const rows = conversationRows([{ id: 'a', name: 'Angie' }], {
+    a: { messages: [], previewSummary: {
+      indexed: true, preview: '', receiptOnly: true, receiptSender: 'kqs@MSI',
+      timestamp: '2026-12-13T01:00:00.000Z', time,
+    } },
+  }, {}, {});
+  assert.equal(rows[0].preview, '');
+  assert.equal(rows[0].receiptSender, 'kqs@MSI');
+  assert.equal(rows[0].receiptOnly, true);
+});
+
+test('an indexed entry that still carries a receipt body never renders it', () => {
+  const time = Date.parse('2026-12-13T01:00:00Z');
+  const rows = conversationRows([{ id: 'a', name: 'Angie' }], {
+    a: { messages: [], previewSummary: {
+      indexed: true, preview: '**Peer says hello**', receiptOnly: true, receiptSender: 'kqs@MSI',
+      timestamp: '2026-12-13T01:00:00.000Z', time,
+    } },
+  }, {}, {});
+  assert.equal(rows[0].preview, '');
+  assert.ok(!rows[0].preview.includes('Peer says hello'));
+});
+
+test('the preview index payload carries the receipt label through to the row', () => {
+  const previews = normalizeConversationPreviewPayload({ ok: true, previews: {
+    a: { indexed: true, preview: '', receipt_only: true, receipt_sender: 'kqs@MSI', time: 1 },
+  } });
+  assert.equal(previews.a.receiptOnly, true);
+  assert.equal(previews.a.receiptSender, 'kqs@MSI');
 });

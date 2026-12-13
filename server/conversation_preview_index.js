@@ -10,7 +10,7 @@ const DEFAULT_STATE_DIR = path.resolve(SERVER_DIR, '..', 'state', 'workbench');
 // messages and noticed media whose copy lives only in the attachment caption, so a
 // retained offset would never rediscover them. Bumping the version is the one-time
 // rebuild: the next read starts from a snapshot instead of the stale cursor.
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 const MAX_SCOPES = 16;
 const MAX_AGENTS = 512;
 const MAX_CANDIDATE_TEXT = 4096;
@@ -107,6 +107,8 @@ function publicEntry(entry) {
   return {
     indexed: true,
     preview: cleanText(entry.preview, 280),
+    receipt_only: entry.receipt_only === true,
+    receipt_sender: cleanText(entry.receipt_sender, 128) || null,
     role: cleanText(entry.role, 32) || null,
     timestamp: cleanText(entry.timestamp, 80),
     time: safeTime(entry.time),
@@ -253,6 +255,8 @@ export class ConversationPreviewStore {
     const candidate = candidateMessage(summary.message);
     const next = {
       preview: summary.preview,
+      receipt_only: summary.receiptOnly === true,
+      receipt_sender: cleanText(summary.receiptSender, 128) || null,
       role: candidate?.role || null,
       timestamp: summary.timestamp,
       time: safeTime(summary.time),

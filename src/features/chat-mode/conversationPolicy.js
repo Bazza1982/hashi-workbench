@@ -179,7 +179,9 @@ export function conversationRows(agents = [], stateMap = {}, recency = {}, draft
     const liveSummary = conversationSummary(state.messages || []);
     const indexedSummary = state.previewSummary;
     const summary = !liveSummary.message && !state.hasTranscriptSnapshot && indexedSummary?.indexed === true
-      ? { message: null, preview: indexedSummary.preview,
+      ? { message: null, preview: indexedSummary.receiptOnly ? '' : indexedSummary.preview,
+        receiptOnly: indexedSummary.receiptOnly === true,
+        receiptSender: indexedSummary.receiptOnly ? (indexedSummary.receiptSender || '') : '',
         timestamp: indexedSummary.timestamp || '', time: conversationTime(indexedSummary.time) }
       : liveSummary;
     const cached = Object.hasOwn(recency, agent.id) ? recency[agent.id]?.at : null;

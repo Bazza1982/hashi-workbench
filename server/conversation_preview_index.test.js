@@ -60,7 +60,7 @@ test('preview index persists only the latest useful conversation summary per Wor
     ],
   }, { snapshot: true }), true);
   assert.deepEqual(store.read('scope-a', ['agent-a']).previews['agent-a'], {
-    indexed: true, preview: 'final answer', role: 'assistant', timestamp: '2026-10-14T04:00:00.000Z',
+    indexed: true, receipt_only: false, receipt_sender: null, preview: 'final answer', role: 'assistant', timestamp: '2026-10-14T04:00:00.000Z',
     time: Date.parse('2026-10-14T04:00:00Z'), message_ref: null, session_id: 'session-a',
     context_generation: 2, transcript_generation: 'transcript-a',
   });
@@ -336,4 +336,28 @@ test('a forced invalidation during an active same-session read queues one follow
   await coordinator.waitForIdle();
   assert.equal(reads, 2, 'exactly one serialized follow-up read runs');
   assert.equal(store.read('scope').previews.a.preview, 'fresh reply');
+});
+
+test('a receipt-only conversation keeps its label on the index and never the body', (t) => {
+  const store = temporaryStore(t);
+  const agent = { id: 'agent-a', name: 'Angie', session_id: 'session-1' };
+  store.observe('scope-a', agent, { messages: [
+    { role: 'assistant', content: '**Peer says hello**', channel: 'hchat-reply',
+      hchat_from_agent: 'kqs', hchat_from_instance: 'MSI', timestamp: '2026-11-12T00:01:00Z' },
+  ] }, { snapshot: true });
+  const entry = store.read('scope-a').previews['agent-a'];
+  assert.equal(entry.preview, '');
+  assert.equal(entry.receipt_only, true);
+  assert.equal(entry.receipt_sender, 'kqs@MSI');
+  assert.ok(!String(entry.preview).includes('Peer says hello'));
+});
+
+test('an index written by the previous schema is rebuilt instead of trusted', (t) => {
+  const store = temporaryStore(t);
+  fs.writeFileSync(store.filePath, JSON.stringify({
+    schema_version: 4, revision: 9,
+    scopes: { 'scope-a': { touched_at: 1, agents: { 'agent-a': { preview: '**Peer says hello**', updated_at: 1 } } } },
+  }));
+  const reopened = temporaryStore(t, { filePath: store.filePath });
+  assert.deepEqual(reopened.read('scope-a').previews, {});
 });
