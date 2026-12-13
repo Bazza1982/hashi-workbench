@@ -1,7 +1,7 @@
 // The page half of the handoff probe: applies ?theme= exactly the way
 // src/main.jsx does (before any UI mounts) and exposes the outcome so the
 // browser test can assert on the real computed colours, not on a mock.
-import { applyUrlThemeOverride } from '../../src/features/workbench-runtime/runtimePolicy.js';
+import { applyUrlThemeOverride } from '../../src/themePreference.js';
 import { readWorkbenchTheme } from '../../src/themePreference.js';
 import { createHubPreferencesReporter } from '../../src/features/workbench-runtime/hubPreferences.js';
 
