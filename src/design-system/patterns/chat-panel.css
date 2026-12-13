@@ -2346,6 +2346,6 @@
     font-size: 14px;
     line-height: 1;
   }
-  .panel-heading-row[data-controls="closed"] .runtime-controls { display: none; }
+  .panel-heading-row[data-controls="closed"] ~ .runtime-controls { display: none; }
 }
 
