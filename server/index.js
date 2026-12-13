@@ -24,6 +24,7 @@ import { handleSpeechProxy } from './speech_proxy.js';
 import { SpeechJobs, handleSpeechJob } from './speech_jobs.js';
 import { SpeechReadingStore } from './speech_reading_store.js';
 import { createChatProjectionReader } from './chat_projection_proxy.js';
+import { legacyPreviewPath } from './conversation_preview_bridge.js';
 import {
   ConversationPreviewCoordinator,
   ConversationPreviewStore,
@@ -1462,18 +1463,15 @@ async function readConversationProjectionPayload(agent, {
     response = await readWorkerChatProjection({
       agent,
       limit,
+      before,
       offset,
       messageCursor,
       sessionId,
       signal,
     });
   } else {
-    const suffix = offset === undefined
-      ? `?limit=${limit}`
-      : `/poll?offset=${offset}`
-        + (messageCursor === undefined ? '' : `&message_cursor=${messageCursor}`);
     response = await bridgeRequest(
-      `/api/transcript/${encodeURIComponent(agent.id)}${suffix}`,
+      legacyPreviewPath(agent.id, { limit, offset, before, messageCursor }),
       signal ? { signal } : {},
     );
   }
