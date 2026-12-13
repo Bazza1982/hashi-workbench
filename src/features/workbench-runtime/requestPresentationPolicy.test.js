@@ -270,3 +270,109 @@ test('the presented Run is the active one, else the newest accepted, and the not
   assert.equal(presentationNotice(cancelledTyped, {}), 'chatRequestCancelled',
     'the cancelled typed turn still reports that generation stopped');
 });
+
+test('a stale cancelled request superseded by a newer completed request does not show chatRequestCancelled', () => {
+  const oldCancelled = {
+    ...SILENT_RUN,
+    request_id: 'req-old-cancelled',
+    run_id: 'run-old-cancelled',
+    state: 'cancelled',
+    created_at: '2026-12-10T10:00:00Z',
+    completed_at: '2026-12-10T10:00:15Z',
+  };
+  const newerCompleted = {
+    ...SILENT_RUN,
+    request_id: 'req-new-completed',
+    run_id: 'run-new-completed',
+    state: 'completed',
+    created_at: '2026-12-11T09:00:00Z',
+    completed_at: '2026-12-11T09:00:30Z',
+  };
+  // Reconciling a snapshot with an older cancelled Run before a newer completed Run
+  // leaves latestRequestId pointing at the older Run, which must not stick the banner.
+  const reconciled = reconcileTranscriptRequests(
+    { messages: [question('req-old-cancelled'), question('req-new-completed')] },
+    transcript(oldCancelled, newerCompleted),
+  );
+  assert.equal(presentationNotice(reconciled, {}), '');
+
+  // Even when messages are empty, timestamp ordering across requestPresentations suppresses the stale banner.
+  const withoutMessages = reconcileTranscriptRequests(
+    { messages: [] },
+    transcript(oldCancelled, newerCompleted),
+  );
+  assert.equal(presentationNotice(withoutMessages, {}), '');
+});
+
+test('a stale cancelled request superseded by a newer assistant message (e.g. scheduled report) does not show chatRequestCancelled', () => {
+  const oldCancelled = {
+    ...SILENT_RUN,
+    request_id: 'req-old-cancelled',
+    run_id: 'run-old-cancelled',
+    state: 'cancelled',
+    created_at: '2026-12-10T10:00:00Z',
+    completed_at: '2026-12-10T10:00:15Z',
+  };
+  const scheduledReport = {
+    role: 'assistant',
+    channel: 'notification',
+    kind: null,
+    content: 'Daily report: all systems nominal.',
+    createdAt: '2026-12-11T08:00:00Z',
+  };
+  // Case A: cancelled request's user message is in transcript followed by the scheduled report.
+  const withPrompt = reconcileTranscriptRequests(
+    { messages: [question('req-old-cancelled'), scheduledReport] },
+    transcript(oldCancelled),
+  );
+  assert.equal(presentationNotice(withPrompt, {}), '');
+
+  // Case B: cancelled request's user message is absent (e.g. truncated), ordered by timestamp.
+  const byTimestampOnly = reconcileTranscriptRequests(
+    { messages: [scheduledReport] },
+    transcript(oldCancelled),
+  );
+  assert.equal(presentationNotice(byTimestampOnly, {}), '');
+});
+
+test('a fresh cancelled request with no newer request or message still returns chatRequestCancelled', () => {
+  const olderCompleted = {
+    ...SILENT_RUN,
+    request_id: 'req-older-done',
+    run_id: 'run-older-done',
+    state: 'completed',
+    created_at: '2026-12-10T09:00:00Z',
+    completed_at: '2026-12-10T09:00:20Z',
+  };
+  const freshCancelled = {
+    ...SILENT_RUN,
+    request_id: 'req-fresh-cancelled',
+    run_id: 'run-fresh-cancelled',
+    state: 'cancelled',
+    created_at: '2026-12-10T10:00:00Z',
+    completed_at: '2026-12-10T10:00:10Z',
+  };
+  const state = {
+    activeRequestId: null,
+    latestRequestId: 'req-fresh-cancelled',
+    isTyping: false,
+    messages: [
+      { ...question('req-older-done'), createdAt: '2026-12-10T09:00:00Z' },
+      { role: 'assistant', requestId: 'req-older-done', kind: 'final', content: 'done', createdAt: '2026-12-10T09:00:20Z' },
+      { ...question('req-fresh-cancelled'), createdAt: '2026-12-10T10:00:00Z' },
+      { role: 'assistant', requestId: 'req-fresh-cancelled', kind: 'stream', content: 'partial progress' },
+      hashiReceipt,
+    ],
+    requestPresentations: {
+      'req-older-done': {
+        requestId: 'req-older-done', phase: 'complete',
+        startedAt: Date.parse(olderCompleted.created_at), completedAt: Date.parse(olderCompleted.completed_at),
+      },
+      'req-fresh-cancelled': {
+        requestId: 'req-fresh-cancelled', phase: 'cancelled',
+        startedAt: Date.parse(freshCancelled.created_at), completedAt: Date.parse(freshCancelled.completed_at),
+      },
+    },
+  };
+  assert.equal(presentationNotice(state, {}), 'chatRequestCancelled');
+});

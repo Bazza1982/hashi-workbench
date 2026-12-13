@@ -135,7 +135,7 @@ export function registerRequest(state = {}, identity = {}, { accepted = false, l
   const record = { ...previous, requestId, sessionId: identity.session_id || previous.sessionId || state.sessionId,
     contextGeneration: identity.context_generation ?? previous.contextGeneration ?? state.contextGeneration,
     runId: identity.run_id || previous.runId, phase, sequence: previous.sequence || 0,
-    startedAt: requestTimestamp(identity.started_at) ?? previous.startedAt ?? null,
+    startedAt: requestTimestamp(identity.started_at ?? identity.created_at) ?? previous.startedAt ?? null,
     completedAt: requestTimestamp(identity.completed_at) ?? previous.completedAt ?? null,
     finalExpected,
     activityComplete: previous.activityComplete || ['stopped', 'superseded'].includes(identity.state),
@@ -287,6 +287,53 @@ export function presentationRequestId(state = {}) {
   return state.activeRequestId || state.latestRequestId || null;
 }
 
+function requestOrderTime(record = {}) {
+  const times = [
+    requestTimestamp(record.completedAt ?? record.completed_at),
+    requestTimestamp(record.startedAt ?? record.started_at ?? record.createdAt ?? record.created_at),
+  ].filter(t => t !== null);
+  return times.length ? Math.max(...times) : null;
+}
+
+function messageOrderTime(message = {}) {
+  return requestTimestamp(message.createdAt ?? message.created_at ?? message.timestamp ?? message.ts);
+}
+
+function isVisibleConversationMessage(message = {}) {
+  if (!message || (message.role !== 'user' && message.role !== 'assistant')) return false;
+  if (isHashiSystemReceipt(message) || isProgressLine(message)) return false;
+  if (message.hidden === true || message.presentationEnabled === false) return false;
+  return true;
+}
+
+function isCancelledRequestSuperseded(state = {}, record = {}) {
+  const recordTime = requestOrderTime(record);
+  const allRecords = Object.values(state.requestPresentations || {});
+  if (recordTime !== null && allRecords.some((other) => {
+    if (!other || other.requestId === record.requestId || other.voiceTranscriptionPending === true) return false;
+    const otherTime = requestOrderTime(other);
+    return otherTime !== null && otherTime > recordTime;
+  })) return true;
+
+  const messages = Array.isArray(state.messages) ? state.messages : [];
+  const lastRecordMessageIndex = messages.findLastIndex(
+    m => m && (m.requestId === record.requestId || m.activityRequestId === record.requestId),
+  );
+  if (lastRecordMessageIndex >= 0) {
+    return messages.slice(lastRecordMessageIndex + 1).some(
+      m => isVisibleConversationMessage(m) && m.requestId !== record.requestId,
+    );
+  }
+  if (recordTime !== null) {
+    return messages.some((m) => {
+      if (!isVisibleConversationMessage(m) || m.requestId === record.requestId) return false;
+      const msgTime = messageOrderTime(m);
+      return msgTime !== null && msgTime > recordTime;
+    });
+  }
+  return false;
+}
+
 export function presentationNotice(state = {}, agent = {}, now = Date.now()) {
   const relevant = presentationRequestId(state);
   const requests = relevant ? [state.requestPresentations?.[relevant]].filter(Boolean) : Object.values(state.requestPresentations || {}).slice(0, 1);
@@ -308,8 +355,11 @@ export function presentationNotice(state = {}, agent = {}, now = Date.now()) {
   if (requests.some(r => r.phase === 'failed')) return 'chatRequestFailed';
   // A transcript-pending Safe Voice Run is cancelled when the person keeps the
   // transcript as a draft. They never sent it, so "generation stopped" is noise.
+  // Likewise, a stale cancelled Run superseded by a newer request or message
+  // must not keep "generation stopped" stuck above the composer.
   if (requests.some(r => r.phase === 'cancelled'
-      && !requestAwaitsVoiceConfirmation(state.messages, r.requestId))) return 'chatRequestCancelled';
+      && !requestAwaitsVoiceConfirmation(state.messages, r.requestId)
+      && !isCancelledRequestSuperseded(state, r))) return 'chatRequestCancelled';
   if (agent.is_generating && !state.activeRequestId) return '';
   if (state.isTyping && !requests.some(r => r.publicContentReceived)) {
     if (agent.presentation_status?.think === false && agent.presentation_status?.commentary === false) return 'chatProgressDisabled';
