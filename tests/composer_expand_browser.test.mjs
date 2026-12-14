@@ -1,0 +1,274 @@
+﻿import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
+import os from 'node:os';
+import path from 'node:path';
+import { chromium, expect } from '@playwright/test';
+
+// The unified composer: one collapse, one full-screen toggle on both ends.
+const here = fileURLToPath(new URL('.', import.meta.url));
+const shotDir = process.env.COMPOSER_SHOT_DIR || os.tmpdir();
+const previewPath = path.join(shotDir, '_composer_');
+
+const bundled = await build({
+  entryPoints: [here + 'fixtures/iphoneComposerZeroChurn.jsx'],
+  bundle: true,
+  write: false,
+  outdir: 'bundle',
+  format: 'esm',
+  jsx: 'automatic',
+  define: { 'process.env.NODE_ENV': '"production"' },
+  loader: { '.css': 'css' },
+});
+const js = bundled.outputFiles.find(file => file.path.endsWith('.js')).contents;
+const css = bundled.outputFiles.find(file => file.path.endsWith('.css'))?.contents ?? '';
+
+const server = http.createServer((req, res) => {
+  if (req.url === '/bundle.js') {
+    res.setHeader('Content-Type', 'text/javascript');
+    res.end(js);
+  } else if (req.url === '/bundle.css') {
+    res.setHeader('Content-Type', 'text/css');
+    res.end(css);
+  } else {
+    res.setHeader('Content-Type', 'text/html;charset=utf-8');
+    res.end(
+      '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'
+      + '<link rel="stylesheet" href="/bundle.css">'
+      + '<div id="root"></div><script type="module" src="/bundle.js"></script>'
+    );
+  }
+});
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const origin = `http://127.0.0.1:${server.address().port}`;
+test.after(() => new Promise(resolve => server.close(resolve)));
+
+async function open(t, viewport, query = '') {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(origin + '/' + query);
+  await page.waitForFunction(() => window.fixture?.ready === true);
+  return { page, errors };
+}
+
+const field = page => page.locator('.composer-field');
+const toggle = page => page.locator('.composer-expand-toggle');
+
+test('chromium: desktop keeps four controls collapsed and opens every tool', async t => {
+  const { page, errors } = await open(t, { width: 1280, height: 900 });
+
+  await expect(toggle(page)).toBeVisible();
+  await expect(page.locator('#root textarea').first()).toBeVisible();
+  assert.equal(await page.locator('.composer-clear-toggle').count(), 0, 'clear/undo stay out of the collapsed bar');
+  assert.equal(await page.locator('.composer-expanded-head').count(), 0);
+  await page.screenshot({ path: previewPath + 'desktop_collapsed.png' });
+
+  await page.locator('#root textarea').first().fill('写一条长指令');
+  await toggle(page).click();
+  await expect(page.locator('.panel.composer-expanded')).toHaveCount(1);
+
+  const head = page.locator('.composer-expanded-head');
+  await expect(head).toBeVisible();
+  await expect(head.locator('.composer-expanded-title')).toContainText('·');
+  await expect(head.locator('.composer-expanded-meta')).toContainText('6');
+  await expect(page.locator('.composer-clear-toggle')).toHaveCount(1);
+  await expect(page.locator('#root textarea').first()).toHaveValue('写一条长指令');
+  await page.screenshot({ path: previewPath + 'desktop_expanded.png' });
+
+  await head.locator('.composer-expanded-collapse').click();
+  await expect(page.locator('.panel.composer-expanded')).toHaveCount(0);
+  await expect(page.locator('#root textarea').first()).toHaveValue('写一条长指令');
+  assert.deepEqual(errors, []);
+});
+
+test('chromium: phone keeps the same four controls and never overflows', async t => {
+  const { page, errors } = await open(t, { width: 390, height: 844 });
+
+  await expect(toggle(page)).toBeVisible();
+  assert.equal(await page.locator('.composer-clear-toggle').count(), 0);
+  const collapsedOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(collapsedOverflow <= 1, `collapsed page overflows by ${collapsedOverflow}px`);
+  await page.screenshot({ path: previewPath + 'phone_collapsed.png' });
+
+  await page.locator('#root textarea').first().fill('手机上也能写长句');
+  await toggle(page).click();
+  await expect(page.locator('.panel.composer-expanded')).toHaveCount(1);
+  await expect(page.locator('.composer-expanded-head')).toBeVisible();
+  const expandedOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(expandedOverflow <= 1, `expanded page overflows by ${expandedOverflow}px`);
+  await page.screenshot({ path: previewPath + 'phone_expanded.png' });
+
+  await expect(page.locator('#root textarea').first()).toHaveValue('手机上也能写长句');
+  assert.deepEqual(errors, []);
+});
+
+
+test('chromium: expanding really grows the editor without overlapping chrome', async t => {
+  const { page, errors } = await open(t, { width: 1280, height: 900 });
+  const field = page.locator('#root .composer-field').first();
+  const box = () => page.locator('#root textarea').first().boundingBox();
+
+  const collapsed = await box();
+  await toggle(page).click();
+  await expect(page.locator('#root .composer-expanded-head')).toBeVisible();
+  const expanded = await box();
+
+  assert.ok(expanded.height > collapsed.height * 2,
+    `expanded textarea ${expanded.height}px is not clearly taller than collapsed ${collapsed.height}px`);
+
+  const head = await page.locator('#root .composer-expanded-head').boundingBox();
+  assert.ok(head.y + head.height <= expanded.y + 1,
+    `head bottom ${head.y + head.height} overlaps the editor top ${expanded.y}`);
+
+  const tools = await page.locator('#root .controls-row').first().boundingBox();
+  assert.ok(tools.y >= expanded.y + expanded.height - 1,
+    `tool row top ${tools.y} overlaps the editor bottom ${expanded.y + expanded.height}`);
+
+  const fieldBox = await field.boundingBox();
+  assert.ok(fieldBox.height >= expanded.height,
+    'the expanded field must contain the editor');
+
+  let clearToggle = page.locator('#root .composer-clear-toggle');
+  if (await clearToggle.count() === 0) {
+    await page.locator('#root textarea').first().fill('draft for the overlap check');
+    clearToggle = page.locator('#root .composer-clear-toggle');
+  }
+  await expect(clearToggle).toBeVisible();
+  const clearPosition = await clearToggle.evaluate(el => getComputedStyle(el).position);
+  assert.equal(clearPosition, 'static',
+    'the clear button must be a flow child of the header, never absolutely placed');
+  const clearBox = await clearToggle.boundingBox();
+  const collapseBox = await page.locator('#root .composer-expanded-collapse').boundingBox();
+  assert.ok(Math.abs(collapseBox.y - clearBox.y) <= 4,
+    'clear and collapse share one header line, delta '
+      + Math.round(Math.abs(collapseBox.y - clearBox.y)) + 'px');
+  const savedBox = await page.locator('#root .composer-expanded-saved').boundingBox();
+  const overlaps = clearBox.x < savedBox.x + savedBox.width - 1
+    && savedBox.x < clearBox.x + clearBox.width - 1
+    && clearBox.y < savedBox.y + savedBox.height - 1
+    && savedBox.y < clearBox.y + clearBox.height - 1;
+  assert.equal(overlaps, false,
+    `the clear button overlaps the saved note: ${JSON.stringify({ clearBox, savedBox })}`);
+  assert.deepEqual(errors, []);
+});
+test('chromium: typing and replying keep exactly one action and are captured', async t => {
+  for (const [name, viewport] of [
+    ['desktop', { width: 1280, height: 900 }],
+    ['phone', { width: 390, height: 844 }],
+  ]) {
+    const typing = await open(t, viewport);
+    await typing.page.locator('.composer-field textarea').fill('Message in progress');
+    await typing.page.screenshot({ path: previewPath + name + '_typing.png' });
+    assert.equal(await typing.page.locator('button.send').count(), 1,
+      name + ': typing keeps the send arrow');
+    assert.equal(await typing.page.locator('.stop-chat-request').count(), 0,
+      name + ': typing shows no stop button');
+    assert.deepEqual(typing.errors, []);
+    await typing.page.close();
+
+    const replying = await open(t, viewport, '?replying=1');
+    await replying.page.screenshot({ path: previewPath + name + '_replying.png' });
+    assert.equal(await replying.page.locator('.stop-chat-request').count(), 1,
+      name + ': a reply in flight keeps the stop button');
+    assert.equal(await replying.page.locator('button.send').count(), 0,
+      name + ': a reply in flight hides the send arrow');
+    assert.deepEqual(replying.errors, []);
+    await replying.page.close();
+  }
+});
+
+test('chromium: a reply in flight leaves one action circle, never two', async t => {
+  const { page, errors } = await open(t, { width: 390, height: 844 }, '?replying=1');
+  // The attach and expand controls stay; the rule is that exactly ONE action
+  // circle (send or stop) may sit on the right while a reply runs.
+  const circles = await page.locator('.controls-row button').evaluateAll(buttons => buttons
+    .filter(button => !/attach-btn|composer-expand-toggle/.test(button.className))
+    .map(button => button.getBoundingClientRect())
+    .filter(box => box.width >= 36 && box.height >= 36 && box.width <= 72 && box.height <= 72)
+    .length);
+  assert.equal(circles, 1, 'the phone must not show a microphone beside a stop button');
+  assert.deepEqual(errors, []);
+});
+
+test('chromium: the collapsed capsule stays one line and no action sits on the header text', async (t) => {
+  for (const [name, viewport, maxHeight] of [
+    ['desktop', { width: 1280, height: 900 }, 46],
+    ['phone', { width: 390, height: 844 }, 44],
+  ]) {
+    const { page, errors } = await open(t, viewport);
+    const capsule = await page.locator('.composer-field textarea').first().evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return { height: Math.round(rect.height), padLeft: parseFloat(style.paddingLeft), radius: parseFloat(style.borderRadius) };
+    });
+    assert.ok(capsule.height <= maxHeight, `${name}: the collapsed field is ${capsule.height}px, not a single line`);
+    assert.ok(capsule.height >= 38, `${name}: the collapsed field shrank to ${capsule.height}px`);
+    assert.ok(capsule.padLeft <= 16, `${name}: ${capsule.padLeft}px of gutter is still reserved on the left`);
+    assert.ok(capsule.radius >= 18, `${name}: the capsule radius is ${capsule.radius}px`);
+
+    await page.locator('.composer-field textarea').first().fill('草稿');
+    await toggle(page).click();
+    await expect(page.locator('.composer-expanded-head')).toBeVisible();
+    const overlap = await page.evaluate(() => {
+      const saved = document.querySelector('.composer-expanded-saved').getBoundingClientRect();
+      return [...document.querySelectorAll('.composer-clear-toggle')].map(el => {
+        const rect = el.getBoundingClientRect();
+        const width = Math.min(rect.right, saved.right) - Math.max(rect.left, saved.left);
+        const height = Math.min(rect.bottom, saved.bottom) - Math.max(rect.top, saved.top);
+        return Math.round(Math.max(0, width) * Math.max(0, height));
+      });
+    });
+    assert.deepEqual(overlap, [0], `${name}: a clear control overlaps the header text`);
+    assert.deepEqual(errors, []);
+  }
+});
+
+test('chromium: the expanded bar keeps the command picker usable', async t => {
+  const { page, errors } = await open(t, { width: 1280, height: 900 });
+  await page.locator('#root textarea').first().fill('/');
+  await toggle(page).click();
+  await expect(page.locator('.panel.composer-expanded')).toHaveCount(1);
+
+  const picker = page.locator('.command-picker');
+  await expect(picker).toBeVisible();
+  const display = await picker.evaluate(el => getComputedStyle(el).display);
+  assert.notEqual(display, 'none', 'the expanded bar must not hide the command picker');
+
+  const option = page.locator('.command-picker-options [role="option"]').first();
+  await expect(option).toBeVisible();
+  const box = await option.boundingBox();
+  assert.ok(box && box.height >= 16, 'an option must keep a tappable height while expanded');
+
+  await option.click();
+  const value = await page.locator('#root textarea').first().inputValue();
+  assert.ok(value.trim().length > 0, 'picking an option writes the command into the field');
+  await expect(picker).toHaveCount(0);
+  assert.deepEqual(errors, []);
+});
+
+test('chromium: a failed draft write is visible in the expanded header', async t => {
+  const { page, errors } = await open(t, { width: 1280, height: 900 });
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => { throw new DOMException('quota', 'QuotaExceededError'); };
+  });
+  await toggle(page).click();
+  await expect(page.locator('.panel.composer-expanded')).toHaveCount(1);
+  await page.locator('#root textarea').first().fill('quota exceeded draft');
+
+  const status = page.locator('.composer-draft-status');
+  await expect(status).toBeVisible();
+  assert.equal(await status.getAttribute('role'), 'alert', 'a failed write is announced, not swallowed');
+
+  const statusText = (await status.innerText()).trim();
+  const headText = (await page.locator('.composer-expanded-saved').innerText()).trim();
+  assert.equal(headText, statusText, 'the header repeats the real save state');
+  assert.ok(!/自动保存|auto-saved/i.test(headText), 'a failed write must never claim it was saved');
+  assert.deepEqual(errors, []);
+});

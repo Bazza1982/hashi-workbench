@@ -72,7 +72,9 @@
       "src/features/workbench-shell/HashiRemoteDiagnostics.test.js",
       "src/features/workbench-shell/WorkbenchHeaderMobileEntries.test.js",
       "src/features/chat-panel/voiceReactIntegration.test.js",
-      "server/hashi_sse_bridge.http.test.js"
+      "server/hashi_sse_bridge.http.test.js",
+      "src/features/live-call/useLiveCallWindow.test.js",
+      "src/features/workbench-runtime/hubPresence.test.js"
     ],
     "partitions": [
       {
@@ -126,6 +128,17 @@
     "exclude_suites": [
       "drafts",
       "responsiveness"
+    ]
+  },
+  "composer-expand": {
+    "language": "javascript",
+    "command": [
+      "node",
+      "--test",
+      "--test-concurrency=1"
+    ],
+    "tests": [
+      "tests/composer_expand_browser.test.mjs"
     ]
   }
 }

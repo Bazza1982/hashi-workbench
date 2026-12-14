@@ -388,10 +388,15 @@
   border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
   border-radius: var(--ui-chat-composer-radius);
 }
-/* Reserved whether or not the toggles are showing, so typing the first
-   character cannot change the text width under the iOS input session. */
-.app.is-mobile .mobile-page-chat .composer-field textarea {
-  padding-inline-end: calc(2 * var(--ui-target-size-minimum) + var(--ui-space-3));
+/* Collapsed: one line only. The box still owns its own height, so the keyboard
+   session sees no relayout; the text scrolls inside a 42px capsule. The
+   in-field toggles became flow siblings, so no end padding stays reserved. */
+.app.is-mobile .mobile-page-chat .panel:not(.composer-expanded) .composer-field textarea {
+  min-height: 42px;
+  height: 42px;
+  max-height: 42px;
+  padding: 0 var(--ui-space-3);
+  border-radius: 20px;
 }
 .app.is-mobile .mobile-page-chat .composer-field textarea::placeholder {
   color: var(--ui-text-placeholder);

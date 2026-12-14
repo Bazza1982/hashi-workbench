@@ -21,7 +21,7 @@ const { Conversation } = await loadJsxModule({
     import { AgentPanel } from './AgentPanel.jsx';
     import ReadingDock from './ReadingCards.jsx';
     import { useWorkbenchController } from '../workbench-runtime/useWorkbenchController.js';
-    export function Conversation({ selectedAgent = 'agent-a', connectionScope = '', readOnly = false, mobileComposer = true, variant, liveCall, observe }) {
+    export function Conversation({ selectedAgent = 'agent-a', connectionScope = '', readOnly = false, mobileComposer = true, variant, liveCall, observe, onCancel }) {
       const controller = useWorkbenchController(); observe(controller);
       React.useEffect(() => controller.setPresentedAgentIds([selectedAgent]), [
         controller.setPresentedAgentIds,
@@ -34,7 +34,7 @@ const { Conversation } = await loadJsxModule({
         session={controller.sessions[agent.id]} state={controller.stateMap[agent.id] || { messages: [] }}
         onSend={controller.sendMessage} onSendStarted={controller.prepareOutgoingMessage}
         onSendFailed={controller.markPreparedMessageFailed} onSendVoice={controller.sendVoiceMessage}
-        onCancel={controller.cancelMessage} onRunCommand={controller.runAgentCommand}
+        onCancel={onCancel || controller.cancelMessage} onRunCommand={controller.runAgentCommand}
         connectionId={controller.hashi.active_connection} connectionScope={connectionScope} readOnly={readOnly}
         commands={controller.commandMap[agent.id]}
         ui={controller.ui} mobileComposer={mobileComposer} variant={variant} liveCall={liveCall} />
@@ -82,6 +82,7 @@ async function environment({
   initialTranscripts = {},
   variant,
   liveCall,
+  onCancel,
   speechStorage,
   speechAudio,
   speechMetadata,
@@ -226,7 +227,7 @@ async function environment({
   const container = dom.window.document.getElementById('root');
   let root = createRoot(container);
   const render = () => act(async () => root.render(React.createElement(React.StrictMode, null,
-    React.createElement(Conversation, { selectedAgent, connectionScope, readOnly, mobileComposer, variant, liveCall,
+    React.createElement(Conversation, { selectedAgent, connectionScope, readOnly, mobileComposer, variant, liveCall, onCancel,
       observe: (value) => { current = value; } }))));
   const pointer = async (type, extra = {}) => {
     const button = container.querySelector('.voice-recorder-button'); assert.ok(button, 'composer has microphone');
@@ -1495,6 +1496,29 @@ test('a recording started while the Agent was idle survives the Agent starting t
   } finally { await page.close(); }
 });
 
+test('the simple panel keeps a stop entry while the Agent is working', async () => {
+  const cancelled = [];
+  const page = await environment({
+    variant: 'simple',
+    onCancel: (agent, requestId) => { cancelled.push({ agent: agent?.id, requestId }); },
+    upload: (_request, number) => json({ ok: true, request_id: `request-simple-${number}` }),
+  });
+  try {
+    await act(async () => page.controller.sendMessage(page.controller.agents[0], 'running in the simple panel', []));
+    await settle();
+    assert.equal(page.controller.stateMap['agent-a'].isTyping, true);
+    const stop = page.container.querySelector('.stop-chat-request');
+    assert.ok(stop, 'Simple mode must keep a stop entry while the Agent works');
+    assert.equal(stop.tagName, 'BUTTON');
+    assert.equal(stop.getAttribute('data-ui-variant'), 'danger');
+    const MouseEventCtor = page.document.defaultView.MouseEvent;
+    await act(async () => { stop.dispatchEvent(new MouseEventCtor('click', { bubbles: true })); });
+    await settle();
+    assert.equal(cancelled.length, 1, 'the stop entry reaches the session cancel callback');
+    assert.equal(cancelled[0].requestId, 'request-simple-1');
+  } finally { await page.close(); }
+});
+
 test('the composer accepts and queues another text turn while the Agent is working', async () => {
   const page = await environment({ upload: (_request, number) => json({
     ok: true,
@@ -1525,6 +1549,40 @@ test('the composer accepts and queues another text turn while the Agent is worki
     assert.equal(page.uploads.length, 2);
     assert.equal(page.uploads[1].get('text'), 'queued from the composer');
     assert.equal(page.controller.stateMap['agent-a'].isTyping, true);
+  } finally { await page.close(); }
+});
+
+test('the simple panel still stops a running reply while a draft is typed', async () => {
+  const cancelled = [];
+  const page = await environment({
+    variant: 'simple',
+    onCancel: (agent, requestId) => { cancelled.push({ agent: agent?.id, requestId }); },
+    upload: (_request, number) => json({ ok: true, request_id: `request-simple-${number}` }),
+  });
+  try {
+    await act(async () => page.controller.sendMessage(page.controller.agents[0], 'running in the simple panel', []));
+    await settle();
+    assert.equal(page.controller.stateMap['agent-a'].isTyping, true);
+
+    const composer = page.container.querySelector('textarea');
+    assert.ok(composer);
+    const propsKey = Object.keys(composer).find((key) => key.startsWith('__reactProps$'));
+    assert.ok(propsKey);
+    await act(async () => composer[propsKey].onChange({
+      target: { value: 'next turn waiting' },
+    }));
+    await settle();
+
+    const stop = page.container.querySelector('.stop-chat-request');
+    assert.ok(stop, 'a typed draft must not take the stop entry away from the simple panel');
+    const MouseEventCtor = page.document.defaultView.MouseEvent;
+    await act(async () => { stop.dispatchEvent(new MouseEventCtor('click', { bubbles: true })); });
+    await settle();
+
+    assert.equal(cancelled.length, 1, 'the stop entry still reaches the session cancel callback');
+    assert.equal(cancelled[0].requestId, 'request-simple-1');
+    assert.equal(page.container.querySelector('textarea').value, 'next turn waiting',
+      'stopping the reply must keep the typed draft');
   } finally { await page.close(); }
 });
 

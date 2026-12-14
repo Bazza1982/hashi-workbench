@@ -196,6 +196,8 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
     const cdp = await context.newCDPSession(page);
     await cdp.send('Input.imeSetComposition', { text: 'nihao', selectionStart: 5, selectionEnd: 5 });
     await page.waitForTimeout(50);
+    await page.locator('.composer-expand-toggle').click();
+    await page.locator('.panel.composer-expanded').waitFor();
     await page.locator('.composer-clear-toggle').click();
     await expect(textarea).toHaveValue('');
     await page.waitForTimeout(600);
