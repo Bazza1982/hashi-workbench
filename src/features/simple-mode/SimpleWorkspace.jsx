@@ -885,6 +885,7 @@ export function SimpleWorkspace({
                     })).filter(Boolean)}
                     activeConnection={connection}
                     agentId={agent.id}
+                    memoryAgents={controller.agents || [agent]}
 
                     commands={commands}
                     onRunCommand={commandName => operation(async () => {

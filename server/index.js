@@ -73,6 +73,7 @@ import { createRunQuestionRouter } from './run_question_routes.js';
 import { createPermissionPromptRouter } from './permission_prompt_routes.js';
 import { createAgentActivityRouter } from './agent_activity_routes.js';
 import { createAgentDocumentRouter } from './agent_document_routes.js';
+import { createPcmExchangeRouter } from './pcm_exchange_routes.js';
 import { UserProfileStore } from './user_profile_store.js';
 import { createUserProfileRouter } from './user_profile_routes.js';
 import { AnnouncementStore } from './announcement_store.js';
@@ -1135,6 +1136,12 @@ app.use('/api/diagnostics', createLanLogsRouter({
 // surface reports the generic Workbench codes (F17).
 app.use('/api', createLocalWorkbenchRequestGuard({
   surface: (req) => (isCanvasApiPath(req.originalUrl || req.url) ? 'canvas' : 'workbench'),
+}));
+// PCM upload bodies contain private workspace content. Route them before the general request observer.
+app.use('/api', createPcmExchangeRouter({
+  connectionForRequest: mutationConnectionForRequest,
+  bridgeForConnection: mutationBridgeRequest,
+  instanceIdForConnection: connection => hashiGateway.observedInstanceId(connection.id),
 }));
 // Bounded private desktop requests precede the general parser/body observer.
 const remoteDesktopProxy = createRemoteDesktopProxy({ registry: hashiConnections, gateway: hashiGateway,

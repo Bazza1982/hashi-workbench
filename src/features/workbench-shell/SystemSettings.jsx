@@ -12,6 +12,7 @@ import { HerProviderSettings } from './HerProviderSettings.jsx';
 import { getSystemSettingsText } from './systemSettingsText.js';
 import { AutoUpdateWindowSettings } from './AutoUpdateWindowSettings.jsx';
 import { useAutoUpdateWindow } from './autoUpdateSettings.js';
+import MemoryPortability from './MemoryPortability.jsx';
 import './system-settings.css';
 
 const inertDiagGate = {
@@ -81,6 +82,7 @@ export function SystemSettingsPanel({
   connectionId = '',
   connectionScope = '',
   autoUpdate,
+  memoryTarget,
   onOpenCallSettings = null,
   hubManaged = false,
 }) {
@@ -187,6 +189,8 @@ export function SystemSettingsPanel({
           </span>
         </div>
       ) : null}
+      {memoryTarget ? <MemoryPortability language={language} connectionId={connectionId}
+        connectionScope={connectionScope} {...memoryTarget} disabled={readOnly || memoryTarget.disabled} /> : null}
       <GroupSourceSettings
         language={language}
         connectionId={connectionId}
@@ -219,6 +223,7 @@ export default function SystemSettings({
   defaultOpen = false,
   connectionId = '',
   connectionScope = '',
+  memoryTarget,
   onCatalogueRefresh = null,
   onOpenCallSettings = null,
   hubManaged = false,
@@ -272,6 +277,7 @@ export default function SystemSettings({
         diag={diag}
         herProviders={herProviders}
         autoUpdate={autoUpdate}
+        memoryTarget={memoryTarget}
         onOpenCallSettings={onOpenCallSettings}
         hubManaged={hubManaged}
       /> : null}
