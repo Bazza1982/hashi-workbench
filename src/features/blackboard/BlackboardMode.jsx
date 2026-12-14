@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import BlackboardHeader from './BlackboardHeader.jsx';
 import { HOST_RUNTIME_SOURCE } from './blackboardHostRuntime.js';
 import { createBlackboardClient } from './blackboardClient.js';
 import {
@@ -39,7 +40,6 @@ export default function BlackboardMode({
   blackboardId = '',
   language = 'en',
   onExit = null,
-  standalone = false,
   client = null,
 }) {
   const text = useMemo(() => getBlackboardText(language), [language]);
@@ -696,61 +696,33 @@ export default function BlackboardMode({
   const bridgeWarning = warnings.filter((entry) => entry.kind === 'bridge');
   const stateWarning = warnings.some((entry) => entry.kind === 'state');
 
-  // The bar earns its height only when it carries something to act on: a loaded
-  // document (title and actions), an error naming the instance, or the back
-  // affordance the mobile/standalone surface depends on. An empty board used to
-  // show nothing but a title strip, so it is not rendered at all.
-  const barVisible = blackboardBarVisible({ doc, status, standalone, onExit });
+  const barVisible = blackboardBarVisible({ doc, status, onExit });
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    if (!fullscreen) return;
+    const escape = event => {
+      if (event.key === 'Escape') setFullscreen(false);
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [fullscreen]);
+  useEffect(() => { setFullscreen(false); }, [docKey]);
 
   return (
     <main
-      className="blackboard-mode"
+      className={fullscreen ? "blackboard-mode blackboard-fullscreen" : "blackboard-mode"}
       data-blackboard-mode="true"
       data-blackboard-status={status}
       data-blackboard-warnings={warnings.map((entry) => entry.kind).join(',')}
     >
-      {barVisible ? <header className="blackboard-bar">
-        {standalone && onExit ? (
-          <button type="button" className="blackboard-back" data-ui-variant="quiet" onClick={onExit}>
-            ‹ {text.back}
-          </button>
-        ) : null}
-        <div className="blackboard-heading">
-          <h1>{doc && doc.title ? doc.title : text.title}</h1>
-          <p className="blackboard-meta">
-            {status === 'error' && instance ? (
-              <span data-blackboard-instance="true">{text.instanceLabel}: {instance}</span>
-            ) : null}
-            {doc && doc.agent ? <span>{text.agentLabel}: {doc.agent}</span> : null}
-            {doc && doc.updatedAt ? <span>{text.updatedLabel}: {doc.updatedAt}</span> : null}
-          </p>
-        </div>
-        <div className="blackboard-actions">
-          {doc ? (
-            <button
-              type="button"
-              className="blackboard-reload"
-              data-ui-variant="quiet"
-              aria-label={text.reload}
-              title={text.reload}
-              onClick={() => setAttempt((value) => value + 1)}
-            >
-              ↻
-            </button>
-          ) : null}
-        </div>
-        {status === 'ready' && doc && doc.html && blackboardId ? (
-          <button
-            type="button"
-            className="blackboard-delete"
-            data-ui-variant="quiet"
-            data-blackboard-action="erase"
-            onClick={() => { void eraseBoard(); }}
-          >
-            {text.deleteAction}
-          </button>
-        ) : null}
-      </header> : null}
+      {barVisible && (
+        <BlackboardHeader
+          key={docKey}
+          {...{ doc, instance, blackboardId, language, text, status, onExit, fullscreen, setFullscreen }}
+          reload={() => setAttempt(value => value + 1)}
+          erase={eraseBoard}
+        />
+      )}
 
       {libraryWarning.length ? (
         <p className="blackboard-note" data-blackboard-warning="library">

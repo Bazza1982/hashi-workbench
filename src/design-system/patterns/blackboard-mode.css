@@ -7,38 +7,143 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  gap: var(--ui-space-2);
   background: var(--ui-surface-app);
   color: var(--ui-text-primary);
 }
 
+/* One row, with the title yielding space before any navigation control. */
 .blackboard-bar {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: var(--ui-space-3);
-  padding: var(--ui-space-3) var(--ui-space-4);
-  border-block-end: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  flex: none;
+  height: 44px;
+  padding-inline: var(--ui-space-2);
+  border-block-end: 1px solid var(--ui-border-normal);
   background: var(--ui-surface-header);
+}
+
+.blackboard-bar button,
+.blackboard-mode button.blackboard-restore {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
-}
-
-.blackboard-back {
-  flex: none;
-  white-space: nowrap;
-}
-
-.blackboard-heading {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.blackboard-heading h1 {
+  gap: var(--ui-space-2);
+  padding: 0 var(--ui-space-2);
+  min-width: 40px;
+  min-height: 40px;
   margin: 0;
-  font-size: var(--ui-font-size-section-title);
-  font-weight: var(--ui-font-weight-card-title);
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  box-shadow: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.blackboard-bar button:hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.blackboard-bar h1,
+.blackboard-bar button.blackboard-title,
+.blackboard-byline,
+.blackboard-bar [data-blackboard-instance] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
+}
+
+.blackboard-bar h1 {
+  margin: 0;
+  flex: 1;
+  font-size: var(--ui-font-size-section-title);
+  font-weight: var(--ui-font-weight-card-title);
+}
+
+.blackboard-bar button.blackboard-title {
+  display: block;
+  max-width: 100%;
+  text-align: start;
+}
+
+.blackboard-back span {
+  padding-inline-end: var(--ui-space-3);
+  border-inline-end: 1px solid var(--ui-border-normal);
+}
+
+.blackboard-byline,
+.blackboard-bar [data-blackboard-instance] {
+  max-width: 36%;
+  margin-inline-end: var(--ui-space-2);
+  font-size: var(--ui-font-size-metadata);
+  color: var(--ui-text-muted);
+}
+
+.blackboard-popup {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  width: min(260px, 92vw);
+  max-height: 70dvh;
+  overflow: auto;
+  background: var(--ui-surface-panel);
+  color: var(--ui-text-primary);
+  border: 1px solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-panel);
+}
+
+.blackboard-popup > div {
+  padding: var(--ui-space-2);
+  overflow-wrap: anywhere;
+}
+
+.blackboard-popup button {
+  justify-content: flex-start;
+  width: 100%;
+  padding-inline: var(--ui-space-3);
+}
+
+.blackboard-popup button.blackboard-delete {
+  border-top: 1px solid var(--ui-border-normal);
+  color: var(--ui-status-danger);
+}
+
+.blackboard-popup input { width: 100%; box-sizing: border-box; }
+.blackboard-details { padding: var(--ui-space-2); }
+.blackboard-details p { margin-bottom: 0; color: var(--ui-text-secondary); }
+.blackboard-details button { float: right; width: auto; justify-content: center; }
+
+.blackboard-mode.blackboard-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  padding-top: env(safe-area-inset-top);
+  box-sizing: border-box;
+}
+
+.blackboard-mode button.blackboard-restore {
+  position: absolute;
+  z-index: 1;
+  top: calc(env(safe-area-inset-top) + 6px);
+  right: calc(env(safe-area-inset-right) + 6px);
+  border: 1px solid var(--ui-border-normal);
+  background: var(--ui-surface-header);
+}
+
+@media (max-width: 900px) {
+  .blackboard-bar { height: 48px; padding-inline: 2px; }
+  .blackboard-bar h1 { font-size: 16px; }
+  .blackboard-back span, .blackboard-byline { display: none; }
+  .blackboard-bar button:not(.blackboard-title), .blackboard-mode button.blackboard-restore {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 .blackboard-meta {
@@ -48,13 +153,6 @@
   margin: 2px 0 0;
   color: var(--ui-text-muted);
   font-size: var(--ui-font-size-metadata);
-}
-
-.blackboard-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--ui-space-2);
-  flex: none;
 }
 
 .blackboard-sandbox-note {
@@ -159,10 +257,6 @@
 }
 
 @media (max-width: 720px) {
-  .blackboard-bar {
-    flex-wrap: wrap;
-  }
-
   .blackboard-meta {
     gap: var(--ui-space-2);
   }
@@ -173,6 +267,9 @@
 }
 
 .blackboard-history {
+  box-sizing: border-box;
+  max-height: 100%;
+  overflow-y: auto;
   margin: auto;
   width: min(720px, 100%);
   padding: var(--ui-space-4);
@@ -225,6 +322,15 @@
   min-height: 100dvh;
 }
 
+/* The shell already owns the viewport, including navigation and safe areas. */
+.app > .blackboard-mode {
+  min-height: 0;
+  overflow: hidden;
+}
+.app.is-mobile > .blackboard-mode:not(.blackboard-fullscreen) {
+  padding: 0;
+}
+
 .blackboard-stage,
 .blackboard-frame {
   max-width: 100%;
@@ -236,16 +342,6 @@
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
     padding-bottom: env(safe-area-inset-bottom);
-  }
-
-  .blackboard-bar {
-    flex-wrap: wrap;
-    row-gap: var(--ui-space-1, 4px);
-  }
-
-  .blackboard-heading h1 {
-    /* A long Agent-supplied title wraps instead of pushing the bar wide. */
-    overflow-wrap: anywhere;
   }
 
   .blackboard-stage {
@@ -263,12 +359,6 @@
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
-  .blackboard-bar {
-    /* Landscape phones have height to spare and none to waste. */
-    padding-top: var(--ui-space-1, 4px);
-    padding-bottom: var(--ui-space-1, 4px);
-  }
-
   .blackboard-caption {
     /* One line over the board, never a block that pushes the frame down. */
     max-height: 2.6em;
@@ -384,26 +474,6 @@
 }
 
 .blackboard-stage a {
-  color: #a8e6c8;
-}
-
-/* The board's own Delete lives in the header. It used to float over the
-   top-right of the document, where it covered the board it was acting on. */
-.blackboard-delete {
-  flex: none;
-  padding: 6px 14px;
-  border: 1px solid rgba(232, 243, 236, 0.34);
-  border-radius: 999px;
-  background: rgba(11, 18, 16, 0.74);
-  color: #e8f3ec;
-  font: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.blackboard-delete:hover,
-.blackboard-delete:focus-visible {
-  border-color: #a8e6c8;
   color: #a8e6c8;
 }
 

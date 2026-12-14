@@ -48,9 +48,14 @@ Agent’s Blackboard link to open that board. Leaving for another layout closes
 the board. Interactive boards run in the desktop app and in desktop or mobile
 browsers. Browsers use an isolated frame with a restrictive content security
 policy; the desktop app adds host-level request blocking when its guard is
-active. These are not equivalent enforcement mechanisms. Use **Erase board**
+active. These are not equivalent enforcement mechanisms. Use **More → Delete**
 on an open board or **Delete this board** in the recent list to remove it from
 the selected instance. Leaving the view does not delete a board.
+
+Use the left arrow to return to chat on desktop or mobile. Select the title
+for the full name, agent and local update time. The **More** menu also lets
+you copy a board link or fill the Workbench window. Use the corner control
+to leave full screen without reloading the board.
 
 **Supervision** is a separate view for the selected HASHI instance. It shows
 whether the instance is Standalone, Administrator or Managed. Administrators

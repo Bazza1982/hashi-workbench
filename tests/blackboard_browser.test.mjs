@@ -625,6 +625,60 @@ test('an empty board welcomes the reader, and the phone layout never scrolls sid
   assert.ok(seen.fits, 'the welcome card must fit a 390px phone');
 });
 
+for (const width of [1280, 390]) {
+  test(width + 'px: scroll Blackboard history and open the 50th board', async t => {
+    fixture.seedBoards(50);
+    const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: width === 390 });
+    t.after(async () => { fixture.resetBoards(); await page.close(); });
+    // Seeded rows have no detail endpoint in this fixture. Serve a real fixture document for the last row.
+    await page.route('**/api/v1/blackboards/bb-seed-50*', async route => {
+      const response = await route.fetch({ url: fixture.base + '/api/v1/blackboards/bb-1' });
+      const json = await response.json();
+      Object.assign(json.blackboard, { blackboard_id: 'bb-seed-50', title: 'Seeded board 50' });
+      await route.fulfill({ response, json });
+    });
+    await page.goto(fixture.base + '/blackboard');
+    await page.addStyleTag({ path: path.join(REPO, 'src/styles.css') });
+    await page.addStyleTag({ url: '/styles/patterns/mobile-workbench.css' });
+    await page.locator('.harness').evaluate((el, mobile) => {
+      el.classList.add('app', mobile ? 'is-mobile' : 'is-wide');
+    }, width === 390);
+    const history = page.locator('.blackboard-history');
+    const links = history.locator('li a');
+    await links.last().waitFor({ state: 'attached' });
+    assert.equal(await links.count(), 50);
+    const header = await page.locator('.blackboard-bar').boundingBox();
+    assert.ok((await links.last().boundingBox()).y > 844);
+    const distance = await history.evaluate(el => el.scrollHeight - el.clientHeight);
+    if (width === 390) {
+      const cdp = await page.context().newCDPSession(page);
+      for (let offset = 0; offset < distance; offset += 450) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 700 }] });
+        for (const y of [600, 400, 200, 100]) {
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195, y }] });
+        }
+        // Lift after the finger rests so momentum cannot consume the next tap.
+        await page.waitForTimeout(120);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      }
+    } else {
+      await history.hover();
+      await page.mouse.wheel(0, distance);
+    }
+    await page.waitForFunction(() => {
+      const el = document.querySelector('.blackboard-history');
+      return el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
+    }, null, { timeout: 3000 });
+    const last = await links.last().boundingBox();
+    assert.ok(last.y >= header.y + header.height && last.y + last.height <= 844);
+    assert.deepEqual(await page.locator('.blackboard-bar').boundingBox(), header);
+    if (width === 390) await links.last().tap();
+    else await links.last().click();
+    await page.waitForSelector('[data-blackboard-frame]', { timeout: 4000 });
+    assert.equal(await page.locator('.blackboard-title').innerText(), 'Seeded board 50');
+  });
+}
+
 test('when saved boards exist, the idle entry shows only the history list without an overlapping welcome', async (t) => {
   const page = await browser.newPage();
   t.after(() => page.close());
@@ -707,7 +761,7 @@ test('the header carries no external page link', async (t) => {
   const page = await browser.newPage();
   t.after(() => page.close());
   await page.goto(`${fixture.base}/blackboard/inst-a/bb-1`);
-  await page.waitForSelector('[data-blackboard-action="erase"]', { timeout: 20000 });
+  await page.waitForSelector('.blackboard-more', { timeout: 20000 });
   const header = await page.locator('header.blackboard-bar').innerText();
   assert.equal(await page.locator('header.blackboard-bar a').count(), 0,
     'the header has no leftover external link');
@@ -720,8 +774,9 @@ test('the board being viewed can be erased', async (t) => {
   t.after(() => page.close());
   await page.addInitScript(() => { window.confirm = () => true; });
   await page.goto(`${fixture.base}/blackboard/inst-a/bb-1`);
-  await page.waitForSelector('[data-blackboard-action="erase"]', { timeout: 20000 });
+  await page.waitForSelector('.blackboard-more', { timeout: 20000 });
   const before = fixture.deletes.length;
+  await page.click('.blackboard-more');
   await page.click('[data-blackboard-action="erase"]');
   await page.waitForTimeout(1000);
   assert.equal(fixture.deletes.length, before + 1, 'erasing never reached the proxy');
@@ -775,8 +830,9 @@ test('a refused erase keeps the board on screen and says so', async (t) => {
   t.after(() => page.close());
   await page.addInitScript(() => { window.confirm = () => true; });
   await page.goto(`${fixture.base}/blackboard/inst-a/bb-1`);
-  await page.waitForSelector('[data-blackboard-action="erase"]', { timeout: 20000 });
+  await page.waitForSelector('.blackboard-more', { timeout: 20000 });
   const before = fixture.deletes.length;
+  await page.click('.blackboard-more');
   await page.click('[data-blackboard-action="erase"]');
   await page.waitForSelector('[data-blackboard-action-error="erase"]', { timeout: 20000 });
   assert.equal(fixture.deletes.length, before + 1, 'the attempt must reach the proxy');
@@ -800,7 +856,7 @@ test('a chinese board keeps the bar clean and names the refusal in chinese', asy
   t.after(() => page.close());
   await page.addInitScript(() => { window.confirm = () => true; });
   await page.goto(`${fixture.base}/blackboard/inst-a/bb-1?language=zh-CN`);
-  await page.waitForSelector('[data-blackboard-action="erase"]', { timeout: 20000 });
+  await page.waitForSelector('.blackboard-more', { timeout: 20000 });
 
   const chrome = await page.evaluate(() => ({
     links: document.querySelectorAll('a.blackboard-open, .blackboard-open').length,
@@ -812,6 +868,7 @@ test('a chinese board keeps the bar clean and names the refusal in chinese', asy
 
   fixture.setDeleteStatus(405);
   t.after(() => fixture.setDeleteStatus(200));
+  await page.click('.blackboard-more');
   await page.click('[data-blackboard-action="erase"]');
   await page.waitForSelector('[data-blackboard-action-error="erase"]', { timeout: 20000 });
   const reason = ((await page.textContent('[data-blackboard-action-error="erase"]')) || '').trim();
@@ -829,8 +886,9 @@ test('a refused erase does not follow the reader to the next board', async (t) =
   await page.goto(`${fixture.base}/blackboard`);
   await page.waitForSelector('[data-blackboard-history="true"]', { timeout: 20000 });
   await page.click('a[href="/blackboard/inst-a/bb-1"]');
-  await page.waitForSelector('[data-blackboard-action="erase"]', { timeout: 20000 });
+  await page.waitForSelector('.blackboard-more', { timeout: 20000 });
   fixture.setDeleteStatus(405);
+  await page.click('.blackboard-more');
   await page.click('[data-blackboard-action="erase"]');
   await page.waitForSelector('[data-blackboard-action-error="erase"]', { timeout: 10000 });
   // Back to the list and into another board without reloading the page: the
@@ -843,8 +901,8 @@ test('a refused erase does not follow the reader to the next board', async (t) =
     document.body.appendChild(link);
     link.click();
   });
-  await page.waitForSelector('h1:text-is("Pick one")', { timeout: 20000 });
-  await page.waitForSelector('[data-blackboard-action="erase"]', { timeout: 20000 });
+  await page.waitForSelector('h1 .blackboard-title:text-is("Pick one")', { timeout: 20000 });
+  await page.waitForSelector('.blackboard-more', { timeout: 20000 });
   assert.equal(await page.locator('[data-blackboard-action-error="erase"]').count(), 0,
     'the next board must not show the previous refusal');
   // Coming back to the board that was refused must not resurrect the refusal.
@@ -854,7 +912,7 @@ test('a refused erase does not follow the reader to the next board', async (t) =
     document.body.appendChild(link);
     link.click();
   });
-  await page.waitForSelector('h1:text-is("Quarterly numbers")', { timeout: 20000 });
+  await page.waitForSelector('h1 .blackboard-title:text-is("Quarterly numbers")', { timeout: 20000 });
   assert.equal(await page.locator('[data-blackboard-action-error="erase"]').count(), 0,
     'reopening a board starts from a clean state');
   fixture.setDeleteStatus(200);
@@ -870,7 +928,8 @@ test('a refusal that lands after the reader moved on stays with its board', asyn
   await page.goto(`${fixture.base}/blackboard`);
   await page.waitForSelector('[data-blackboard-history="true"]', { timeout: 20000 });
   await page.click('a[href="/blackboard/inst-a/bb-1"]');
-  await page.waitForSelector('[data-blackboard-action="erase"]', { timeout: 20000 });
+  await page.waitForSelector('.blackboard-more', { timeout: 20000 });
+  await page.click('.blackboard-more');
   await page.click('[data-blackboard-action="erase"]');
   await page.evaluate(() => {
     const link = document.createElement('a');
@@ -878,7 +937,7 @@ test('a refusal that lands after the reader moved on stays with its board', asyn
     document.body.appendChild(link);
     link.click();
   });
-  await page.waitForSelector('h1:text-is("Pick one")', { timeout: 20000 });
+  await page.waitForSelector('h1 .blackboard-title:text-is("Pick one")', { timeout: 20000 });
   await page.waitForTimeout(1600);
   assert.equal(await page.locator('[data-blackboard-action-error="erase"]').count(), 0,
     'a late refusal must not surface on another board');
@@ -891,10 +950,10 @@ test('a loaded board keeps the bar quiet, and the instance line only diagnoses',
   fixture.resetBoards();
   t.after(() => page.close());
   await page.goto(`${fixture.base}/blackboard/inst-a/bb-1`);
-  await page.waitForSelector('[data-blackboard-action="erase"]', { timeout: 20000 });
+  await page.waitForSelector('.blackboard-more', { timeout: 20000 });
   assert.equal(await page.locator('[data-blackboard-instance="true"]').count(), 0,
     'a healthy board has no instance subtitle');
-  const actions = await page.locator('.blackboard-actions').innerText();
+  const actions = await page.locator('.blackboard-reload').innerText();
   assert.equal(/reload/i.test(actions), false, 'reload is an icon, not a text button');
   assert.equal(await page.locator('.blackboard-reload[aria-label]').count(), 1,
     'the reload control stays reachable by its accessible name');
@@ -917,6 +976,7 @@ test('a late erase success never pulls a reader off another board', async (t) =>
   t.after(() => page.close());
   await page.addInitScript(() => { window.confirm = () => true; });
   await openBoard(page, 'bb-1');
+  await page.click('.blackboard-more');
   await page.click('[data-blackboard-action="erase"]');
   // Move to another board while the delete is still in flight. A
   // `/blackboard/...` anchor is routed in-app (no unload), so the request lives on.
@@ -956,6 +1016,7 @@ test('a late erase success after leaving the mode never steers the page', async 
   t.after(() => page.close());
   await page.addInitScript(() => { window.confirm = () => true; });
   await openBoard(page, 'bb-1');
+  await page.click('.blackboard-more');
   await page.click('[data-blackboard-action="erase"]');
   // Leaving the mode unmounts the board and the shell is a chat again. The
   // DELETE is still in flight; its late 200 must not steer the page back.
@@ -980,6 +1041,7 @@ test('erasing the board you are looking at still returns to the list', async (t)
   t.after(() => page.close());
   await page.addInitScript(() => { window.confirm = () => true; });
   await openBoard(page, 'bb-1');
+  await page.click('.blackboard-more');
   await page.click('[data-blackboard-action="erase"]');
   await page.waitForFunction(() => new URL(location.href).pathname === '/blackboard', null, { timeout: 15000 });
   assert.equal(new URL(page.url()).pathname, '/blackboard', 'erasing the board you are on must return to the list');
@@ -1044,18 +1106,18 @@ test('390x844: erase-all clears every saved board behind one confirm, and Delete
     'an empty list has nothing left to erase'
   );
 
-  // The detail page keeps its Delete inside the header, never over the board.
+  // The detail page keeps its Delete inside the header menu, never over the board.
   fixture.resetBoards();
   await page.goto(`${fixture.base}/blackboard/inst-a/bb-1`);
   await page.waitForSelector('[data-blackboard-frame]', { timeout: 20000 });
   const geometry = await page.evaluate(() => {
     const bar = document.querySelector('.blackboard-bar');
-    const control = document.querySelector('.blackboard-bar .blackboard-delete');
+    const control = document.querySelector('.blackboard-bar .blackboard-more');
     if (!bar || !control) return null;
     const button = control.getBoundingClientRect();
     const header = bar.getBoundingClientRect();
     return {
-      label: control.textContent.trim(),
+      label: control.getAttribute('aria-label'),
       floating: document.querySelectorAll('.blackboard-stage .blackboard-erase').length,
       insideHeader: button.top >= header.top - 1
         && button.bottom <= header.bottom + 1
@@ -1063,7 +1125,7 @@ test('390x844: erase-all clears every saved board behind one confirm, and Delete
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth
     };
   });
-  assert.ok(geometry, 'the detail page renders a Delete control in the header');
+  assert.ok(geometry, 'the detail page renders a More control in the header');
   assert.equal(geometry.floating, 0, 'nothing floats over the board any more');
   assert.equal(geometry.insideHeader, true, 'the control sits inside the header');
   assert.ok(geometry.label.length > 0, 'the control is labelled');
@@ -1183,4 +1245,46 @@ test('390x844: a failed refresh after deleting leaves the list unconfirmed, neve
     1,
     'the board the page never showed is still on the server',
   );
+});
+
+test('compact board header keeps the frame and chat return accessible', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async url => { window.copied = url; } } });
+    window.confirm = () => false;
+  });
+  await page.route('**/api/v1/blackboards/bb-1*', async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    // Neither a library warning nor narration should take space in this layout check.
+    Object.assign(json.blackboard, { libraries: [], narration: null, title: 'Long title '.repeat(30) });
+    await route.fulfill({ response, json });
+  });
+  await openDeepLink(page);
+  const bar = page.locator('.blackboard-bar');
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const box = await bar.boundingBox();
+    assert.equal(box.height, width > 900 ? 44 : 48);
+    assert.equal((await page.locator('.blackboard-stage').boundingBox()).y, box.y + box.height);
+    assert.ok(await page.locator('.blackboard-back').isVisible());
+    assert.equal(await page.locator('.blackboard-back span').isVisible(), width > 900);
+    assert.equal(await bar.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+  }
+  await page.click('.blackboard-title');
+  await page.waitForSelector('.blackboard-details');
+  await page.keyboard.press('Escape');
+  await page.click('.blackboard-more');
+  await page.click('[data-blackboard-action="copy"]');
+  await page.waitForFunction(() => window.copied === location.origin + '/blackboard/inst-a/bb-1');
+  await page.click('[data-blackboard-action="fullscreen"]');
+  assert.equal((await page.locator('.blackboard-stage').boundingBox()).height, 844);
+  await page.click('.blackboard-restore');
+  const before = fixture.deletes.length;
+  await page.click('.blackboard-more');
+  await page.click('[data-blackboard-action="erase"]');
+  assert.equal(fixture.deletes.length, before);
+  await page.click('.blackboard-back');
+  await page.waitForSelector('#composer');
 });
