@@ -40,11 +40,17 @@ function speakableText(message) {
   return String(message.plainContent || message.content || '').trim();
 }
 
+function voiceReplyRef(message) {
+  // The transcript will replace a live final's message ID with this run reference.
+  if (message.source === 'frontend-feed:final' && message.runId) return `run:${message.runId}:assistant`;
+  return message.canonicalMessageRef || message.messageRef;
+}
+
 export function lastSpeakableAssistantReply(messages = []) {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
     const text = speakableText(message);
-    if (text) return { text, messageRef: message.messageRef };
+    if (text) return { text, messageRef: voiceReplyRef(message) };
   }
   return null;
 }
@@ -81,7 +87,7 @@ export function finalVoiceReply(messages = [], requestId, runId = null) {
         || (message.kind && message.kind !== 'final')
         || (message.channel && message.channel !== 'final')) continue;
     const text = speakableText(message);
-    if (text) return { text, messageRef: message.messageRef };
+    if (text) return { text, messageRef: voiceReplyRef(message) };
   }
   return null;
 }

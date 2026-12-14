@@ -186,6 +186,8 @@ export function normalizeMessages(messages = []) {
       const menu = normalizeCommandMenu(message.command_ui || message.commandUI);
       const source = message.source || '';
       const contentFormat = normalizeContentFormat(message.content_format || message.contentFormat);
+      const messageId = message.message_id || message.messageId;
+      const messageRef = message.message_ref || message.messageRef || message.message_id || message.id || null;
       const rawContent = String(message.content || message.text || '');
       const visibleContent = contentFormat === 'telegram-html' ? telegramHtmlText(rawContent) : rawContent;
       const presentationOnly = message.history_eligible === false || message.historyEligible === false
@@ -208,7 +210,9 @@ export function normalizeMessages(messages = []) {
           : undefined,
         source,
         ...transcriptMessageTimes(message),
-        messageRef: message.message_ref || message.messageRef || message.message_id || message.id || null,
+        messageRef,
+        // Saved voice replies may still point to the original feed ID.
+        ...(messageId && messageId !== messageRef ? { messageId } : {}),
         sessionId: message.session_id || message.sessionId || null,
         requestId: message.request_id || message.requestId || null,
         runId: message.run_id || message.runId || null,

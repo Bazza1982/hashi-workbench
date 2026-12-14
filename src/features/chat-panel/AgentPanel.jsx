@@ -801,7 +801,11 @@ export const ChatTranscript = memo(function ChatTranscript({
     readings.push({ id: activeReading.id, reason: activeReading.reason, state: 'running',
       source: activeReading.source || {} });
   }
-  const voiceByMessage = voiceOwners(presentationMessages, readings, sessionId);
+  const voiceByMessage = voiceOwners(presentationMessages, readings, sessionId, {
+    visibleMessages: following ? presentationMessages : visibleMessages,
+    activeId: activeReading?.reason === 'voice_reply' && activeReading.asset
+      && !['failed', 'stopped', 'ended'].includes(savedReadings.state.phase) ? activeReading.id : null,
+  });
   const visibleReadingKeys = new Set(visibleMessages.map((message,index)=>message.messageRef||message.optimisticId||`${message.role}-${message.timestamp||index}`));
   const readingUi = readingText(language);
   const [deleteFailure, setDeleteFailure] = useState(null);
@@ -1104,6 +1108,9 @@ export const ChatTranscript = memo(function ChatTranscript({
         const messageKey = message.messageRef || message.optimisticId || `${message.role}-${message.timestamp || idx}`;
         const time = messageTimes[idx];
         const reply = voiceByMessage.get(message);
+        // Replacing the row unmounts its media slot and pauses playback. Only the
+        // React key follows the recording. Search, quotes and actions use messageKey.
+        const rowKey = reply ? JSON.stringify(['voice', agentId, sessionId, contextGeneration, reply.id]) : messageKey;
         const voiceTime = time.iso ? <time dateTime={time.iso} title={time.full}>{time.time}</time> : null;
         const dateLabel = time.day && time.day !== messageTimes[idx - 1]?.day
           ? daySeparatorLabel(time.iso, { ...calendar, locale: ui.chatMessageLocale, labels: ui }) : null;
@@ -1200,7 +1207,7 @@ export const ChatTranscript = memo(function ChatTranscript({
           && !archivedReceiptCollapsed && !deliveryFailed && !showIngressConfirmation
           && (message.attachments?.length || 0) === (voiceTranscript ? 1 : 0);
         return (
-        <Fragment key={messageKey}>
+        <Fragment key={rowKey}>
         {dateLabel ? <div className="chat-day-separator" role="separator" aria-label={dateLabel}>
           <span aria-hidden="true">{dateLabel}</span>
         </div> : null}

@@ -8,6 +8,9 @@ import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { voiceOwners } from '../src/features/chat-panel/voiceReplyOwner.js';
+import { normalizeMessages } from '../src/features/chat-panel/messagePolicy.js';
+import { finalVoiceReply, lastSpeakableAssistantReply } from '../src/features/chat-panel/speechPresentation.js';
+import { mergeTranscriptMessages } from '../src/features/workbench-runtime/transcriptStatePolicy.js';
 import { waveform } from '../src/features/chat-panel/useVoicePeaks.js';
 import { chromium, expect } from '@playwright/test';
 import { createVoiceStatusBrowserFixture } from './helpers/voiceStatusBrowserFixture.mjs';
@@ -21,6 +24,38 @@ test('legacy voice replies require a unique exact answer in the original session
   assert.equal(voiceOwners([{ ...original, sessionId: 'other' }], [saved], 's').size, 0);
   saved.source.message_key = 'request:x';
   assert.equal(voiceOwners([original, later], [saved], 's').get(original), saved);
+});
+
+test('voice ownership follows the feed, merged transcript, frozen window and clean snapshot', () => {
+  const raw = { session_id: 's', context_generation: 1, role: 'assistant', kind: 'final', canonical: true,
+    content: 'Same text', run_id: 'r', request_id: 'q', message_id: 'msg_live' };
+  const [feed] = normalizeMessages([{ ...raw, source: 'frontend-feed:final' }]);
+  const [snapshot] = normalizeMessages([{ ...raw, message_ref: 'run:r:assistant', source: 'session-api' }]);
+  const [merged] = mergeTranscriptMessages([feed], [{ ...snapshot, messageId: undefined }]);
+  const record = { id: 'a', reason: 'voice_reply', preview: raw.content, created_at: '2026-12-14T01:10:00Z',
+    source: { session_id: 's', context_generation: '1', message_key: 'msg_live' } };
+  assert.equal(finalVoiceReply([feed], 'q').messageRef, 'run:r:assistant');
+  assert.equal(lastSpeakableAssistantReply([feed]).messageRef, 'run:r:assistant');
+  const later = { ...snapshot, messageId: 'msg_other', messageRef: 'run:other:assistant', requestId: 'q2', runId: 'other' };
+  for (const row of [feed, merged, snapshot]) {
+    for (const key of ['msg_live', 'run:r:assistant', 'request:q']) {
+      const saved = { ...record, source: { ...record.source, message_key: key } };
+      assert.equal(voiceOwners([row, later], [saved], 's').get(row), saved);
+    }
+  }
+  assert.equal(voiceOwners([snapshot], [record], 's', { visibleMessages: [feed] }).get(feed), record);
+  const unkeyed = { ...record, source: { ...record.source, message_key: '' } };
+  assert.equal(voiceOwners([later], [unkeyed], 's', { visibleMessages: [feed] }).size, 0);
+  assert.equal(voiceOwners([later], [record], 's').size, 0);
+  assert.equal(voiceOwners([snapshot, { ...snapshot }], [record], 's').size, 0);
+  for (const fields of [{ sessionId: 'other' }, { contextGeneration: 2 }, { role: 'user' }, { kind: 'provisional' }]) {
+    assert.equal(voiceOwners([{ ...snapshot, ...fields }], [record], 's').size, 0);
+  }
+  const newer = { ...record, id: 'b', created_at: '2026-12-14T01:11:00Z' };
+  for (const records of [[record, newer], [newer, record]]) {
+    assert.equal(voiceOwners([snapshot], records, 's').get(snapshot), newer);
+    assert.equal(voiceOwners([snapshot], records, 's', { activeId: 'a' }).get(snapshot), record);
+  }
 });
 
 test('peaks track the position of audible samples, including a final partial bin', () => {
@@ -77,6 +112,63 @@ for (const [name, contextOptions] of [
   ['desktop', { viewport: { width: 1280, height: 900 } }],
   ['mobile', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }],
 ]) {
+  test(name + ' keeps a playing voice reply during transcript refresh', async t => {
+    const fixture = await createVoiceStatusBrowserFixture({ entryPoint, configure });
+    t.after(() => fixture.close());
+    const browser = await chromium.launch({ headless: true,
+      executablePath: process.env.WORKBENCH_TEST_CHROMIUM_PATH || undefined,
+      args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage(contextOptions);
+    page.setDefaultTimeout(5000);
+    const key = name === 'mobile' ? 'legacy' : 'request';
+    const url = fixture.base + '?refresh=' + key;
+    let syntheses = 0;
+    page.on('request', req => {
+      if (req.method() === 'POST' && req.url().endsWith('/speech')) syntheses++;
+    });
+    await page.goto(url);
+    await page.waitForFunction(() => Boolean(window.voiceFixture));
+    await page.evaluate(() => window.voiceFixture.generate('voice_reply').then(() => null));
+    const bubble = page.locator('.msg.assistant .voice-bubble');
+    const audio = bubble.locator('audio.msg-voice-player');
+    await expect.poll(() => audio.evaluate(el => el.currentTime)).toBeGreaterThan(.25);
+    await bubble.getByRole('button', { name: 'Playback speed 1×' }).click();
+    await bubble.getByRole('button', { name: 'Hide text' }).click();
+    await audio.evaluate(el => {
+      window.originalAudio = el;
+      window.mark = el.currentTime;
+      window.pauses = 0;
+      el.addEventListener('pause', () => window.pauses++);
+      window.voiceFixture.refresh();
+    });
+    await expect(page.locator('.msg.user .voice-bubble')).toHaveCount(1);
+    const owner = page.locator('[data-message-key="run:run_abc:assistant"]');
+    await expect(owner).toHaveCount(1);
+    assert.equal(await owner.locator('.voice-bubble').count(), 1, 'recording stays on the canonical reply');
+    await expect.poll(() => audio.evaluate(el => el.currentTime - window.mark)).toBeGreaterThan(.2);
+    assert.deepEqual(await audio.evaluate(el => [el === window.originalAudio, el.paused, window.pauses,
+      el.playbackRate]), [true, false, 0, 1.5]);
+    await expect(bubble.getByRole('button', { name: 'Text' })).toHaveAttribute('aria-expanded', 'false');
+    await bubble.getByRole('button', { name: 'Pause audio' }).click();
+    await expect.poll(() => audio.evaluate(el => el.paused)).toBe(true);
+    await page.evaluate(() => window.voiceFixture.refresh(false));
+    await expect(page.locator('[data-message-key="msg_live"] .voice-bubble')).toHaveCount(1);
+    await page.evaluate(() => {
+      window.voiceFixture.refresh();
+      window.voiceFixture.append();
+    });
+    await expect(page.locator('[data-message-key="next"]')).toHaveCount(1);
+    assert.equal(await audio.evaluate(el => el === window.originalAudio && el.paused), true);
+
+    // A fresh page has no live event or merge aliases. Restore only on explicit Play.
+    await page.goto(url + '&snapshot');
+    await expect(bubble.getByRole('button', { name: 'Play audio' })).toBeVisible();
+    await bubble.getByRole('button', { name: 'Play audio' }).click();
+    await expect.poll(() => audio.evaluate(el => el.currentTime)).toBeGreaterThan(.2);
+    assert.equal(syntheses, 1);
+  });
+
   test(name + ' plays and seeks both voice sources, stops on chat exit, and keeps reading below chat', async t => {
     const fixture = await createVoiceStatusBrowserFixture({ entryPoint, configure });
     t.after(() => fixture.close());
@@ -192,6 +284,41 @@ function longRecording() {
   for (let offset = 44; offset < wave.length; offset += block.length) block.copy(wave, offset);
   return wave;
 }
+
+test('scrolling up keeps the active voice attached through a refresh and a return to latest', async t => {
+  const fixture = await createVoiceStatusBrowserFixture({ entryPoint, configure });
+  t.after(() => fixture.close());
+  const browser = await chromium.launch({ headless: true,
+    executablePath: process.env.WORKBENCH_TEST_CHROMIUM_PATH || undefined,
+    args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  page.setDefaultTimeout(5000);
+  await page.goto(fixture.base + '?refresh=run&history');
+  await page.waitForFunction(() => Boolean(window.voiceFixture));
+  const created = page.waitForRequest(req => req.url().endsWith('/speech') && req.method() === 'POST');
+  await page.evaluate(() => window.voiceFixture.generate('voice_reply').then(() => null));
+  assert.equal((await created).postDataJSON().source.message_key, 'run:run_abc:assistant');
+  const audio = page.locator('.msg.assistant audio.msg-voice-player');
+  await expect.poll(() => audio.evaluate(el => el.currentTime)).toBeGreaterThan(.25);
+  await page.locator('.chat[data-voice-transcript="active"]').hover();
+  await page.mouse.wheel(0, -250);
+  const jump = page.locator('.chat-jump-to-latest');
+  await expect(jump).toBeVisible();
+  await audio.evaluate(el => {
+    window.originalAudio = el;
+    window.mark = el.currentTime;
+    window.voiceFixture.refresh();
+    window.voiceFixture.append();
+  });
+  await expect(jump).toBeVisible();
+  await expect(page.locator('[data-message-key="next"]')).toHaveCount(0);
+  await expect.poll(() => audio.evaluate(el => el.currentTime - window.mark)).toBeGreaterThan(.2);
+  await jump.click();
+  await expect(page.locator('[data-message-key="next"]')).toBeVisible();
+  assert.equal(await audio.evaluate(el => el === window.originalAudio && !el.paused), true);
+  await expect(page.locator('[data-message-key="run:run_abc:assistant"] .voice-bubble')).toHaveCount(1);
+});
 
 test('mobile plays a recording larger than the inline limit using the authorized download response', async t => {
   const wave = longRecording();
