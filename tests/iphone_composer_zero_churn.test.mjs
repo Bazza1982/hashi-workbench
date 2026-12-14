@@ -334,3 +334,50 @@ test('chromium: a native IME selection followed by Send submits the committed te
   await expect(composer).toHaveValue('');
   assert.deepEqual(page.errors, []);
 });
+
+
+for (const action of ['tap Send', 'leave the field']) {
+  test('chromium: unfinished native Pinyin stays out of the draft and send on ' + action, async t => {
+    const page = await open(t, chromium);
+    const composer = page.locator('.composer-field textarea');
+    const cdp = await page.context().newCDPSession(page);
+    await composer.fill('abc');
+    await composer.press('End');
+    await composer.evaluate(node => {
+      window.fixture.nativeComposition = false;
+      node.addEventListener('compositionstart', event => { window.fixture.nativeComposition = event.isTrusted; }, { once: true });
+    });
+    await cdp.send('Input.imeSetComposition', { text: 'pin', selectionStart: 3, selectionEnd: 3 });
+    await expect(composer).toHaveValue('abcpin');
+    assert.equal(await page.evaluate(() => window.fixture.nativeComposition), true);
+
+    if (action === 'tap Send') await page.locator('button.send').tap();
+    else await page.locator('main').tap({ position: { x: 20, y: 20 } });
+    await expect(composer).not.toBeFocused();
+    const settled = await page.evaluate(async () => {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      return { draft: window.fixture.readDraft(), sends: window.fixture.sends };
+    });
+    assert.deepEqual(settled, { draft: 'abc', sends: [] });
+    assert.deepEqual(page.errors, []);
+  });
+}
+
+test('chromium: explicit native IME confirmation survives blur during compositionend', async t => {
+  const page = await open(t, chromium);
+  const composer = page.locator('.composer-field textarea');
+  const cdp = await page.context().newCDPSession(page);
+  for (const confirmed of ['拼', 'pin']) {
+    await composer.fill('abc');
+    await composer.press('End');
+    await cdp.send('Input.imeSetComposition', { text: 'pin', selectionStart: 3, selectionEnd: 3 });
+    await expect(composer).toHaveValue('abcpin');
+    await composer.evaluate(node => {
+      node.addEventListener('compositionend', () => node.blur(), { once: true });
+    });
+    await cdp.send('Input.insertText', { text: confirmed });
+    await expect(composer).not.toBeFocused();
+    await expect.poll(() => page.evaluate(() => window.fixture.readDraft())).toBe('abc' + confirmed);
+  }
+  assert.deepEqual(page.errors, []);
+});
