@@ -267,6 +267,9 @@
 }
 
 .blackboard-history {
+  box-sizing: border-box;
+  max-height: 100%;
+  overflow-y: auto;
   margin: auto;
   width: min(720px, 100%);
   padding: var(--ui-space-4);

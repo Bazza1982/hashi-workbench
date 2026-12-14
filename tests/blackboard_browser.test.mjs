@@ -625,6 +625,60 @@ test('an empty board welcomes the reader, and the phone layout never scrolls sid
   assert.ok(seen.fits, 'the welcome card must fit a 390px phone');
 });
 
+for (const width of [1280, 390]) {
+  test(width + 'px: scroll Blackboard history and open the 50th board', async t => {
+    fixture.seedBoards(50);
+    const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: width === 390 });
+    t.after(async () => { fixture.resetBoards(); await page.close(); });
+    // Seeded rows have no detail endpoint in this fixture. Serve a real fixture document for the last row.
+    await page.route('**/api/v1/blackboards/bb-seed-50*', async route => {
+      const response = await route.fetch({ url: fixture.base + '/api/v1/blackboards/bb-1' });
+      const json = await response.json();
+      Object.assign(json.blackboard, { blackboard_id: 'bb-seed-50', title: 'Seeded board 50' });
+      await route.fulfill({ response, json });
+    });
+    await page.goto(fixture.base + '/blackboard');
+    await page.addStyleTag({ path: path.join(REPO, 'src/styles.css') });
+    await page.addStyleTag({ url: '/styles/patterns/mobile-workbench.css' });
+    await page.locator('.harness').evaluate((el, mobile) => {
+      el.classList.add('app', mobile ? 'is-mobile' : 'is-wide');
+    }, width === 390);
+    const history = page.locator('.blackboard-history');
+    const links = history.locator('li a');
+    await links.last().waitFor({ state: 'attached' });
+    assert.equal(await links.count(), 50);
+    const header = await page.locator('.blackboard-bar').boundingBox();
+    assert.ok((await links.last().boundingBox()).y > 844);
+    const distance = await history.evaluate(el => el.scrollHeight - el.clientHeight);
+    if (width === 390) {
+      const cdp = await page.context().newCDPSession(page);
+      for (let offset = 0; offset < distance; offset += 450) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 700 }] });
+        for (const y of [600, 400, 200, 100]) {
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195, y }] });
+        }
+        // Lift after the finger rests so momentum cannot consume the next tap.
+        await page.waitForTimeout(120);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      }
+    } else {
+      await history.hover();
+      await page.mouse.wheel(0, distance);
+    }
+    await page.waitForFunction(() => {
+      const el = document.querySelector('.blackboard-history');
+      return el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
+    }, null, { timeout: 3000 });
+    const last = await links.last().boundingBox();
+    assert.ok(last.y >= header.y + header.height && last.y + last.height <= 844);
+    assert.deepEqual(await page.locator('.blackboard-bar').boundingBox(), header);
+    if (width === 390) await links.last().tap();
+    else await links.last().click();
+    await page.waitForSelector('[data-blackboard-frame]', { timeout: 4000 });
+    assert.equal(await page.locator('.blackboard-title').innerText(), 'Seeded board 50');
+  });
+}
+
 test('when saved boards exist, the idle entry shows only the history list without an overlapping welcome', async (t) => {
   const page = await browser.newPage();
   t.after(() => page.close());
