@@ -35,7 +35,7 @@ export default function TranslationSetup({scope,language='en',canStart=false,onS
   useEffect(()=>{
     const abort=new AbortController();lifetime.current=abort;
     dialog.current?.showModal?.();
-    void send({op:'open',command:'/translate'});
+    void send({op:'open',command:'/translate',ephemeral:true});
     return()=>{abort.abort();dialog.current?.close?.();};
   },[send]);
   useEffect(()=>{
@@ -65,7 +65,7 @@ export default function TranslationSetup({scope,language='en',canStart=false,onS
       <p className="translation-direction-hint">{t.directionHint}</p>
       {pending?<p role="status">{t.loading}</p>:null}
       {menu?<CommandMenuRows rows={menu.rows} blocked={blocked} disabledLabel={t.unavailable} onAction={button=>send({
-        op:'act',menu_id:menu.menu_id,revision:menu.revision,connection_key:menu.connection_key,button_id:button.button_id,
+        op:'act',menu_id:menu.menu_id,revision:menu.revision,connection_key:menu.connection_key,button_id:button.button_id,ephemeral:true,
       })}/>:null}
       {failed || expired && menu?<p role="alert">{t.settingsUnavailable}</p>:null}
     </section>
@@ -75,7 +75,7 @@ export default function TranslationSetup({scope,language='en',canStart=false,onS
       {(failed || startFailed || (expired && menu)) && typeof onOpenSetup==='function'?<button type="button" data-ui-variant="secondary"
         data-testid="translation-open-setup"
         onClick={()=>{onClose?.();onOpenSetup('translate');}}>{t.openSetup}</button>:null}
-      <button type="button" data-ui-variant="quiet" disabled={pending || starting} onClick={()=>void send({op:'open',command:'/translate'})}>{t.refresh}</button>
+      <button type="button" data-ui-variant="quiet" disabled={pending || starting} onClick={()=>void send({op:'open',command:'/translate',ephemeral:true})}>{t.refresh}</button>
       <button type="button" data-ui-variant="quiet" onClick={onClose}>{t.close}</button>
       <button type="button" data-ui-variant="primary" disabled={blocked || !menu || !canStart} onClick={()=>void start()}>{t.start}</button>
     </footer>

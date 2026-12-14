@@ -10,7 +10,10 @@ const FIELDS = new Set(['version', 'op', 'client_id', 'request_id', 'ui_locale',
   'connection_id', 'connection_key', 'menu_id', 'revision', 'button_id', 'input_text', 'session_id', 'context_generation', 'reply_reference',
   // Optional: the panel that issued this command. Forwarded to HASHI, which
   // judges the command against that panel before anything executes.
-  'panel_scope']);
+  'panel_scope',
+  // Optional: popup/dialog-only menu interaction that must not persist bubbles
+  // into the chat transcript.
+  'ephemeral']);
 const PANEL_SCOPES = new Set(['agent', 'global']);
 const RESULT_STATUSES = new Set([400, 401, 403, 404, 409, 413, 422, 429, 500, 501, 502, 503]);
 const COMPATIBILITY_ALIASES = new Map([['metre', 'meter']]);
@@ -97,6 +100,9 @@ export function prepareCommandUIRequest(body, connection, clientId = '') {
   if (ui.input_text !== undefined && (ui.op !== 'act' || typeof ui.input_text !== 'string' || ui.input_text.length>500)) {
     fail('command_menu_input_invalid',422);
   }
+  if (ui.ephemeral !== undefined && typeof ui.ephemeral !== 'boolean') {
+    fail('command_menu_request_invalid');
+  }
   if (ui.reply_reference !== undefined && (!ui.reply_reference
       || typeof ui.reply_reference !== 'object' || Array.isArray(ui.reply_reference))) fail('command_menu_request_invalid');
   const quote = ui.reply_reference === undefined ? null : normalizeQuotedReply(ui.reply_reference);
@@ -151,6 +157,7 @@ export function prepareCommandUIRequest(body, connection, clientId = '') {
       ...(command ? { command } : {}),
       ...(quote ? { reply_reference: quote } : {}),
       ...(ui.session_id ? { session_id:ui.session_id, context_generation:ui.context_generation } : {}),
+      ...(ui.ephemeral === true ? { ephemeral: true } : {}),
   };
   return {
     key: connectionKey,
