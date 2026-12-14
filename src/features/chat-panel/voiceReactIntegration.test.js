@@ -765,6 +765,7 @@ test('runtime selectors preserve FC backend, provider routing, model and effort 
 test('Workbench /say stays local and renders a playable voice reply', async () => {
   const page = await environment();
   try {
+    exposeVoiceReplyLayout(page);
     page.transcripts['agent-a'] = {
       messages: [{ role: 'assistant', text: 'Read this answer', message_ref: 'answer-for-say',
         session_id: 'session-agent-a', context_generation: 1, timestamp: '2026-09-14T04:00:00.000Z' }],
@@ -777,7 +778,7 @@ test('Workbench /say stays local and renders a playable voice reply', async () =
     assert.deepEqual(page.speechCalls, [{
       agentId: 'agent-a', text: 'Read this answer', reason: 'say', source_language: 'en',
       delivery: 'job', progressive: true, persist:true,connection_id:'connection-a',
-      source:{session_id:'session-agent-a',context_generation:1,message_key:''},
+      source:{session_id:'session-agent-a',context_generation:1,message_key:'answer-for-say'},
     }]);
     const player = page.container.querySelector('audio.msg-voice-player');
     assert.ok(player);
@@ -787,7 +788,7 @@ test('Workbench /say stays local and renders a playable voice reply', async () =
     player.play = () => { plays++; return Promise.resolve(); };
     player.pause = () => {};
     player.load = () => {};
-    await page.click([...page.container.querySelectorAll('.reading-card button')].find(b=>b.textContent==='Play'));
+    await page.click(page.container.querySelector('.reading-card .voice-bubble-toggle'));
     assert.equal(plays, 1, 'the local speech player starts from the user gesture');
     assert.match(player.getAttribute('src'), /^blob:/u);
   } finally { await page.close(); }
@@ -796,6 +797,7 @@ test('Workbench /say stays local and renders a playable voice reply', async () =
 test('temporary speech delivery is played by one owner, the reading dock', async () => {
   const page = await environment({ speechStorage: 'degraded' });
   try {
+    exposeVoiceReplyLayout(page);
     page.transcripts['agent-a'] = {
       messages: [{ role: 'assistant', text: 'Read this answer', message_ref: 'answer-for-say',
         session_id: 'session-agent-a', context_generation: 1, timestamp: '2026-09-14T04:00:00.000Z' }],
@@ -807,7 +809,7 @@ test('temporary speech delivery is played by one owner, the reading dock', async
     assert.equal(page.speechCalls.length, 1, 'temporary delivery is still requested');
     const players = page.container.querySelectorAll('audio.msg-voice-player');
     assert.equal(players.length, 1, 'temporary audio must not create a second chat player');
-    assert.ok(players[0].closest('.reading-dock'), 'the reading dock owns the temporary stream');
+    assert.ok(players[0].closest('[data-reading-line="say"]'), 'the reading dock owns the temporary stream');
     assert.equal(page.container.querySelector('[data-message-key^="workbench-speech"]'), null,
       'no duplicate chat speech message accompanies the dock player');
     assert.match(page.container.querySelector('.reading-notice')?.textContent || '', /not saved/u,
@@ -1023,7 +1025,7 @@ function exposeVoiceReplyLayout(page) {
   // JSDOM has no layout. Give the connected voice slot a box so the actual
   // ReadingDock can place its portal in the same message as a browser.
   prototype.getClientRects = function () {
-    if (this.matches('[data-reading-line="voice_reply"]') && this.isConnected && !this.closest('[hidden]')) {
+    if (this.matches('[data-reading-line]') && this.isConnected && !this.closest('[hidden]')) {
       return [new view.DOMRect(0, 0, 200, 44)];
     }
     return original.call(this);

@@ -148,8 +148,8 @@ import {
   formatSpeechFailure,
   formatSpeechFallback,
 } from './speechPresentation.js';
-import { deleteReading, requestSavedSpeech as requestWorkbenchSpeech } from './readingPlayback.js';
-import { voiceOwners } from './voiceReplyOwner.js';
+import { deleteReading, readExistingMessage, requestSavedSpeech as requestWorkbenchSpeech } from './readingPlayback.js';
+import { voiceOwners, isInlineReading } from './voiceReplyOwner.js';
 import { ReadingCard, savedReadingsLoadErrorVisible, useSavedReadings } from './ReadingCards.jsx';
 import { readingText } from './readingText.js';
 import { NoticeDismiss } from '../shared/NoticeDismiss.jsx';
@@ -789,10 +789,10 @@ export const ChatTranscript = memo(function ChatTranscript({
   const textSelectionTimerRef = useRef(null);
   const savedReadings = useSavedReadings(agentId, { readOnly });
   const activeReading = savedReadings.state.active;
-  const readings = savedReadings.records.filter(record => record.reason !== 'voice_reply'
+  const readings = savedReadings.records.filter(record => !isInlineReading(record)
     || record.source?.context_generation == null || record.source.context_generation === ''
     || String(record.source.context_generation) === String(contextGeneration));
-  if (activeReading?.reason === 'voice_reply' && activeReading.agent === agentId
+  if (activeReading && isInlineReading(activeReading) && activeReading.agent === agentId
       && activeReading.connectionId === connectionId
       && (!activeReading.source?.session_id || activeReading.source.session_id === sessionId)
       && (activeReading.source?.context_generation == null || activeReading.source.context_generation === ''
@@ -803,10 +803,10 @@ export const ChatTranscript = memo(function ChatTranscript({
   }
   const voiceByMessage = voiceOwners(presentationMessages, readings, sessionId, {
     visibleMessages: following ? presentationMessages : visibleMessages,
-    activeId: activeReading?.reason === 'voice_reply' && activeReading.asset
+    activeId: activeReading?.asset
       && !['failed', 'stopped', 'ended'].includes(savedReadings.state.phase) ? activeReading.id : null,
   });
-  const visibleReadingKeys = new Set(visibleMessages.map((message,index)=>message.messageRef||message.optimisticId||`${message.role}-${message.timestamp||index}`));
+
   const readingUi = readingText(language);
   const [deleteFailure, setDeleteFailure] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
@@ -1037,7 +1037,7 @@ export const ChatTranscript = memo(function ChatTranscript({
     const voice = actionMenu.voice;
     closeActionMenu();
     if (!voice || readOnly || deletingId || voice.connection_id !== connectionId
-        || voice.agent !== agentId || !readings.some(r => r.id === voice.id && r.reason === 'voice_reply')
+        || voice.agent !== agentId || !readings.some(r => r.id === voice.id && isInlineReading(r))
         || !window.confirm(readingUi.confirmVoiceDelete)) return;
     setDeletingId(voice.id);
     setDeleteFailure(null);
@@ -1051,6 +1051,11 @@ export const ChatTranscript = memo(function ChatTranscript({
     if (!text) return;
     setReadError(null);
     try {
+      const saved = voiceByMessage.get(message);
+      if (saved?.parts?.length && saved.connection_id === connectionId && saved.agent === agentId) {
+        await readExistingMessage(saved);
+        return;
+      }
       await requestWorkbenchSpeech(agentId, text, 'message_read_aloud', language, fetch, {
         connectionId, source: { session_id:message.sessionId || sessionId || '',
           message_key:key, context_generation:message.contextGeneration ?? contextGeneration ?? '' },
@@ -1203,7 +1208,8 @@ export const ChatTranscript = memo(function ChatTranscript({
               quoteUi={quoteUi} channelPrefix={channelPrefix} />
           </div>
         ) : null;
-        const compactVoice = (reply || voiceTranscript) && !message.commandUI && !message.bodyTruncated
+        const compactVoice = (reply || voiceTranscript) && !activityPresentation && !displayedThinking.limited
+          && !message.commandUI && !message.bodyTruncated
           && !archivedReceiptCollapsed && !deliveryFailed && !showIngressConfirmation
           && (message.attachments?.length || 0) === (voiceTranscript ? 1 : 0);
         return (
@@ -1298,11 +1304,10 @@ export const ChatTranscript = memo(function ChatTranscript({
                 pointerdown: event => beginLongPress(event, actionDetails),
                 pointermove: moveLongPress, pointerup: cancelLongPressForPointer, pointercancel: cancelLongPressForPointer,
               } : null}
-              transcript={compactVoice ? formattedBody : null} /> : null}
-            {readings.filter(record => record.reason !== 'voice_reply' && record.source.message_key === messageKey
-              && record.source.session_id === (message.sessionId || sessionId || '')).map(record => (
-              <ReadingCard key={record.id} reading={record} language={language} transcript={message.plainContent || message.content} />
-            ))}
+              transcript={compactVoice && !voiceTranscript ? (message.role === 'user'
+                ? <UserMessageContent content={message.content} contentFormat={message.contentFormat}
+                    ui={ui} quoteUi={quoteUi} replyReference={message.replyReference} />
+                : formattedBody) : null} /> : null}
             {readError?.key === messageKey ? <span className="msg-read-aloud-status is-failed" role="status">
               {formatSpeechFailure(readError.error, ui)}
             </span> : null}
@@ -1360,8 +1365,8 @@ export const ChatTranscript = memo(function ChatTranscript({
         );
       })}
       <div className="reading-history" data-reading-history={agentId}>
-        {readings.filter(record => record.reason !== 'voice_reply' && (!record.source.session_id || record.source.session_id === (sessionId || ''))
-          && !visibleReadingKeys.has(record.source.message_key)).slice().reverse().map(record => (
+        {readings.filter(record => !isInlineReading(record) && (!record.source.session_id || record.source.session_id === (sessionId || ''))
+          ).slice().reverse().map(record => (
           <ReadingCard key={record.id} reading={record} language={language} />
         ))}
         {!readOnly && savedReadings.next ? <button type="button" data-ui-variant="quiet"

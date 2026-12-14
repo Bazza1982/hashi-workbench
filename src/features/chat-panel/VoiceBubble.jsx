@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { getChatMessageText } from './chatMessageText.js';
 import { useVoicePeaks } from './useVoicePeaks.js';
 import './voice-bubble.css';
@@ -18,17 +18,19 @@ export function readVoiceMedia(audio) {
   };
 }
 
-export default function VoiceBubble({ ui, transcript, timestamp, previewUrl, reading, expandedInitially = false, busy = false, playing = false, onToggle,
+export default function VoiceBubble({ ui, transcript, timestamp, previewUrl, reading, onTimeline, expandedInitially = false, busy = false, playing = false, onToggle,
   duration = 0, position = 0, partNumber, partCount, rate = 1, onSeek, onRate, onDetails, status, children }) {
   const labels = getChatMessageText(ui.chatMessageLocale);
   const transcriptId = useId();
   const [expanded, setExpanded] = useState(expandedInitially);
   const [waveRef, preview] = useVoicePeaks(previewUrl, reading);
+  const timeline = reading ? preview : null;
+  useEffect(() => { onTimeline?.(timeline); }, [onTimeline, timeline]);
   const levels = preview?.levels || [];
   const length = duration || preview?.duration;
   const total = length ? clock(Math.max(1, Math.round(length))) : '–:––';
   const progress = duration ? Math.min(1, position / duration) : 0;
-  const partLabel = partNumber
+  const partLabel = partNumber && !(preview?.durations.length > 1)
     ? (partCount ? labels.chatAudioPartOf : labels.chatAudioPart)
       .replace('{part}', partNumber).replace('{count}', partCount)
     : '';

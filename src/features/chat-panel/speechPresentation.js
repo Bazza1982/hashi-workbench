@@ -40,7 +40,7 @@ function speakableText(message) {
   return String(message.plainContent || message.content || '').trim();
 }
 
-function voiceReplyRef(message) {
+export function voiceReplyRef(message) {
   // The transcript will replace a live final's message ID with this run reference.
   if (message.source === 'frontend-feed:final' && message.runId) return `run:${message.runId}:assistant`;
   return message.canonicalMessageRef || message.messageRef;
@@ -59,7 +59,7 @@ export function lastSpeakableAssistantText(messages) {
   return lastSpeakableAssistantReply(messages)?.text || '';
 }
 
-export function selectSayTexts(messages = [], selection = { start: 1, end: 1 }) {
+export function selectSayReplies(messages = [], selection = { start: 1, end: 1 }) {
   const newest = [];
   const seen = new Set();
   for (let index = messages.length - 1; index >= 0 && newest.length < selection.end; index -= 1) {
@@ -69,12 +69,17 @@ export function selectSayTexts(messages = [], selection = { start: 1, end: 1 }) 
     const identity = message.logicalId || message.runId || message.messageRef;
     if (identity && seen.has(identity)) continue;
     if (identity) seen.add(identity);
-    newest.push(text);
+    newest.push(message);
   }
   return {
-    texts: newest.slice(selection.start - 1, selection.end).reverse(),
+    replies: newest.slice(selection.start - 1, selection.end).reverse(),
     available: newest.length,
   };
+}
+
+export function selectSayTexts(messages, selection) {
+  const { replies, available } = selectSayReplies(messages, selection);
+  return { texts: replies.map(speakableText), available };
 }
 
 export function finalVoiceReply(messages = [], requestId, runId = null) {

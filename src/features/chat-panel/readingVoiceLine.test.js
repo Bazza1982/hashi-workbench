@@ -42,13 +42,13 @@ test('a voiced reply is one line and drops the stacked regions', async () => {
   assert.ok(card.querySelector('.reading-player-slot'), 'the row is the player');
 });
 
-test('a manual read-aloud attached to a message keeps its full card', async () => {
+test('a manual read-aloud attached to a message uses the compact player', async () => {
   const host = await render({ ...base, reason: 'message_read_aloud',
     source: { session_id: 's', message_key: 'answer-1' } });
   const card = host.querySelector('.reading-card');
-  assert.equal(card.getAttribute('data-reading-line'), null);
-  assert.ok(card.querySelector('.reading-heading'), 'the full card still has its heading');
-  assert.ok(card.querySelector('.reading-actions'), 'the full card still has its actions');
+  assert.equal(card.getAttribute('data-reading-line'), 'message_read_aloud');
+  assert.ok(card.querySelector('.voice-bubble-toggle'));
+  assert.equal(card.querySelector('.reading-heading, .reading-actions'), null);
 });
 
 test('a saved voice reply loaded after a refresh stays playable on its own line', async () => {
@@ -119,6 +119,8 @@ test('bottom reading dock exposes a close control that dismisses the failure', a
 
 test('manual read-aloud card deletes its saved reading via DELETE and removes it from store', async () => {
   const deletedUrls = [];
+  const confirm = window.confirm;
+  window.confirm = () => true;
   const original = globalThis.fetch;
   const record = { ...base, id: 'reading-manual-del', connection_id: 'conn-del', reason: 'message_read_aloud' };
   globalThis.fetch = async (url, init) => {
@@ -136,6 +138,7 @@ test('manual read-aloud card deletes its saved reading via DELETE and removes it
     assert.ok(deletedUrls.some(u => u.includes('reading-manual-del')), 'clicking delete calls DELETE API');
     assert.deepEqual(readingSnapshot().entries, [], 'deleted manual reading is removed from entries');
   } finally {
+    window.confirm = confirm;
     globalThis.fetch = original;
   }
 });
