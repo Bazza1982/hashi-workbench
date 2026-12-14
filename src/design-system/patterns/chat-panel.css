@@ -2424,6 +2424,46 @@
   background: var(--ui-surface-hover);
 }
 
+/* Let the native field wrap without writing heights during IME input.
+   The existing transparent borders provide the single-line inset. */
+@supports (field-sizing: content) {
+  .panel:not(.composer-expanded) .composer-layout,
+  .panel:not(.composer-expanded) .composer-layout .composer-field {
+    align-items: end;
+  }
+  .panel:not(.composer-expanded) .composer-layout .composer-field textarea {
+    field-sizing: content;
+    height: auto;
+    min-height: var(--composer-button);
+    max-height: calc(var(--composer-button) + var(--composer-extra-height, 3lh));
+  }
+}
+/* Only the space above the action row counts. The attachment tray occupies
+   a separate grid row, and the toggle never consumes any text width. */
+.panel:not(.composer-expanded) .controls-row:has(.composer-expand-corner) {
+  position: relative;
+  align-self: stretch;
+  align-items: end;
+}
+.composer-expand-corner {
+  position: absolute;
+  inset-block: 0 var(--composer-button);
+  inset-inline-end: 0;
+  width: var(--composer-button);
+  container: composer-corner / size;
+}
+.composer-layout .composer-expand-corner .composer-expand-toggle:not([hidden]) {
+  max-height: 100%;
+}
+.composer-expand-corner .composer-expand-toggle::after {
+  content: none;
+}
+@container composer-corner (height < 1px) {
+  .composer-layout .composer-expand-corner .composer-expand-toggle:not([hidden]) {
+    display: none;
+  }
+}
+
 /* Keep auxiliary UI such as draft failures, voice actions and the lightbox
    operable even while the transcript is out of view. */
 .panel.composer-expanded > :not(.composer-layout, .command-picker,

@@ -157,9 +157,10 @@ test('webkit: the first character leaves the composer text width untouched', asy
   assert.deepEqual(page.errors, []);
 });
 
-for (const engine of [chromium, webkit]) {
-  test(engine.name() + ': mobile composer grows to three lines, scrolls and shrinks', async t => {
-    const page = await open(t, engine);
+for (const [engine, mobile] of [[chromium, true], [webkit, true], [chromium, false], [webkit, false]]) {
+  const limit = mobile ? 3 : 4;
+  test(engine.name() + ': ' + (mobile ? 'mobile' : 'desktop') + ' composer grows to ' + limit + ' lines, scrolls and shrinks', async t => {
+    const page = await open(t, engine, mobile);
     const field = page.locator('.composer-field textarea');
     const measure = () => field.evaluate(node => {
       const panel = node.closest('.composer-layout');
@@ -180,11 +181,11 @@ for (const engine of [chromium, webkit]) {
     assert.deepEqual(one.buttons, [0, 0]);
     await expect(toggle).toBeHidden({ timeout: 1000 });
     assert.equal(one.width, await page.locator('.composer-field').evaluate(el => el.clientWidth));
-    for (const lines of [2, 3, 4, 8, 3, 2, 1]) {
+    for (const lines of [2, 3, 4, 5, 8, 4, 3, 2, 1]) {
       await field.fill(Array.from({ length: lines }, (_, i) => 'line ' + i).join('\n'));
       const box = await measure();
-      assert.equal(box.height, one.height + (Math.min(lines, 3) - 1) * one.line, lines + ' lines');
-      assert.equal(box.overflow > 0, lines > 3);
+      assert.equal(box.height, one.height + (Math.min(lines, limit) - 1) * one.line, lines + ' lines');
+      assert.equal(box.overflow > 0, lines > limit);
       assert.equal(box.width, one.width, 'revealing expand must not rewrap text');
       assert.equal(await toggle.isVisible(), lines >= 2);
       if (lines >= 2) {
@@ -198,12 +199,15 @@ for (const engine of [chromium, webkit]) {
       assert.deepEqual(box.buttons, one.buttons, 'actions stay at the bottom');
     }
     await field.fill('line one\nline two');
-    await toggle.tap();
+    if (mobile) await toggle.tap();
+    else await toggle.click();
     await expect(page.locator('.panel.composer-expanded')).toBeVisible();
     await expect(field).toHaveValue('line one\nline two');
     assert.deepEqual(await page.evaluate(() => window.fixture.sends), []);
-    await page.locator('.composer-expanded-collapse').tap();
-    await field.fill('word '.repeat(50));
+    const collapse = page.locator('.composer-expanded-collapse');
+    if (mobile) await collapse.tap();
+    else await collapse.click();
+    await field.fill('word '.repeat(mobile ? 50 : 200));
     await page.keyboard.press('End');
     await page.keyboard.type('!');
     // Chromium can leave 2px of line leading below the caret.
@@ -212,7 +216,7 @@ for (const engine of [chromium, webkit]) {
       return Math.abs(overflow - scroll);
     }).toBeLessThanOrEqual(2);
     const wrapped = await measure();
-    assert.equal(wrapped.height, one.height + 2 * one.line);
+    assert.equal(wrapped.height, one.height + (limit - 1) * one.line);
     await expect(toggle).toBeVisible();
     assert.ok(wrapped.scroll > 0, 'caret follows the last wrapped line');
     await field.blur();
@@ -369,13 +373,14 @@ test('chromium: desktop keyboard command selection and clear/undo keep the compo
   await composer.press('Enter');
   await expect(composer).toHaveValue('/telegram ');
   await expect(composer).toBeFocused();
+  await composer.press('Shift+Enter');
   await expandComposer(page);
   await page.locator('.composer-clear-toggle').click();
   await expect(composer).toHaveValue('');
   await expect(composer).toBeFocused();
   await expandComposer(page);
   await page.locator('.composer-clear-toggle').click();
-  await expect(composer).toHaveValue('/telegram ');
+  await expect(composer).toHaveValue('/telegram \n');
   await expect(composer).toBeFocused();
   assert.deepEqual(await page.evaluate(() => window.fixture.sends), []);
 });

@@ -374,44 +374,8 @@
 .app.is-mobile .mobile-page-chat .composer-layout textarea {
   font-size: 16px;
 }
-/* Let the native field wrap without writing heights during IME input.
-   The existing transparent borders provide the single-line inset. */
-@supports (field-sizing: content) {
-  .app.is-mobile .panel:not(.composer-expanded) .composer-layout,
-  .app.is-mobile .panel:not(.composer-expanded) .composer-layout .composer-field {
-    align-items: end;
-  }
-  .app.is-mobile .panel:not(.composer-expanded) .composer-layout .composer-field textarea {
-    field-sizing: content;
-    height: auto;
-    min-height: var(--composer-button);
-    max-height: calc(var(--composer-button) + 2lh);
-  }
-}
-/* Only the space above the action row counts. The attachment tray occupies
-   a separate grid row, and the toggle never consumes any text width. */
-.app.is-mobile .panel:not(.composer-expanded) .controls-row:has(.composer-expand-corner) {
-  position: relative;
-  align-self: stretch;
-  align-items: end;
-}
-.composer-expand-corner {
-  position: absolute;
-  inset-block: 0 var(--composer-button);
-  inset-inline-end: 0;
-  width: var(--composer-button);
-  container: composer-corner / size;
-}
-.composer-layout .composer-expand-corner .composer-expand-toggle:not([hidden]) {
-  max-height: 100%;
-}
-.composer-expand-corner .composer-expand-toggle::after {
-  content: none;
-}
-@container composer-corner (height < 1px) {
-  .composer-layout .composer-expand-corner .composer-expand-toggle:not([hidden]) {
-    display: none;
-  }
+.app.is-mobile .composer-layout {
+  --composer-extra-height: 2lh;
 }
 .app.is-mobile .mobile-page-chat .panel.composer-expanded .composer-field textarea {
   padding: var(--ui-space-3);
