@@ -1,4 +1,5 @@
 import ProgressiveAudioPlayer from './ProgressiveAudioPlayer.jsx';
+import { previewLimit } from './useVoicePeaks.js';
 import VoiceBubble, { readVoiceMedia } from './VoiceBubble.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -86,7 +87,7 @@ function CompleteAudioPlayer({ sourceUrl, name, ui, autoPlay = false }) {
   </div>;
 }
 
-function VoiceAttachmentPlayer({ sourceUrl, durationMs, transcript, ui, autoPlay, onDetails, visible = true }) {
+function VoiceAttachmentPlayer({ sourceUrl, durationMs, sizeBytes, timestamp, transcript, ui, autoPlay, onDetails, visible = true }) {
   const player = useRef(null);
   const [media, setMedia] = useState({ duration: 0, position: 0, rate: 1 });
   const [playing, setPlaying] = useState(false);
@@ -128,7 +129,9 @@ function VoiceAttachmentPlayer({ sourceUrl, durationMs, transcript, ui, autoPlay
     }
   }, [sourceUrl]);
   useEffect(() => { if (autoPlay && sourceUrl) void toggle(); }, [autoPlay, sourceUrl, toggle]);
-  return <VoiceBubble ui={ui} transcript={transcript} onDetails={onDetails} {...media} playing={playing}
+  return <VoiceBubble ui={ui} transcript={transcript} onDetails={onDetails} timestamp={timestamp}
+    previewUrl={sizeBytes > 0 && sizeBytes <= previewLimit && durationMs > 0 && durationMs <= 120000 ? sourceUrl : null}
+    {...media} playing={playing}
     duration={media.duration || (Number(durationMs) > 0 ? Number(durationMs) / 1000 : 0)}
     onToggle={sourceUrl ? toggle : undefined}
     onSeek={media.duration > 0 ? seconds => {

@@ -31,37 +31,45 @@ const recording = {
   filename: 'internal-202612140042.ogg', mime_type: 'audio/ogg', semantic_role: 'voice_message', duration_ms: 8000,
 };
 const prompt = 'Could you summarize today’s design decisions and share the next step?';
-const answer = 'We agreed to keep playback inside the conversation. The next step is checking the same controls on a phone.';
+const rich = location.search === '?rich';
+const answer = rich
+  ? '**Meeting** [Notes](https://example.org/notes)\n\n~~~js\nconst day = 2;\n~~~'
+  : 'We agreed to keep playback inside the conversation. The next step is checking the same controls on a phone.';
 const state = {
   sessionId, contextGeneration, historyStatus: 'ready', hasTranscriptSnapshot: true,
   messages: [
     { id: 'prompt', messageRef: 'prompt', role: 'user', content: prompt, sessionId,
       timestamp: '2026-12-14T01:10:00Z', attachments: [recording] },
-    { id: 'answer', messageRef: 'answer', role: 'assistant', kind: 'final', content: answer, sessionId,
+    { id: 'answer', messageRef: 'answer', requestId: 'turn-1', role: 'assistant', kind: 'final', content: answer, sessionId,
       timestamp: '2026-12-14T01:11:00Z' },
   ],
 };
 const stateMap = { alpha: state, beta: { ...state, messages: [] } };
 const ui = { ...WORKBENCH_UI_TEXT.en, ...getChatExperienceText('en'), ...getChatMessageText('en'), chatMessageLocale: 'en' };
-const source = { session_id: sessionId, context_generation: contextGeneration, message_key: 'answer' };
+const source = { session_id: sessionId, context_generation: contextGeneration, message_key: 'request:turn-1' };
 
 function Fixture() {
+  const [theme, setTheme] = useState('dark');
   const layout = useMobileWorkbench();
   const [activeAgent, setActiveAgent] = useState('alpha');
+  const [extra, setExtra] = useState([]);
   const [pane, setPane] = useState('chat');
   const open = id => { setActiveAgent(id); setPane('chat'); };
   window.voiceFixture = {
     open,
+    theme: name => setTheme(name),
+    append: () => setExtra([{ role: 'user', messageRef: 'next', content: 'Next turn', sessionId,
+      timestamp: '2026-12-14T01:12:00Z' }]),
     list: () => setPane('list'),
-    generate: reason => requestSavedSpeech('alpha', answer, reason, 'en', fetch, { connectionId, source }),
+    generate: reason => requestSavedSpeech('alpha', rich ? 'Meeting notes' : answer, reason, 'en', fetch, { connectionId, source }),
   };
-  return <div ref={layout.rootRef} className={'app theme-dark ' + (layout.mobile ? 'is-mobile' : 'is-' + layout.layoutMode)}>
+  return <div ref={layout.rootRef} className={'app theme-' + theme + ' ' + (layout.mobile ? 'is-mobile' : 'is-' + layout.layoutMode)}>
     <div className="workbench-screen">
       <ChatMode agents={agents} sessions={{}} stateMap={stateMap} activeAgentId={activeAgent} visible
         unreadByAgent={{}} language="en" ui={ui} connectionId={connectionId} connectionScope={connectionScope}
         mobile={layout.mobile} regular={layout.regular} mobilePage={pane}
         onActiveAgentChange={open} onMobileBack={() => setPane('list')} onMobilePageChange={setPane}
-        renderAgentPanel={(item, panelProps) => <AgentPanel key={item.id} agent={item} state={stateMap[item.id]}
+        renderAgentPanel={(item, panelProps) => <AgentPanel key={item.id} agent={item} state={item.id === 'alpha' ? { ...state, messages: [...state.messages, ...extra] } : stateMap[item.id]}
           ui={ui} connectionId={connectionId} connectionScope={connectionScope} language="en"
           backendCatalogue={{}} commands={[]} onSend={async () => {}} {...panelProps} />} />
     </div>

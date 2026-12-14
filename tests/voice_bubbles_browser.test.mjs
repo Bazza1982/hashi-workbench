@@ -1,28 +1,66 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { SpeechReadingStore } from '../server/speech_reading_store.js';
+import { handleSpeechJob } from '../server/speech_jobs.js';
+import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { voiceOwners } from '../src/features/chat-panel/voiceReplyOwner.js';
+import { waveform } from '../src/features/chat-panel/useVoicePeaks.js';
 import { chromium, expect } from '@playwright/test';
 import { createVoiceStatusBrowserFixture } from './helpers/voiceStatusBrowserFixture.mjs';
+
+test('legacy voice replies require a unique exact answer in the original session', () => {
+  const original = { role: 'assistant', content: 'A', sessionId: 's', requestId: 'x' };
+  const later = { ...original, requestId: 'y' };
+  const saved = { reason: 'voice_reply', source: { session_id: 's', message_key: '' }, preview: 'A' };
+  assert.equal(voiceOwners([original], [saved], 's').get(original), saved);
+  assert.equal(voiceOwners([original, later], [saved], 's').size, 0);
+  assert.equal(voiceOwners([{ ...original, sessionId: 'other' }], [saved], 's').size, 0);
+  saved.source.message_key = 'request:x';
+  assert.equal(voiceOwners([original, later], [saved], 's').get(original), saved);
+});
+
+test('peaks track the position of audible samples, including a final partial bin', () => {
+  const samples = new Float32Array(101);
+  samples[100] = -.8;
+  const levels = waveform(samples);
+  assert.equal(levels.length, 46);
+  assert.equal(levels[45], 100);
+  assert.ok(levels.slice(0, -1).every(level => level < 10));
+});
 
 const tone = await readFile(new URL('./fixtures/voice-bubble-tone.ogg', import.meta.url));
 const entryPoint = fileURLToPath(new URL('./fixtures/voiceBubbleBrowser.jsx', import.meta.url));
 
-function configure(app, partCount = 1) {
+function configure(app, partCount = 1, store) {
   const records = new Map();
   app.get('/api/transcript/alpha/attachments/prompt/recording', (_req, res) => res.type('audio/ogg').send(tone));
+  if (store) {
+    const jobs = { readingStore: store, jobs: new Map(),
+      dependencies: { registry: { active: () => ({ id: 'fixture-connection' }) } } };
+    app.delete('/api/agents/:agentId/speech/readings/:jobId', (req, res) =>
+      handleSpeechJob(req, res, jobs, 'saved-delete'));
+    app.get('/api/agents/:agent/speech/readings', async (req, res) =>
+      res.json({ ok: true, ...await store.list(req.query.connection_id, req.params.agent) }));
+  }
   app.get('/api/agents/:agent/speech/readings', (req, res) => res.json({
     ok: true, records: [...records.values()].filter(record => record.agent === req.params.agent),
   }));
-  app.post('/api/agents/:agent/speech', (req, res) => {
+  app.post('/api/agents/:agent/speech', async (req, res) => {
     const reading = {
       id: randomUUID(),
       agent: req.params.agent, connection_id: req.body.connection_id, source: req.body.source,
       reason: req.body.reason, state: 'completed', created_at: '2026-12-14T01:10:00Z',
       parts: Array.from({ length: partCount }, (_, index) => ({ index, size_bytes: tone.length, media_type: 'audio/ogg' })),
     };
+    if (store) {
+      const dir = await store.create(reading.connection_id, reading.agent,
+        { ...reading, version: 1, sort_key: reading.created_at });
+      await writeFile(join(dir, '0.ogg'), tone);
+    }
     records.set(reading.id, reading);
     res.status(202).json({ ok: true, protocol: 'speech-parts-v1', job_id: reading.id, reading });
   });
@@ -56,6 +94,8 @@ for (const [name, contextOptions] of [
     const userAudio = user.locator('audio');
     await expect(user.getByRole('button', { name: 'Play audio' })).toBeVisible();
     await expect(user.getByRole('button', { name: 'Text' })).toHaveAttribute('aria-expanded', 'false');
+    const compact = await user.boundingBox();
+    assert.ok(compact.width <= 210 && compact.height <= 60, JSON.stringify(compact));
     await expect(user).not.toContainText('internal-202612140042.ogg');
     assert.equal(await userAudio.getAttribute('src'), null, 'recording remains deferred until Play');
     await user.getByRole('button', { name: 'Play audio' }).click();
@@ -75,6 +115,9 @@ for (const [name, contextOptions] of [
     const response = page.locator('.msg.assistant .voice-bubble');
     const replyAudio = response.locator('audio.msg-voice-player');
     await expect(response).toHaveCount(1);
+    await expect(response.locator('time')).toHaveText(/\d+:\d{2}/);
+    await expect(response.locator('.voice-bubble-wave span')).toHaveCount(46);
+    await expect(page.locator('.reading-history .voice-bubble')).toHaveCount(0);
     await expect.poll(() => replyAudio.evaluate(media => media.currentTime)).toBeGreaterThan(.2);
     await response.getByRole('button', { name: 'Pause audio' }).click();
     await expect.poll(() => replyAudio.evaluate(media => media.paused)).toBe(true);
@@ -83,11 +126,14 @@ for (const [name, contextOptions] of [
     await replySeek.click({ position: { x: track.width / 2, y: track.height / 2 } });
     await expect.poll(() => replyAudio.evaluate(media => media.currentTime)).toBeGreaterThan(3);
     await expect(response.locator('audio[controls]')).toHaveCount(0);
-    await response.getByRole('button', { name: 'Text' }).click();
     await expect(response.getByText('We agreed', { exact: false })).toBeVisible();
-    await response.getByRole('button', { name: 'Text' }).click();
+    await response.getByRole('button', { name: 'Hide text' }).click();
     await expect(response.getByText('We agreed', { exact: false })).toBeHidden();
     await expect(page.locator('[data-reading-fallback]')).toBeEmpty();
+    await page.evaluate(() => window.voiceFixture.append());
+    await expect(page.locator('[data-message-key="next"]')).toBeVisible();
+    await expect(page.locator('[data-message-key="answer"] .voice-bubble')).toHaveCount(1);
+    await expect(page.locator('.reading-history .voice-bubble')).toHaveCount(0);
     const boxes = await page.locator('.voice-bubble:visible').evaluateAll(elements => elements.map(element => {
       const rect = element.getBoundingClientRect();
       const track = element.querySelector('.voice-bubble-track').getBoundingClientRect();
@@ -211,3 +257,173 @@ test('mobile labels the current part and uses its time range across a real segme
     await page.screenshot({ path: join(process.env.WORKBENCH_VOICE_SCREENSHOTS, '616f1efc-voice-multipart-mobile.png') });
   }
 });
+
+test('compact voice controls follow the chat palette in every theme', async t => {
+  const fixture = await createVoiceStatusBrowserFixture({ entryPoint, configure });
+  t.after(() => fixture.close());
+  const browser = await chromium.launch({ executablePath: process.env.WORKBENCH_TEST_CHROMIUM_PATH || undefined });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
+  await page.goto(fixture.base);
+  await page.waitForFunction(() => window.voiceFixture != null);
+  await page.evaluate(() => window.voiceFixture.generate('voice_reply').then(() => null));
+  await expect(page.locator('.msg.assistant .voice-bubble-wave span')).toHaveCount(46);
+  for (const theme of ['dark', 'bright', 'cli', 'apple2', 'nintendo', 'win32', 'atm',
+    'whatsapp', 'wechat', 'telegram', 'teams', 'jp-green']) {
+    await page.evaluate(name => window.voiceFixture.theme(name), theme);
+    await page.waitForSelector('.theme-' + theme);
+    await page.evaluate(() => Promise.all(document.getAnimations()
+      .filter(animation => animation instanceof CSSTransition)
+      .map(animation => animation.finished.catch(() => {}))));
+    const results = await page.locator('.voice-bubble').evaluateAll(nodes => {
+      const ctx = document.createElement('canvas').getContext('2d');
+      function luminance(color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 1, 1);
+        const rgb = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map(value => {
+          const v = value / 255;
+          return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+        });
+        return .2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2];
+      }
+      const contrast = (a, b) => (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+      return nodes.map(node => {
+        const css = getComputedStyle(node);
+        const bg = luminance(css.backgroundColor);
+        const expected = css.getPropertyValue(node.closest('.user') ? '--ui-chat-user-bubble' : '--ui-chat-agent-bubble');
+        const color = selector => luminance(getComputedStyle(node.querySelector(selector)).color);
+        const accent = luminance(getComputedStyle(node.querySelector('.voice-bubble-toggle')).backgroundImage
+          .match(/(?:color|rgb)\([^)]+\)/)[0]);
+        return { palette: bg === luminance(expected), text: contrast(bg, color('.voice-bubble-meta')),
+          icon: contrast(accent, color('.voice-bubble-toggle')), button: contrast(bg, accent),
+          fits: node.querySelector('.voice-bubble-meta').offsetHeight <= 30
+            && node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().right <= innerWidth };
+      });
+    });
+    if (process.env.WORKBENCH_VOICE_SCREENSHOTS) {
+      await page.screenshot({ path: join(process.env.WORKBENCH_VOICE_SCREENSHOTS, 'voice-' + theme + '.png') });
+    }
+    assert.equal(results.length, 2);
+    for (const r of results) assert.ok(r.palette && r.fits && r.text >= 4.5 && r.button >= 3 && r.icon >= 3,
+      theme + JSON.stringify(r));
+  }
+});
+
+for (const touch of [false, true]) {
+  test((touch ? 'long press' : 'right click') + ' deletes only saved reply audio and preserves text after reload', async t => {
+    const root = await mkdtemp(join(tmpdir(), 'wb-voice-delete-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const store = new SpeechReadingStore({ root });
+    const fixture = await createVoiceStatusBrowserFixture({ entryPoint, configure: app => configure(app, 1, store) });
+    t.after(() => fixture.close());
+    const browser = await chromium.launch({ executablePath: process.env.WORKBENCH_TEST_CHROMIUM_PATH || undefined,
+      args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: touch ? 390 : 1280, height: 844 }, isMobile: touch, hasTouch: touch });
+    page.setDefaultTimeout(3500);
+    await page.goto(fixture.base);
+    await page.waitForFunction(() => !!window.voiceFixture);
+    await page.evaluate(() => window.voiceFixture.generate('voice_reply').then(() => null));
+    const bubble = page.locator('.msg.assistant .voice-bubble');
+    const audio = await bubble.locator('audio.msg-voice-player').elementHandle();
+    await expect.poll(() => audio.evaluate(a => a.paused)).toBe(false);
+    const [record] = (await store.list('fixture-connection', 'alpha')).records;
+    const clip = join(store.directory('fixture-connection', 'alpha', record.id), '0.ogg');
+    async function open() {
+      const target = bubble.locator('.voice-bubble-time');
+      if (!touch) await target.click({ button: 'right' });
+      else {
+        const rect = await target.boundingBox();
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart',
+          touchPoints: [{ x: rect.x + 3, y: rect.y + 5 }] });
+        await page.getByRole('menuitem', { name: 'Delete voice' }).waitFor();
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await cdp.detach();
+      }
+    }
+    const remove = page.getByRole('menuitem', { name: 'Delete voice' });
+    await open();
+    page.once('dialog', d => d.dismiss());
+    await remove.click();
+    await expect(bubble).toBeVisible();
+    assert.deepEqual(await readFile(clip), tone);
+    if (!touch) {
+      await page.route('**/speech/readings/' + record.id + '?*', route =>
+        route.request().method() === 'DELETE'
+          ? route.fulfill({ status: 503, json: { ok: false } }) : route.continue());
+      await open();
+      page.once('dialog', d => d.accept());
+      await remove.click();
+      await expect(page.getByRole('alert').filter({ hasText: 'Could not delete' })).toBeVisible();
+      await expect(bubble).toBeVisible();
+      assert.deepEqual(await readFile(clip), tone);
+      assert.equal(await audio.evaluate(a => a.paused), true);
+      await page.unrouteAll();
+      await page.reload();
+      await expect(bubble).toBeVisible();
+    }
+    await open();
+    page.once('dialog', d => d.accept());
+    await remove.click();
+    await expect(bubble).toHaveCount(0);
+    if (touch) assert.equal(await audio.evaluate(a => a.paused), true);
+    await assert.rejects(readFile(clip), { code: 'ENOENT' });
+    await page.reload();
+    await expect(page.locator('[data-message-key="answer"]')).toContainText('We agreed');
+    await expect(page.locator('.msg.user .voice-bubble')).toBeVisible();
+    await expect(bubble).toHaveCount(0);
+  });
+}
+
+for (const mobile of [false, true]) {
+  test('rich reply survives automatic playback, end and replay on ' + (mobile ? 'mobile' : 'desktop'), async t => {
+    const fixture = await createVoiceStatusBrowserFixture({ entryPoint, configure });
+    t.after(() => fixture.close());
+    const browser = await chromium.launch({ executablePath: process.env.WORKBENCH_TEST_CHROMIUM_PATH || undefined,
+      args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: mobile ? 390 : 1280, height: 844 },
+      isMobile: mobile, hasTouch: mobile });
+    page.setDefaultTimeout(3500);
+    // Capture the browser's clipboard payload without touching the host clipboard.
+    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: {
+      async write(items) { window.copied = await (await items[0].getType('text/plain')).text(); },
+      async writeText(text) { window.copied = text; },
+    } }));
+    await page.goto(fixture.base + '?rich');
+    const reply = page.locator('[data-message-key="answer"]');
+    const bubble = reply.locator('.voice-bubble');
+    const audio = bubble.locator('audio.msg-voice-player');
+    async function checkRichText(parent) {
+      await expect(parent.locator('strong')).toHaveText('Meeting');
+      await expect(parent.locator(mobile ? 'button[data-resource-copy]' : 'a[href="https://example.org/notes"]'))
+        .toContainText('Notes');
+      await expect(parent.locator('pre code')).toHaveText('const day = 2;');
+      await page.evaluate(() => { window.copied = ''; });
+      await parent.locator('.chat-code-toolbar button').click();
+      await expect.poll(() => page.evaluate(() => window.copied?.trim())).toBe('const day = 2;');
+      if (mobile) {
+        await parent.locator('button[data-resource-copy]').click();
+        await expect.poll(() => page.evaluate(() => window.copied)).toBe('https://example.org/notes');
+      }
+      await expect(reply.locator('pre')).toHaveCount(1);
+    }
+    await checkRichText(reply);
+    await page.evaluate(() => window.voiceFixture.generate('voice_reply').then(() => null));
+    await expect.poll(() => audio.evaluate(a => !a.paused && a.currentTime > 0)).toBe(true);
+    await checkRichText(bubble);
+    await bubble.locator('.voice-bubble-text-toggle').click();
+    await expect(reply.locator('strong')).toBeHidden();
+    await bubble.locator('.voice-bubble-text-toggle').click();
+    await expect(reply.locator('strong')).toBeVisible();
+    await audio.evaluate(a => { a.currentTime = a.duration - .15; });
+    await expect(bubble.locator('..')).toHaveAttribute('data-speech-state', 'ended');
+    await checkRichText(bubble);
+    await page.reload();
+    await checkRichText(bubble);
+    await bubble.locator('.voice-bubble-toggle').click();
+    await expect.poll(() => audio.evaluate(a => !a.paused && a.currentTime > 0)).toBe(true);
+    await checkRichText(bubble);
+  });
+}

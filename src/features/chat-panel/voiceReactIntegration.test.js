@@ -1039,7 +1039,7 @@ function assertInlineVoiceReply(page) {
   assert.ok(bubble, 'the matching final reply contains the voice bubble');
   assert.match(audio.getAttribute('src'), /^blob:/u);
   assert.equal(audio.controls, false, 'the bubble has one set of playback controls');
-  assert.equal(bubble.querySelector('.voice-bubble-transcript')?.hidden, true);
+  assert.equal(bubble.querySelector('.voice-bubble-transcript')?.hidden, false);
   assert.equal(bubble.querySelector('.reading-actions'), null);
 }
 

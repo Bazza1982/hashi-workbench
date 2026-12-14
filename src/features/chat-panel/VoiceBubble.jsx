@@ -1,9 +1,8 @@
 import { useId, useState } from 'react';
 import { getChatMessageText } from './chatMessageText.js';
+import { useVoicePeaks } from './useVoicePeaks.js';
 import './voice-bubble.css';
 
-const levels = [20, 36, 56, 32, 72, 94, 58, 82, 45, 28, 46, 72, 91, 64, 34, 56,
-  76, 52, 25, 42, 68, 88, 75, 46, 28, 61, 83, 59, 37, 66, 48, 24];
 const rates = [1, 1.5, 2];
 
 function clock(value) {
@@ -19,11 +18,15 @@ export function readVoiceMedia(audio) {
   };
 }
 
-export default function VoiceBubble({ ui, transcript, busy = false, playing = false, onToggle,
+export default function VoiceBubble({ ui, transcript, timestamp, previewUrl, reading, expandedInitially = false, busy = false, playing = false, onToggle,
   duration = 0, position = 0, partNumber, partCount, rate = 1, onSeek, onRate, onDetails, status, children }) {
   const labels = getChatMessageText(ui.chatMessageLocale);
   const transcriptId = useId();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(expandedInitially);
+  const [waveRef, preview] = useVoicePeaks(previewUrl, reading);
+  const levels = preview?.levels || [];
+  const length = duration || preview?.duration;
+  const total = length ? clock(Math.max(1, Math.round(length))) : '–:––';
   const progress = duration ? Math.min(1, position / duration) : 0;
   const partLabel = partNumber
     ? (partCount ? labels.chatAudioPartOf : labels.chatAudioPart)
@@ -31,7 +34,11 @@ export default function VoiceBubble({ ui, transcript, busy = false, playing = fa
     : '';
   const seekLabel = partLabel ? labels.chatAudioPosition + ' · ' + partLabel : labels.chatAudioPosition;
 
-  return <div className="voice-bubble">
+  const showRate = onRate && (playing || position > 0 || rate !== 1);
+  const compactWidth = Math.min(280, 178 + Math.round(length || 0) * 3);
+  const width = (expanded && transcript) || partLabel ? 280 : Math.max(compactWidth, showRate ? 240 : 0);
+
+  return <div className="voice-bubble" style={{ '--voice-width': width + 'px' }}>
     <button className="voice-bubble-toggle" type="button" onClick={onToggle} disabled={busy || !onToggle}
       aria-label={playing ? labels.chatAudioPause : labels.chatAudioPlay}>
       <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
@@ -40,7 +47,7 @@ export default function VoiceBubble({ ui, transcript, busy = false, playing = fa
     </button>
     <div className="voice-bubble-main">
       <div className="voice-bubble-track">
-        <div className="voice-bubble-wave" aria-hidden="true">
+        <div ref={waveRef} className="voice-bubble-wave" style={{ '--played': progress * 100 + '%' }} aria-hidden="true">
           {levels.map((level, index) => <span key={index} className={(index + 1) / levels.length <= progress ? 'is-played' : ''}
             style={{ '--voice-bar-height': level + '%' }} />)}
         </div>
@@ -49,14 +56,15 @@ export default function VoiceBubble({ ui, transcript, busy = false, playing = fa
           aria-valuetext={clock(position)} onInput={event => onSeek(event.currentTarget.valueAsNumber)} /> : null}
       </div>
       <div className="voice-bubble-meta">
-        <span className="voice-bubble-time">{partLabel ? partLabel + ' · ' : ''}{clock(position)}{duration > 0 ? ' / ' + clock(Math.round(duration)) : ''}</span>
-        <button className="voice-bubble-rate" type="button" disabled={!onRate}
+        <span className="voice-bubble-time">{partLabel ? partLabel + ' · ' : ''}{position || playing ? clock(position) + ' / ' : ''}{total}</span>
+        {showRate ? <button className="voice-bubble-rate" type="button"
           aria-label={labels.chatAudioSpeed + ' ' + rate + '×'}
-          onClick={() => onRate(rates[(rates.indexOf(rate) + 1) % rates.length])}>{rate}×</button>
+          onClick={() => onRate(rates[(rates.indexOf(rate) + 1) % rates.length])}>{rate}×</button> : null}
         {onDetails ? <button type="button" className="voice-bubble-details" aria-label={labels.chatAudioDetails}
           onClick={onDetails}>…</button> : null}
         {transcript ? <button type="button" className="voice-bubble-text-toggle" aria-controls={transcriptId}
-          aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{labels.chatAudioTranscript}</button> : null}
+          aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? labels.chatAudioCollapse : labels.chatAudioTranscript}</button> : null}
+        {timestamp}
       </div>
     </div>
     {transcript ? <div id={transcriptId} className="voice-bubble-transcript" hidden={!expanded}>{transcript}</div> : null}
