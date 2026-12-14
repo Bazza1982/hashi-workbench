@@ -8,6 +8,8 @@ import {
   connectionRouteVerified,
   mergeProbeStatus,
 } from './hashiConnectionPresentation.js';
+import { peerConnectivityText } from './peerConnectivityText.js';
+import { peerConnectivityDetail, peerConnectivityStatus } from './peerConnectivityPresentation.js';
 import './remote-diagnostics.css';
 
 async function postJson(path, body) {
@@ -57,8 +59,30 @@ export function remoteDiagnosticsTargetKey(connection) {
  * confirmed diagnosis contains a firewall fault the existing repair action
  * can actually fix; everything else is reported honestly.
  */
-export default function HashiRemoteDiagnostics({ connections = [], activeConnectionId = '', ui = {} }) {
+export default function HashiRemoteDiagnostics({
+  connections = [], activeConnectionId = '', ui = {}, language, connectivityRefresh, connectivityVisible = true,
+}) {
   const [open, setOpen] = useState(false);
+  const [peerSnapshot, setPeerSnapshot] = useState(null);
+
+  // Use the shell's existing system refresh cadence only while this panel is
+  // visible. This read shows Remote's last status and never runs diagnostics.
+  useEffect(() => {
+    if (!open || !connectivityVisible || connectivityRefresh === undefined || document.hidden) {
+      setPeerSnapshot(null);
+      return undefined;
+    }
+    const controller = new AbortController();
+    void fetch('/api/hashi/connectivity', { cache: 'no-store', signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(snapshot => {
+        if (controller.signal.aborted) return;
+        setPeerSnapshot(snapshot?.schema_version === 1 && snapshot.available === true && Array.isArray(snapshot.peers)
+          ? { activeConnectionId, peers: snapshot.peers } : null);
+      })
+      .catch(() => { if (!controller.signal.aborted) setPeerSnapshot(null); });
+    return () => controller.abort();
+  }, [open, connectivityVisible, connectivityRefresh, activeConnectionId]);
   const [selectedKey, setSelectedKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [diagnostics, setDiagnostics] = useState(null);
@@ -113,6 +137,11 @@ export default function HashiRemoteDiagnostics({ connections = [], activeConnect
     setRecheckSnapshot(null);
   }, [connections]);
   const selected = list.find((item) => remoteDiagnosticsTargetKey(item) === selectedKey) || null;
+  const peerText = peerConnectivityText(language);
+  const peers = peerSnapshot?.activeConnectionId === activeConnectionId ? peerSnapshot.peers : [];
+  const peerFor = connection => connection?.enabled === false ? null : peers.find(peer => peer.instance_id === connection?.id);
+  const peerDetail = peerConnectivityDetail(peerFor(selected), peerText, id =>
+    backendConnectionDisplayName(list.find(item => item.id === id) || { id }));
 
   const resetPayload = useCallback(() => {
     setDiagnostics(null);
@@ -502,7 +531,8 @@ export default function HashiRemoteDiagnostics({ connections = [], activeConnect
           onClick={() => selectTarget(item)}
         >
           <span className="hashi-diagnostics-target-name">{backendConnectionDisplayName(item)}</span>
-          <span className="hashi-diagnostics-target-status">{backendConnectionStatusText(item, ui)}</span>
+          <span className="hashi-diagnostics-target-status">{peerConnectivityStatus(peerFor(item), peerText)
+            || backendConnectionStatusText(item, ui)}</span>
         </button>
         {isBackend ? null : (
           <button
@@ -562,6 +592,14 @@ export default function HashiRemoteDiagnostics({ connections = [], activeConnect
             <button type="button" onClick={() => setOpen(false)}>{ui.remoteDiagnosticsClose}</button>
           </header>
 
+          {peerDetail ? (
+            <div className="hashi-peer-detail" role="status">
+              {peerDetail.direction ? <strong>{peerDetail.direction} · {peerDetail.affected}</strong> : null}
+              {peerDetail.reason ? <span>{peerDetail.reason} {peerDetail.action}</span> : null}
+              {peerDetail.recovery ? <span>{peerDetail.recovery}</span> : null}
+            </div>
+          ) : null}
+
           {list.length > 0 ? (
             <div className="hashi-diagnostics-targets" role="group" aria-label={ui.remoteDiagnosticsSelectTarget}>
               {liveTargets.map(renderTarget)}
@@ -591,6 +629,7 @@ export default function HashiRemoteDiagnostics({ connections = [], activeConnect
               {ui.remoteDiagnosticsNoConnectionsHint}
             </p>
           )}
+
 
           {busy ? <p className="hashi-diagnostics-note" role="status">{ui.remoteDiagnosticsRun}</p> : null}
           {error ? <p className="hashi-diagnostics-note is-error" role="alert">{error}</p> : null}

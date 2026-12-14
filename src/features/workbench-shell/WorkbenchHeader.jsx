@@ -109,6 +109,9 @@ export default function WorkbenchHeader({
   const diagnostics=<HashiRemoteDiagnostics
     connections={hashi?.connections}
     activeConnectionId={hashi?.active_connection || ''}
+    connectivityRefresh={system ?? null}
+    connectivityVisible={!hidden}
+    language={language}
     ui={ui}
   />;
   return (

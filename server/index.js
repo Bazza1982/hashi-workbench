@@ -157,6 +157,7 @@ import {
 } from './hashi_connections.js';
 import { ScopedEpochCache, scopedEpochTarget } from './scoped_epoch_cache.js';
 import { createHashiSharedTokenRouter } from './hashi_shared_token_routes.js';
+import { readPeerConnectivity } from './hashi_peer_connectivity.js';
 import { HashiAutoDiscovery, autoDiscoveryEnabled } from './hashi_auto_discovery.js';
 import { HashiSseBridge } from './hashi_sse_bridge.js';
 import {
@@ -2234,6 +2235,11 @@ app.use('/api/hashi/shared-token', createHashiSharedTokenRouter({
   registry: hashiConnections,
   gateway: hashiGateway,
 }));
+
+app.get('/api/hashi/connectivity', async (_req, res) => {
+  const snapshot = await readPeerConnectivity({ registry: hashiConnections });
+  res.set('Cache-Control', 'private, no-store').json(snapshot);
+});
 
 app.get('/api/hashi/connections', async (req, res) => {
   try {
