@@ -60,7 +60,7 @@ async function settings(t, mobile, respond) {
   });
   await page.goto(server.base + (mobile ? '/?mobile=1' : '/'));
   await page.getByTestId(mobile ? 'control-panel-menu-system' : 'control-panel-system-entry').click();
-  const panel = page.getByRole('region', { name: 'Memory portability' });
+  const panel = page.getByRole('region', { name: 'Memory Portability' });
   await expect(panel).toBeVisible();
   return { page, panel, requests, errors };
 }
@@ -85,7 +85,7 @@ test('desktop Settings previews, downloads and copies the same explicitly scoped
   const raw = JSON.stringify(exportBody, null, 2) + '\n';
   const { page, panel, requests, errors } = await settings(t, false, route =>
     route.fulfill({ contentType: 'application/json', body: raw }));
-  await panel.getByRole('button', { name: 'Export memory' }).click();
+  await panel.getByRole('button', { name: 'Export Memory' }).click();
   await panel.getByRole('button', { name: 'Preview export' }).click();
   await expect(panel.getByRole('heading', { name: 'Export preview' })).toBeVisible();
   assert.equal(requests[0].url.searchParams.get('download'), '1');
@@ -94,6 +94,7 @@ test('desktop Settings previews, downloads and copies the same explicitly scoped
   await expect(panel.getByText('wiki/old draft.md', { exact: false })).toBeVisible();
 
   await panel.getByText('Advanced export scope').click();
+  await expect(panel.getByText('HCC is a temporary context cache', { exact: false })).toBeVisible();
   await panel.getByLabel('Include Agent persona').check();
   await expect(panel.getByRole('button', { name: 'Download JSON' })).toHaveCount(0);
   await panel.getByRole('button', { name: 'Preview export' }).click();
@@ -102,8 +103,8 @@ test('desktop Settings previews, downloads and copies the same explicitly scoped
   await panel.getByText('Advanced export scope').click();
   await panel.getByText('Review export text').click();
   await checkViewport(page, panel, [1280, 900]);
-  await capture(page, panel.getByRole('heading', { name: 'Memory portability' }), 'pcm-settings-desktop-1280x900.png', 'start');
-  await panel.getByRole('button', { name: 'Copy as text' }).click();
+  await capture(page, panel.getByRole('heading', { name: 'Memory Portability' }), 'pcm-settings-desktop-1280x900.png', 'start');
+  await panel.getByRole('button', { name: 'Copy as Text' }).click();
   await expect(panel.getByText('Copied to clipboard.')).toBeVisible();
   assert.equal(await page.evaluate(() => window.fixtureClipboard), exportBody.messages[0].content);
   const [download] = await Promise.all([
@@ -146,6 +147,9 @@ test('mobile Settings previews paste, fences target and input, and reports appli
   await expect(result.getByText('Imported', { exact: true })).toBeVisible();
   await expect(result.getByText('Duplicates', { exact: true })).toBeVisible();
   await expect(result.getByText('Blocked', { exact: true })).toBeVisible();
+  await panel.getByText('Review details').click();
+  await expect(panel.getByText('Project preferences')).toBeVisible();
+  await expect(panel.getByText('Already in memory')).toBeVisible();
   assert.match(requests[2].url.pathname, /\/agents\/rio\/pcm\/exchange\/import$/);
   assert.deepEqual(requests[2].body, {
     content: 'Other workspace context', expected_revision: 'reviewed-revision', plan_token: 'reviewed-plan',
@@ -177,5 +181,21 @@ test('Settings carries file bytes and reports stale preview and 413 without a co
   await panel.getByRole('button', { name: 'Confirm import' }).click();
   await expect(panel.getByRole('alert')).toContainText('Preview again');
   await expect(panel.getByRole('heading', { name: 'Import result' })).toHaveCount(0);
+  assert.deepEqual(errors, []);
+});
+
+
+test('Settings accepts a Markdown file and previews its unchanged bytes', async t => {
+  const { panel, requests, errors } = await settings(t, false, route => route.fulfill({ json: plan }));
+  await expect(panel.getByText('Bring your memory. Take it with you.', { exact: true })).toBeVisible();
+  const picker = panel.locator('input[type=file]');
+  await expect(picker).toHaveAttribute('accept', '.json,.zip,.md,.txt');
+  const bytes = Buffer.from('# Project notes\n\n- Review on Tuesday.\n', 'utf8');
+  await picker.setInputFiles({ name: 'project.md', mimeType: 'text/markdown', buffer: bytes });
+  await panel.getByRole('button', { name: 'Preview import' }).click();
+  await expect(panel.getByRole('heading', { name: 'Import preview' })).toBeVisible();
+  assert.deepEqual(requests.map(request => request.body), [
+    { filename: 'project.md', data_base64: bytes.toString('base64') },
+  ]);
   assert.deepEqual(errors, []);
 });

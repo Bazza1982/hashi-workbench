@@ -102,8 +102,19 @@
   background: var(--ui-surface-panel);
 }
 
+.pcm-exchange-result [role="status"] {
+  display: grid;
+  gap: 8px;
+}
+
 .pcm-exchange summary {
   cursor: pointer;
+}
+
+.pcm-exchange-scope .pcm-exchange-hcc-note {
+  margin-block-start: 8px;
+  color: var(--ui-text-secondary);
+  font-size: 0.83rem;
 }
 
 .pcm-exchange-scope label {

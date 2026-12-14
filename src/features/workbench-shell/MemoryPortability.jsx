@@ -23,13 +23,13 @@ function Totals({ entries }) {
   ))}</dl>;
 }
 
-function ImportDetails({ plan, text }) {
+function ImportDetails({ plan, text, showTotals = true }) {
   const additions = new Map(plan.additions.map(item => [item.index, item.text]));
   const labels = { add: text.toAdd, duplicate: text.duplicate, conflict: text.conflict, blocked: text.blocked };
   const reasons = { already_in_memory: text.already, external_instructions_not_applied: text.instruction };
   const notes = [...(plan.origin_notes || [])];
   return <>
-    <Totals entries={PCM_PREVIEW_ACTIONS.map(key => [key, labels[key], plan.counts[key]])} />
+    {showTotals ? <Totals entries={PCM_PREVIEW_ACTIONS.map(key => [key, labels[key], plan.counts[key]])} /> : null}
     <details>
       <summary>{text.details}</summary>
       <ol className="pcm-exchange-list">
@@ -47,16 +47,24 @@ function ImportDetails({ plan, text }) {
   </>;
 }
 
-function ImportResult({ result, text }) {
+function ImportResult({ receipt, text }) {
+  const { result, plan } = receipt;
   const entries = [['applied', text.applied, result.applied],
     ['duplicate', text.duplicate, result.duplicates], ['blocked', text.blocked, result.blocked]];
   for (const [key, label] of [['skipped', text.skipped], ['conflicts', text.conflict], ['failed', text.failed]]) {
     const value = result[key];
     if (Array.isArray(value) || Number.isSafeInteger(value)) entries.push([key, label, Array.isArray(value) ? value.length : value]);
   }
-  return <div className="pcm-exchange-result" role="status">
-    <h4>{text.result}</h4>
-    <Totals entries={entries} />
+  // HASHI applies this verified plan atomically. Only associate the reviewed
+  // entries with the receipt when its confirmed totals match that plan.
+  const confirmedPlan = result.applied === plan.counts.add
+    && result.duplicates === plan.counts.duplicate
+    && result.blocked === plan.counts.blocked
+    && plan.counts.conflict === 0
+    && entries.slice(3).every(([, , value]) => value === 0);
+  return <div className="pcm-exchange-result">
+    <div role="status"><h4>{text.result}</h4><Totals entries={entries} /></div>
+    {confirmedPlan ? <ImportDetails plan={plan} text={text} showTotals={false} /> : null}
   </div>;
 }
 
@@ -124,10 +132,11 @@ function ExchangeForm({ target, mode, text, setOperationBusy }) {
   });
 
   const confirmImport = () => run('import', async signal => {
-    const body = pcmConfirmation(preview.plan, preview.input);
+    const { plan, input } = preview;
+    const body = pcmConfirmation(plan, input);
     setPreview(null);
     const result = await requestPcmExchange(target, 'import', { body, signal });
-    if (!signal.aborted) setResult(result);
+    if (!signal.aborted) setResult({ result, plan });
   });
 
   const previewExport = () => run('export', async signal => {
@@ -152,7 +161,7 @@ function ExchangeForm({ target, mode, text, setOperationBusy }) {
             aria-describedby={id + '-file-hint'} onClick={() => fileInput.current?.click()}>{text.file}</button>
         </div>
         <small id={id + '-file-hint'}>{text.drop}</small>
-        <input ref={fileInput} type="file" accept=".json,.txt,.zip" hidden disabled={busy}
+        <input ref={fileInput} type="file" accept=".json,.zip,.md,.txt" hidden disabled={busy}
           onChange={event => chooseFile(event.currentTarget.files[0])} />
         {file ? <div className="pcm-exchange-actions">
           <span>{file.name}</span>
@@ -181,7 +190,7 @@ function ExchangeForm({ target, mode, text, setOperationBusy }) {
         {preview.plan.counts.add > 0 ? <button type="button" data-ui-variant="primary" disabled={busy}
           onClick={confirmImport}>{text.confirm}</button> : <p>{text.noAdd}</p>}
       </div> : null}
-      {result ? <ImportResult result={result} text={text} /> : null}
+      {result ? <ImportResult receipt={result} text={text} /> : null}
     </> : <>
       <p>{text.defaultScope}</p>
       <details className="pcm-exchange-scope">
@@ -190,6 +199,7 @@ function ExchangeForm({ target, mode, text, setOperationBusy }) {
           onChange={event => toggleInclude('persona', event.currentTarget.checked)} />{text.persona}</label>
         <label><input type="checkbox" checked={include.includes('system')} disabled={busy}
           onChange={event => toggleInclude('system', event.currentTarget.checked)} />{text.system}</label>
+        <p className="pcm-exchange-hcc-note">{text.hccUnavailable}</p>
       </details>
       <div className="pcm-exchange-actions">
         <button type="button" data-ui-variant="secondary" disabled={busy}
@@ -243,6 +253,7 @@ export default function MemoryPortability({
   return <section className="pcm-exchange" aria-labelledby={titleId}>
     <header className="pcm-exchange-heading">
       <h3 id={titleId}>{text.title}</h3>
+      <p>{text.subtitle}</p>
       {instanceLabel || connectionId ? <p>{text.instance} · <strong>{instanceLabel || connectionId}</strong></p> : null}
     </header>
     {target && !disabled ? <>
