@@ -249,7 +249,8 @@ for (const engine of engines) {
     outage.recover();
     await edit(a, 'Recovered draft');
     await saved(scope, 'Recovered draft');
-    await expect(a.locator('.composer-draft-status')).not.toContainText('Could not save this draft');
+    const saveWarning = a.locator('.composer-draft-status').filter({ hasText: 'Could not save this draft' });
+    await expect(saveWarning).toHaveCount(0);
   });
   test(engine + ': long offline draft survives reopening and reconnect', { timeout: 45_000 }, async t => {
     const { a, b, context, scope, url, errors } = await tabs(t, engine);
