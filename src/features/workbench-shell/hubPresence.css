@@ -8,7 +8,7 @@
   padding: 20vh 1.5rem 1.5rem;
   border: none;
   color: var(--ui-text, CanvasText);
-  background: var(--ui-bg, Canvas);
+  background: var(--ui-surface-app, Canvas);
   text-align: center;
   line-height: 1.6;
 }

@@ -178,6 +178,7 @@ test('no stylesheet reads a custom property nothing defines', () => {
     '--mobile-viewport-height', '--mobile-viewport-top', '--total-scale-factor',
     '--viewer-height', '--viewer-left', '--viewer-top', '--viewer-width',
     '--wb-chat-panel-left-track', '--wb-chat-panel-right-track',
+    '--played', '--voice-width',
   ]);
   const stylesheets = [];
   const walk = (directory) => {

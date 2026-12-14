@@ -3,6 +3,7 @@ import { createBrowserCorrelationId } from '../../browserId.js';
 import { browserPageStatus } from './browserPageStatus.js';
 import { simpleSettingsText } from './simpleSettingsText.js';
 import { simpleRequest } from './simpleUpgradeApi.js';
+import MemoryPortability from '../workbench-shell/MemoryPortability.jsx';
 function settingsRequestId() {
   return createBrowserCorrelationId('settings');
 }
@@ -887,6 +888,7 @@ export default function SimpleSettings({
   connections = [],
   activeConnection,
   agentId,
+  memoryAgents,
 
   commands = [],
   onRunCommand,
@@ -915,7 +917,12 @@ export default function SimpleSettings({
     );
   }
   else if (page === 'autonomy-risk') content = <ActivityPage copy={copy} connections={connections} activeConnection={activeConnection} activeAgentId={agentId} />;
-  else if (page === 'privacy') content = <PrivacyPage copy={copy} connections={connections} activeConnection={activeConnection} activeAgentId={agentId} />;
+  else if (page === 'privacy') content = <>
+    {memoryAgents ? <MemoryPortability language={locale} agents={memoryAgents} activeAgentId={agentId}
+      connectionId={activeConnection?.id} connectionScope={activeConnection?.remote_url}
+      instanceLabel={connectionLabel} disabled={busy} /> : null}
+    <PrivacyPage copy={copy} connections={connections} activeConnection={activeConnection} activeAgentId={agentId} />
+  </>;
 
   else if (page === 'personalisation') content = <PersonalisationPage copy={copy} theme={theme} onThemeChange={onThemeChange} language={language} onLanguageChange={onLanguageChange} />;
   else if (page === 'browser') content = <BrowserPage copy={copy} busy={busy} desktop={desktop} browserUnavailableReason={browserUnavailableReason} onOpenBrowser={onOpenBrowser} onDesktopAction={onDesktopAction} />;

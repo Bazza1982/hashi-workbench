@@ -480,6 +480,7 @@ export default function App() {
               <SystemSettings language={language} refreshMode={refreshMode}
                 connectionId={displayConnectionId} connectionScope={displayScope}
                 readOnly={offlineMode}
+                memoryTarget={{ agents: displayAgents, activeAgentId: displayActiveAgentId, instanceLabel, disabled: hashiSelecting }}
                 hubManaged={isHubManaged}
                 onRefreshModeChange={setRefreshMode}
                 onCatalogueRefresh={offlineMode ? null : refreshAgents}

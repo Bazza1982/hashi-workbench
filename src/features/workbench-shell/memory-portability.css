@@ -1,0 +1,197 @@
+.pcm-exchange {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface-card);
+  color: var(--ui-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.pcm-exchange h3,
+.pcm-exchange h4,
+.pcm-exchange p,
+.pcm-exchange ul {
+  margin: 0;
+}
+
+.pcm-exchange-heading {
+  display: grid;
+  gap: 4px;
+}
+
+.pcm-exchange-heading h3 {
+  font-size: 1rem;
+}
+
+.pcm-exchange-heading p,
+.pcm-exchange small,
+.pcm-exchange-result dt {
+  color: var(--ui-text-secondary);
+  font-size: 0.83rem;
+}
+
+.pcm-exchange-tabs,
+.pcm-exchange-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.pcm-exchange-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pcm-exchange-tabs > button {
+  padding-inline: 8px;
+}
+
+.pcm-exchange-tabs > button[aria-pressed="true"] {
+  box-shadow: inset 0 -2px var(--ui-brand-primary);
+}
+
+.pcm-exchange button {
+  min-width: 0;
+  white-space: normal;
+}
+
+.pcm-exchange-field,
+.pcm-exchange-form,
+.pcm-exchange-result,
+.pcm-exchange-drop {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pcm-exchange-form,
+.pcm-exchange-result {
+  gap: 12px;
+}
+
+.pcm-exchange-field > select,
+.pcm-exchange-form textarea {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  font: inherit;
+}
+
+.pcm-exchange-form textarea {
+  resize: vertical;
+  min-height: 5rem;
+}
+
+.pcm-exchange-drop,
+.pcm-exchange-result {
+  border: 1px solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-control);
+  padding: 12px;
+}
+
+.pcm-exchange-drop {
+  border-style: dashed;
+}
+
+.pcm-exchange-result {
+  background: var(--ui-surface-panel);
+}
+
+.pcm-exchange-result [role="status"] {
+  display: grid;
+  gap: 8px;
+}
+
+.pcm-exchange summary {
+  cursor: pointer;
+}
+
+.pcm-exchange-scope .pcm-exchange-hcc-note {
+  margin-block-start: 8px;
+  color: var(--ui-text-secondary);
+  font-size: 0.83rem;
+}
+
+.pcm-exchange-scope label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-block-start: 8px;
+}
+
+.pcm-exchange-guide ul,
+.pcm-exchange-notes {
+  padding-inline-start: 20px;
+  line-height: 1.45;
+}
+
+.pcm-exchange-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.25rem, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+
+.pcm-exchange-totals > div {
+  display: grid;
+  gap: 3px;
+  padding: 6px 8px;
+  border: 1px solid var(--ui-border-normal);
+  border-radius: var(--ui-radius-control);
+}
+
+.pcm-exchange-totals dd {
+  margin: 0;
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.pcm-exchange-list {
+  max-height: 20rem;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding-inline-start: 22px;
+}
+
+.pcm-exchange-list li {
+  margin-block: 6px;
+}
+
+.pcm-exchange-list li > span,
+.pcm-exchange-list li > small {
+  display: block;
+}
+
+.pcm-exchange-list pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 6px 0;
+  margin: 0;
+  font: inherit;
+}
+
+.pcm-exchange-error {
+  color: var(--ui-status-danger);
+}
+
+@media (max-width: 440px) {
+  .pcm-exchange { gap: 10px; padding: 10px; }
+  .pcm-exchange-form { gap: 9px; }
+
+  .pcm-exchange button,
+  .pcm-exchange select {
+    min-height: 40px;
+  }
+
+  .pcm-exchange input,
+  .pcm-exchange textarea,
+  .pcm-exchange select {
+    font-size: 16px;
+  }
+}
