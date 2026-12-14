@@ -1855,7 +1855,10 @@ export function AgentPanel({
   // One action on the right, never two: while a reply is in flight the stop
   // button is the only action, so the microphone and the send arrow retreat.
   const replyInFlight = Boolean(activeRequestId || state.isTyping);
-  const voiceInputBlocked = Boolean(requestCancelling || replyInFlight);
+  // A reply in flight must never take the recorder away: cutting capture, dropping
+  // a retained take or blocking its retry would lose the person's own speech.
+  // Only a request that is being cancelled stops voice input.
+  const voiceInputBlocked = Boolean(requestCancelling);
   const pathPolicyKey = `${connectionId || ''}:${connectionScope || ''}`;
   const [pathPolicy, setPathPolicy] = useState(null);
   const [pathPolicyRetryTick, setPathPolicyRetryTick] = useState(0);
@@ -1952,6 +1955,17 @@ export function AgentPanel({
     contextGeneration: state.contextGeneration, connectionId, enabled: voiceEnabled,
     confirmationEnabled: voiceConfirmationEnabled, onSend: sendVoiceWithDraft });
   const voiceBusy = ['permission_pending', 'recording', 'stopping', 'uploading', 'confirming', 'discarding'].includes(voice.state.phase);
+  // A typed turn (or attachment) queues while the Agent works; a take in progress
+  // keeps its own control; only when there is nothing else to send does the stop
+  // button take the single action slot.
+  const composerHasTurn = Boolean(input.trim()) || attachments.length > 0;
+  const composerVoiceReady = Boolean(!historyReadOnly && onSendVoice && !voiceInputBlocked);
+  // The microphone stays the entry point even while the Agent works; the stop
+  // button only takes the row when there is no typed turn to queue and no take
+  // to finish, so it never replaces the voice entry point.
+  const composerVoiceSlot = !composerHasTurn && composerVoiceReady;
+  const composerSendSlot = composerHasTurn || (!composerVoiceReady && !replyInFlight);
+  const composerStopSlot = Boolean(replyInFlight && !composerHasTurn && !voiceBusy);
   // The attachment menu closes before a call entry answers, so a busy refusal is
   // kept here, on the composer, instead of inside the menu that just went away.
   const [callEntryNote, setCallEntryNote] = useState('');
@@ -3555,32 +3569,68 @@ export function AgentPanel({
           >
             <ComposerIcon name="send" />
           </button>
-        </> : replyInFlight ? null : !historyReadOnly && onSendVoice && !input.trim() && !attachments.length && !voiceInputBlocked ? (
-          <VoiceRecorderButton voice={voice} locale={ui.chatMessageLocale} disabled={!voiceEnabled} />
-        ) : <button
-          className={`send ${sendSuccess ? 'success' : ''}`}
-          data-ui-variant="primary"
-          onPointerDown={beginSendPress}
-          onClick={send}
-          disabled={historyReadOnly || requestCancelling || attachmentPending || !agent.online}
-          aria-label={mobileComposer ? ui.send : undefined}
-          title={mobileComposer ? ui.send : undefined}
-        >
-          {mobileComposer ? <ComposerIcon name="send" /> : ui.send}
-        </button>}
-        {!historyReadOnly && (activeRequestId || state.isTyping) ? (
-          <button
-            type="button"
-            className="stop-chat-request"
-            data-ui-variant="danger"
-            onClick={() => void stop()}
-            disabled={Boolean(state.cancellingRequest)}
-            aria-label={mobileComposer ? (state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest) : undefined}
-            title={mobileComposer ? (state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest) : undefined}
-          >
-            {mobileComposer ? <ComposerIcon name="stop" /> : (state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest)}
-          </button>
-        ) : null}
+        </> : composerExpanded ? (
+          <>
+            {!historyReadOnly && onSendVoice && !voiceInputBlocked ? (
+              <VoiceRecorderButton voice={voice} locale={ui.chatMessageLocale} disabled={!voiceEnabled} />
+            ) : null}
+              <button
+                className={`send ${sendSuccess ? 'success' : ''}`}
+                data-ui-variant="primary"
+                onPointerDown={beginSendPress}
+                onClick={send}
+                disabled={historyReadOnly || requestCancelling || attachmentPending || !agent.online}
+                aria-label={mobileComposer ? ui.send : undefined}
+                title={mobileComposer ? ui.send : undefined}
+              >
+                {mobileComposer ? <ComposerIcon name="send" /> : ui.send}
+              </button>
+            {replyInFlight ? (
+              <button
+                type="button"
+                className="stop-chat-request"
+                data-ui-variant="danger"
+                onClick={() => void stop()}
+                disabled={Boolean(state.cancellingRequest)}
+                aria-label={mobileComposer ? (state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest) : undefined}
+                title={mobileComposer ? (state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest) : undefined}
+              >
+                {mobileComposer ? <ComposerIcon name="stop" /> : (state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest)}
+              </button>
+            ) : null}
+          </>
+        ) : (
+          <>
+            {composerVoiceSlot ? (
+              <VoiceRecorderButton voice={voice} locale={ui.chatMessageLocale} disabled={!voiceEnabled} />
+            ) : composerSendSlot ? (
+              <button
+                className={`send ${sendSuccess ? 'success' : ''}`}
+                data-ui-variant="primary"
+                onPointerDown={beginSendPress}
+                onClick={send}
+                disabled={historyReadOnly || requestCancelling || attachmentPending || !agent.online}
+                aria-label={mobileComposer ? ui.send : undefined}
+                title={mobileComposer ? ui.send : undefined}
+              >
+                {mobileComposer ? <ComposerIcon name="send" /> : ui.send}
+              </button>
+            ) : null}
+            {composerStopSlot ? (
+              <button
+                type="button"
+                className="stop-chat-request"
+                data-ui-variant="danger"
+                onClick={() => void stop()}
+                disabled={Boolean(state.cancellingRequest)}
+                aria-label={mobileComposer ? (state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest) : undefined}
+                title={mobileComposer ? (state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest) : undefined}
+              >
+                {mobileComposer ? <ComposerIcon name="stop" /> : (state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest)}
+              </button>
+            ) : null}
+          </>
+        )}
       </div> : null}
     </section>
   );
