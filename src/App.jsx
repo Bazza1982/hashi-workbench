@@ -17,6 +17,7 @@ import AnnouncementEditor from './features/announcements/AnnouncementEditor.jsx'
 import { useAnnouncementBoard } from './features/announcements/useAnnouncementBoard.js';
 import { rebootOperationNeedsObservation } from './features/workbench-runtime/rebootOperationObserver.js';
 import { rebootRemoteCatchUpProblem } from './features/workbench-runtime/rebootOperationPolicy.js';
+import HubPresence from './features/workbench-shell/HubPresence.jsx';
 import WorkbenchHeader, { SystemSettings } from './features/workbench-shell/WorkbenchHeader.jsx';
 import useChatPanelLayout from './features/chat-mode/useChatPanelLayout.js';
 import InstanceRestartActions from './features/workbench-shell/InstanceRestartActions.jsx';
@@ -319,6 +320,7 @@ export default function App() {
       data-nav-direction={navigationMotion.direction} data-nav-kind={navigationMotion.kind}
       data-nav-sequence={navigationMotion.sequence} dir={language === 'ar' ? 'rtl' : 'ltr'}
     >
+      {isHubManaged && <HubPresence language={language} />}
       <CallDock call={call} language={language} connectionScope={displayScope} onOpenSetup={openServiceSetup} />
       <audio ref={phoneCall.audioRef} autoPlay playsInline style={{ display: 'none' }} />
       <audio ref={translationCall.audioRef} autoPlay playsInline style={{ display: 'none' }} />
