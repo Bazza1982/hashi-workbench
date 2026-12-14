@@ -1271,3 +1271,13 @@ manager. The list menu is available on touch devices and routes name and
 Telegram settings to the selected Agent on the current connection. Group moves
 reuse the same revision-checked roster state as the Control Panel; a conflict
 leaves the saved layout intact and is shown to the user.
+
+## Composer feedback
+
+Sending or explicitly discarding a recording or transcript leaves no receipt above the composer.
+Short takes, discarded takes after a conversation change, stopped generation and queue hints
+clear after three seconds on all layouts. The delayed-message reminder also expires,
+but its decision card stays in the transcript. Active recording, transcription and reply progress
+follow their operation. Closing a microphone or request error only hides the notice.
+Retained audio, uncertain delivery, confirmation, draft conflicts and recovery actions have
+no timeout. Finishing transcription must never bring back an earlier send receipt.

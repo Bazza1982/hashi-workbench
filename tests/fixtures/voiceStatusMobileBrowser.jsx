@@ -27,6 +27,10 @@ const contextGeneration = 1;
 const request = { requestId: 'req-voice-1', runId: 'run-voice-1', sessionId, contextGeneration,
   phase: 'transcribing', executionTerminal: false };
 const baseState = { messages: [], sessionId, contextGeneration, historyStatus: 'ready', hasTranscriptSnapshot: true };
+if (params.has('queued')) {
+  agent.execution_queue_reasons = { 'queue-test': 'agent_capacity' };
+  Object.assign(baseState, { isTyping: true, activeRequestId: 'queue-test' });
+}
 const stateMap = {
   [agent.id]: withPendingVoice ? {
     ...baseState,

@@ -483,7 +483,7 @@ test('a typed turn sent while the first recording is still transcribing shows th
   } finally { await page.close(); }
 });
 
-test('the cancelled typed turn keeps its stopped notice while a voice Run is still transcribing', async () => {
+test('the cancelled typed turn briefly shows its stopped notice while a voice Run is still transcribing', async () => {
   const page = await environment({ initialTranscripts: { 'agent-a': { session_id: 'session-agent-a',
     context_generation: 1, offset: 0, messages: [], requests: [] } },
     upload: (request) => (request.body.get('text')
@@ -529,6 +529,8 @@ test('the cancelled typed turn keeps its stopped notice while a voice Run is sti
     assert.equal(Boolean(notice), true,
       'the cancelled typed turn reports that generation stopped');
     assert.match(notice.textContent, /Generation stopped\./);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 3150)); });
+    assert.equal(page.container.querySelector('.chat-runtime-notice'), null);
   } finally { await page.close(); }
 });
 
@@ -923,6 +925,8 @@ test('a conversation that stops supporting voice disables both entries and keeps
       'the instance reason is shown, not a browser refusal');
     assert.doesNotMatch(notice, /Microphone access was denied|did not allow this microphone request/u,
       'a browser refusal cannot be presented as the reason');
+    await page.click(page.container.querySelector('.voice-recorder-status .notice-dismiss'));
+    assert.equal(page.container.querySelector('.voice-recorder-status'), null);
     assert.equal(captures, 1, 'only the press that discovered the change asked for capture');
     assert.equal(page.recorders.length, 0);
     assert.equal(button.disabled, true, 'the composer entry stops offering voice at once');
@@ -1283,7 +1287,7 @@ test('React Safe Voice discard sends only the discard decision and never creates
     assert.equal(page.decisions[0].decision, 'discard');
     assert.equal(Boolean(page.controller.stateMap['agent-a'].isTyping), false);
     assert.equal(Boolean(page.controller.stateMap['agent-a'].activeRequestId), false);
-    assert.match(page.container.textContent, /Voice transcript discarded/);
+    assert.equal(page.container.querySelector('.voice-recorder-status'), null, 'discard leaves no status row');
   } finally { await page.close(); }
 });
 
@@ -1944,6 +1948,27 @@ test('the microphone records on one click and sends on the next, exactly like St
     await realClick(button);
     assert.equal(page.uploads.length, 1, 'the second click finishes and sends');
     assert.equal(page.recorders[0].state, 'inactive');
+  } finally { await page.close(); }
+});
+
+test('a short take expires while the next recording keeps its controls', async () => {
+  const page = await environment();
+  try {
+    const mic = page.container.querySelector('.voice-recorder-button');
+    const shortTake = async () => {
+      await realClick(mic);
+      page.advance(50);
+      await realClick(mic);
+      assert.match(page.container.querySelector('.voice-recorder-status').textContent, /too short/i);
+    };
+    await shortTake();
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 3150)); });
+    assert.equal(page.container.querySelector('.voice-recorder-status'), null);
+    await shortTake();
+    await realClick(mic);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 3150)); });
+    assert.match(page.container.querySelector('.voice-recorder-status').textContent, /Cancel recording/);
+    assert.equal(page.uploads.length, 0);
   } finally { await page.close(); }
 });
 
