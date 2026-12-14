@@ -3,6 +3,7 @@ import { createBrowserUuid } from '../../browserId.js';
 import { resolveLiveMediaProtocol } from './liveMediaProtocol.js';
 import { watchLiveInputActivity } from './liveInputActivity.js';
 import { sameCallScope } from './liveCallPolicy.js';
+import { buildTranslateMediaWsUrl, createWsAudioFallback } from './wsAudioFallback.js';
 function waitUntil(target, eventName, predicate, signal, timeoutMs) {
   return new Promise((resolve, reject) => {
     let timer;
@@ -18,6 +19,7 @@ function waitUntil(target, eventName, predicate, signal, timeoutMs) {
 }
 
 export function createBrowserLiveTransport({ api, audioElement, env = globalThis,
+  entrypoint = 'phone', wsFallbackDelayMs = 2500,
   onPhase = () => {}, onProviderEvent = () => {}, onPlaybackBlocked = () => {},
   iceTimeoutMs = 10000, readyTimeoutMs = 20000 }) {
   let current = null; let disposed = false;
@@ -62,6 +64,8 @@ export function createBrowserLiveTransport({ api, audioElement, env = globalThis
   function closePeer(local) {
     const dc = local.dc; const pc = local.pc;
     local.dc = null; local.pc = null;
+    local.wsFallback?.close(); local.wsFallback = null;
+    local.wsFallbackActive = false; local.wsFallbackPending = false;
     local.playbackCleanup?.(); local.playbackCleanup = null;
     local.inputActivityCleanup?.(); local.inputActivityCleanup = null;
     local.playbackUnlocked = false; local.mediaReady = false;
@@ -214,6 +218,7 @@ export function createBrowserLiveTransport({ api, audioElement, env = globalThis
       if (!currentPeer(local, pc)) return;
       const state = String(pc.connectionState || 'unknown');
       observe(local, 'client.peer_connection_state', { state });
+      if (local.wsFallbackActive || local.wsFallbackPending) return;
       if (valid(local) && local.pc === pc && ['failed', 'closed'].includes(state)) {
         void markRecovering(local, state === 'failed' ? 'peer_connection_failed' : 'peer_connection_closed');
       }
@@ -229,6 +234,7 @@ export function createBrowserLiveTransport({ api, audioElement, env = globalThis
       dc.addEventListener(eventName, () => {
         if (!currentPeer(local, pc)) return;
         observe(local, 'client.data_channel_state', { state: eventName });
+        if (local.wsFallbackActive || local.wsFallbackPending) return;
         if (valid(local) && local.dc === dc && eventName === 'close') {
           void markRecovering(local, 'data_channel_closed');
         }
@@ -237,6 +243,7 @@ export function createBrowserLiveTransport({ api, audioElement, env = globalThis
     dc.addEventListener('error', () => {
       if (!currentPeer(local, pc)) return;
       observe(local, 'client.data_channel_state', { state: 'error' });
+      if (local.wsFallbackActive || local.wsFallbackPending) return;
       if (valid(local) && local.dc === dc) void markRecovering(local, 'data_channel_error');
     });
     dc.addEventListener('message', message => {
@@ -275,6 +282,110 @@ export function createBrowserLiveTransport({ api, audioElement, env = globalThis
     });
     return { pc, dc };
   }
+  async function waitForReadyOrWsFallback(local, pc, dc, result) {
+    const wsUrl = entrypoint === 'translate' && typeof env.WebSocket === 'function'
+      ? buildTranslateMediaWsUrl(local.scope, result.call_id, env.location)
+      : null;
+    if (!wsUrl) {
+      await waitUntil(dc, 'message', () => local.started && dc.readyState === 'open', local.aborter.signal, readyTimeoutMs);
+      return;
+    }
+    local.wsFallbackPending = true;
+    await new Promise((resolve, reject) => {
+      let settled = false;
+      let fallbackStarted = false;
+      let fallbackTimer = null;
+      let overallTimer = null;
+
+      const closePendingFallback = () => {
+        if (local.wsFallback && !local.wsFallbackActive) {
+          local.wsFallback.close();
+          local.wsFallback = null;
+        }
+      };
+      const cleanup = () => {
+        local.wsFallbackPending = false;
+        clearTimeout(fallbackTimer);
+        clearTimeout(overallTimer);
+        dc.removeEventListener('message', checkWebRtc);
+        pc.removeEventListener('connectionstatechange', checkIceFailed);
+        pc.removeEventListener('iceconnectionstatechange', checkIceFailed);
+        local.aborter.signal.removeEventListener('abort', onAbort);
+      };
+      const finish = (err = null) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (err || !local.wsFallbackActive) closePendingFallback();
+        err ? reject(err) : resolve();
+      };
+      const onAbort = () => finish(new Error('live_cancelled'));
+      const checkWebRtc = () => {
+        if (local.started && dc.readyState === 'open') finish();
+      };
+      const startWsFallback = () => {
+        if (settled || fallbackStarted || !valid(local)) return;
+        fallbackStarted = true;
+        clearTimeout(fallbackTimer);
+        let fallback;
+        try {
+          fallback = createWsAudioFallback({
+            url: wsUrl,
+            stream: local.stream,
+            env,
+            isMuted: () => Boolean(local.desiredMuted),
+            isOutputAllowed: () => Boolean(local.outputGateOpen && !local.outputStopped),
+            onOutputObserved: () => { local.outputObserved = true; },
+            onClose: () => {
+              if (valid(local) && local.wsFallback === fallback && local.wsFallbackActive) {
+                void markRecovering(local, 'peer_connection_closed');
+              }
+            },
+          });
+          local.wsFallback = fallback;
+        } catch (err) {
+          finish(err);
+          return;
+        }
+        fallback.ready.then(() => {
+          if (settled || !valid(local)) {
+            fallback.close();
+            if (local.wsFallback === fallback) local.wsFallback = null;
+            if (!settled) finish(new Error('live_cancelled'));
+            return;
+          }
+          local.wsFallbackActive = true;
+          local.started = true;
+          local.playbackUnlocked = true;
+          local.readySessionId = result.provider_session_id || local.readySessionId;
+          try { dc.close(); } catch {}
+          try { pc.close(); } catch {}
+          finish();
+        }, (err) => {
+          fallback.close();
+          if (local.wsFallback === fallback) local.wsFallback = null;
+          if (!settled) finish(err);
+        });
+      };
+      const checkIceFailed = () => {
+        if (['failed', 'disconnected'].includes(String(pc.iceConnectionState || ''))
+            || String(pc.connectionState || '') === 'failed') {
+          startWsFallback();
+        }
+      };
+
+      if (local.aborter.signal.aborted) return finish(new Error('live_cancelled'));
+      dc.addEventListener('message', checkWebRtc);
+      pc.addEventListener('connectionstatechange', checkIceFailed);
+      pc.addEventListener('iceconnectionstatechange', checkIceFailed);
+      local.aborter.signal.addEventListener('abort', onAbort, { once: true });
+      overallTimer = setTimeout(() => finish(new Error('live_timeout')), readyTimeoutMs);
+      fallbackTimer = setTimeout(startWsFallback, Math.max(0, Number(wsFallbackDelayMs) || 2500));
+      checkIceFailed();
+      checkWebRtc();
+    });
+  }
+
   async function negotiate(local, scope, resume = false) {
     let pc, dc, resumeAttempt = null;
     if (resume && local.pendingResume) {
@@ -303,11 +414,17 @@ export function createBrowserLiveTransport({ api, audioElement, env = globalThis
       if (resolveLiveMediaProtocol(result.media).protocol !== local.codec.protocol) throw new Error('live_media_binding_changed');
       flushObservations(local);
       if (result.sideband_ready !== true || typeof result.sdp_answer !== 'string' || !result.call_id) throw new Error('live_answer_invalid');
-      if (!resumeAttempt.remoteDescriptionSet) {
-        await pc.setRemoteDescription({ type: 'answer', sdp: result.sdp_answer });
-        resumeAttempt.remoteDescriptionSet = true;
+      const guardWsFallback = entrypoint === 'translate' && typeof env.WebSocket === 'function';
+      if (guardWsFallback) local.wsFallbackPending = true;
+      try {
+        if (!resumeAttempt.remoteDescriptionSet) {
+          await pc.setRemoteDescription({ type: 'answer', sdp: result.sdp_answer });
+          resumeAttempt.remoteDescriptionSet = true;
+        }
+        await waitForReadyOrWsFallback(local, pc, dc, result);
+      } finally {
+        local.wsFallbackPending = false;
       }
-      await waitUntil(dc, 'message', () => local.started && dc.readyState === 'open', local.aborter.signal, readyTimeoutMs);
       if (!valid(local)) throw new Error('live_cancelled');
       if (result.provider_session_id && local.readySessionId !== result.provider_session_id) throw new Error('live_provider_binding_changed');
       local.stream.getAudioTracks().forEach(track => { track.enabled = !local.desiredMuted; });
@@ -331,8 +448,14 @@ export function createBrowserLiveTransport({ api, audioElement, env = globalThis
     if (!valid(local)) { await compensate(local); throw new Error('live_cancelled'); }
     if (resolveLiveMediaProtocol(result.media).protocol !== local.codec.protocol) throw new Error('live_media_binding_changed');
     if (result.sideband_ready !== true || typeof result.sdp_answer !== 'string' || !result.call_id) throw new Error('live_answer_invalid');
-    await pc.setRemoteDescription({ type: 'answer', sdp: result.sdp_answer });
-    await waitUntil(dc, 'message', () => local.started && dc.readyState === 'open', local.aborter.signal, readyTimeoutMs);
+    const guardWsFallback = entrypoint === 'translate' && typeof env.WebSocket === 'function';
+    if (guardWsFallback) local.wsFallbackPending = true;
+    try {
+      await pc.setRemoteDescription({ type: 'answer', sdp: result.sdp_answer });
+      await waitForReadyOrWsFallback(local, pc, dc, result);
+    } finally {
+      local.wsFallbackPending = false;
+    }
     if (!valid(local)) throw new Error('live_cancelled');
     if (result.provider_session_id && local.readySessionId !== result.provider_session_id) throw new Error('live_provider_binding_changed');
     local.desiredMuted = false;
@@ -510,7 +633,7 @@ export function createBrowserLiveTransport({ api, audioElement, env = globalThis
   return { start, resume, attachExisting, mute, end, closeLocal,
     stopSpeech() {
       const local=current;if(!local || local.closed)return false;
-      local.outputStopped=true;local.playbackUnlocked=false;silencePlayback(local);return true;
+      local.outputStopped=true;local.playbackUnlocked=false;local.wsFallback?.stopPlayback();silencePlayback(local);return true;
     },
     enablePlayback() {
       const local=current;if(!local || local.closed)return Promise.resolve(false);
