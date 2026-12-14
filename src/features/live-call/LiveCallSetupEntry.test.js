@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import React, { act } from 'react';
@@ -258,26 +259,11 @@ test('translationDirectionLabel("auto") resolves in all 4 active locales while s
   }
 });
 
-test('directionHint copy exists for every active locale and TranslationSetup renders it', async (t) => {
+test('the old direction hint is gone from the copy and the setup panel', async () => {
   for (const locale of ['en', 'zh-CN', 'zh-TW', 'ja']) {
-    const hint = translateText(locale).directionHint;
-    assert.equal(typeof hint, 'string');
-    assert.ok(hint.trim().length > 0, `${locale} directionHint is non-empty`);
+    assert.equal(translateText(locale).directionHint, undefined, `${locale} directionHint is deleted`);
   }
-
-  const { root } = setupDom(t);
-  await act(async () => {
-    root.render(React.createElement(TranslationSetup, {
-      scope: { connection_id: 'conn-1', agent_id: 'arale', session_id: 'sess-1', context_generation: 1 },
-      language: 'zh-CN',
-      canStart: false,
-      onClose: () => {},
-    }));
-  });
-  const hint = document.querySelector('.translation-direction-hint');
-  assert.ok(hint, 'TranslationSetup renders the direction hint paragraph');
-  assert.equal(hint.textContent, translateText('zh-CN').directionHint);
-  const section = hint.closest('section');
-  assert.equal(section.getAttribute('aria-label'), translateText('zh-CN').direction);
-  assert.ok(section.querySelector('h3'), 'hint sits inside the direction section below the heading');
+  const source = await readFile(new URL('../translate/TranslationSetup.jsx', import.meta.url), 'utf8');
+  assert.ok(!source.includes('directionHint'), 'TranslationSetup no longer renders a direction hint');
+  assert.ok(!source.includes('translation-direction-hint'), 'no empty hint node stays behind');
 });

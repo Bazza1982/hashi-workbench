@@ -190,7 +190,7 @@ export function LiveCallCard({ projection, displayName, agent = null, connection
       <time className="live-call-duration">{elapsedLabel(elapsedMs)}</time>
     </div>
 
-    {finalizing ? <p className="live-call-finalizing live-call-expanded-content" role="status">{hangupRetryAvailable ? t.hangupRetry : t.finalizing}</p> : null}
+    {finalizing && !terminal ? <p className="live-call-finalizing live-call-expanded-content" role="status">{hangupRetryAvailable ? t.hangupRetry : t.finalizing}</p> : null}
     {!interpreting && actions.length ? <section className="live-call-actions live-call-expanded-content" aria-label={t.requests}>
       <ul>{actions.map(action => <li key={action.id} data-action-state={action.status}>
         <span className="live-call-action-status">{liveCallActionStatusText(action.status, language)}</span>

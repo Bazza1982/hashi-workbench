@@ -14,9 +14,8 @@ const en = {
   waiting:'Waiting for speech to translate…', noTranscript:'No translated speech was received.',
   minimize:'Minimize interpretation', expand:'Expand interpretation', moveWindow:'Move interpretation window',
   finalizing:'Ending…',
-  hangupRetry:'Not disconnected yet. Tap End again.',
+  hangupRetry:'Not hung up yet. Tap End again.',
   directions:{'auto':'Auto (English ⇄ Chinese)','en-zh':'English → Chinese','zh-en':'Chinese → English'},
-  directionHint:'Default is automatic bidirectional translation (English ⇄ Chinese). You can also lock a single direction below.',
 };
 const locales = {
   en,
@@ -30,9 +29,8 @@ const locales = {
     end:'结束传译', reconnect:'重新连接传译', transcript:'翻译字幕', source:'原语音', target:'译文',
     waiting:'正在等待需要翻译的语音…', noTranscript:'本次没有收到翻译字幕。',
     minimize:'收起传译', expand:'展开传译', moveWindow:'移动传译窗口',
-    finalizing:'正在结束…', hangupRetry:'还没完全断开，请再点一次结束',
+    finalizing:'正在结束…', hangupRetry:'未挂断，请再点一次结束。',
     directions:{'auto':'自动双向（中 ⇄ 英）','en-zh':'英语 → 中文','zh-en':'中文 → 英语'},
-    directionHint:'默认自动双向互译（中 ⇄ 英）；如需锁定单向防误判，可在下方选择固定方向。',
   },
   'zh-TW': {
     title:'同聲傳譯', start:'開始同聲傳譯', returnCall:'返回同聲傳譯', direction:'翻譯方向',
@@ -44,9 +42,8 @@ const locales = {
     end:'結束傳譯', reconnect:'重新連接傳譯', transcript:'翻譯字幕', source:'原語音', target:'譯文',
     waiting:'正在等候需要翻譯的語音…', noTranscript:'本次沒有收到翻譯字幕。',
     minimize:'收起傳譯', expand:'展開傳譯', moveWindow:'移動傳譯視窗',
-    finalizing:'正在結束…', hangupRetry:'還沒完全斷開，請再點一次結束',
+    finalizing:'正在結束…', hangupRetry:'未掛斷，請再點一次結束。',
     directions:{'auto':'自動雙向（中 ⇄ 英）','en-zh':'英語 → 中文','zh-en':'中文 → 英語'},
-    directionHint:'預設自動雙向互譯（中 ⇄ 英）；如需鎖定單向防誤判，可在下方選擇固定方向。',
   },
   ja: {
     title:'同時通訳', start:'同時通訳を開始', returnCall:'同時通訳に戻る', direction:'翻訳方向',
@@ -58,9 +55,8 @@ const locales = {
     end:'通訳を終了', reconnect:'通訳を再接続', transcript:'翻訳字幕', source:'原音声', target:'訳文',
     waiting:'翻訳する音声を待っています…', noTranscript:'翻訳字幕を受信しませんでした。',
     minimize:'通訳を最小化', expand:'通訳を展開', moveWindow:'通訳ウィンドウを移動',
-    finalizing:'終了中…', hangupRetry:'まだ切断されていません。もう一度「終了」を押してください。',
+    finalizing:'終了しています…', hangupRetry:'まだ切断されていません。もう一度終了を押してください。',
     directions:{'auto':'自動双方向（中 ⇄ 英）','en-zh':'英語 → 中国語','zh-en':'中国語 → 英語'},
-    directionHint:'デフォルトは自動双方向翻訳（中 ⇄ 英）です。一方向に固定したい場合は下から選択できます。',
   },
 };
 export function translateText(language='en') { return { ...liveCallText(language), ...(locales[language] || en) }; }

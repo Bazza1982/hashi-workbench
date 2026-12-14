@@ -58,8 +58,9 @@ test('serviceSetupError maps call_target_unavailable and call_voice_unavailable 
   const locales = ['en', 'zh-CN', 'zh-TW', 'ja'];
   for (const locale of locales) {
     const expected = serviceSetupText(locale).callTargetUnavailable;
-    assert.ok(expected && expected.includes('call_profiles.json') && expected.includes('voice_catalog.json'),
-      `${locale} copy should point to server call_profiles.json and voice_catalog.json`);
+    assert.ok(expected && expected.trim().length > 0, `${locale} copy is present`);
+    assert.ok(!/call_profiles\.json|voice_catalog\.json|code/i.test(expected),
+      `${locale} copy stays plain: no server file names or codes`);
     for (const code of ['call_target_unavailable', 'call_voice_unavailable']) {
       const msg = serviceSetupError(code, locale);
       assert.equal(msg, expected, `${locale} ${code}`);

@@ -61,7 +61,6 @@ export default function TranslationSetup({scope,language='en',canStart=false,onS
     <header><TranslationIcon/><h2 id={titleId}>{t.title}</h2></header>
     <section aria-label={t.direction} aria-busy={pending}>
       <h3>{t.direction}</h3>
-      <p className="translation-direction-hint">{t.directionHint}</p>
       {pending?<p role="status">{t.loading}</p>:null}
       {menu?<CommandMenuRows rows={menu.rows} blocked={blocked} disabledLabel={t.unavailable} onAction={button=>send({
         op:'act',menu_id:menu.menu_id,revision:menu.revision,connection_key:menu.connection_key,button_id:button.button_id,ephemeral:true,
