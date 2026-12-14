@@ -59,6 +59,12 @@ test("the background hint shows only while a task is still running", () => {
 
   const done = markup(projection({ phase: "ended", actions: [{ id: "task-1", status: "verified", summary: "build" }] }));
   assert.ok(!done.includes("live-call-background"), "a finished task does not ask to keep the call open");
+
+  const queued = markup(projection({ phase: "ended", actions: [{ id: "task-1", status: "accepted", summary: "build" }] }));
+  assert.ok(!queued.includes("live-call-background"), "an accepted but not yet running task stays quiet");
+
+  const unsure = markup(projection({ phase: "ended", actions: [{ id: "task-1", status: "unknown", summary: "build" }] }));
+  assert.ok(!unsure.includes("live-call-background"), "only a task the host calls running keeps the hint");
 });
 
 test("the drag handle no longer points at a removed description node", () => {

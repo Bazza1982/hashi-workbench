@@ -194,7 +194,7 @@ export function LiveCallCard({ projection, displayName, agent = null, connection
         <span className="live-call-action-status">{liveCallActionStatusText(action.status, language)}</span>
         {action.summary ? <span dir="auto">{String(action.summary)}</span> : null}
       </li>)}</ul>
-      {actions.some(a => a.status === 'accepted' || a.status === 'running' || a.status === 'unknown') ? <p className="live-call-background">{t.background}</p> : null}
+      {actions.some(a => a.status === 'running') ? <p className="live-call-background">{t.background}</p> : null}
     </section> : null}
     <div id={transcriptId} className="live-call-transcript-shell live-call-expanded-content">
       <div className="live-call-transcript-heading">
