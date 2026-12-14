@@ -11,6 +11,8 @@ import '../../src/design-system/patterns/mobile-workbench.css';
 import '../../src/design-system/patterns/adaptive-workbench.css';
 import ChatMode from '../../src/features/chat-mode/ChatMode.jsx';
 import { AgentPanel } from '../../src/features/chat-panel/AgentPanel.jsx';
+import { finalVoiceReply } from '../../src/features/chat-panel/speechPresentation.js';
+import { normalizeMessages } from '../../src/features/chat-panel/messagePolicy.js';
 import ReadingDock from '../../src/features/chat-panel/ReadingCards.jsx';
 import { requestSavedSpeech } from '../../src/features/chat-panel/readingPlayback.js';
 import { useMobileWorkbench } from '../../src/features/mobile-workbench/useMobileWorkbench.js';
@@ -46,22 +48,46 @@ const state = {
 };
 const stateMap = { alpha: state, beta: { ...state, messages: [] } };
 const ui = { ...WORKBENCH_UI_TEXT.en, ...getChatExperienceText('en'), ...getChatMessageText('en'), chatMessageLocale: 'en' };
-const source = { session_id: sessionId, context_generation: contextGeneration, message_key: 'request:turn-1' };
+const query = new URLSearchParams(location.search);
+const refresh = query.get('refresh');
+const source = { session_id: sessionId, context_generation: contextGeneration,
+  message_key: refresh === 'legacy' ? 'msg_live' : 'request:turn-1' };
+const history = query.has('history') ? Array.from({ length: 20 }, (_, i) => ({
+  messageRef: 'prior-' + i, role: 'user', content: 'Previous message ' + i, sessionId,
+})) : [];
+
+// The live final arrives before the transcript supplies the prompt audio and run reference.
+function refreshedMessages(snapshot) {
+  const [reply] = normalizeMessages([{
+    role: 'assistant', kind: 'final', content: answer, message_id: 'msg_live',
+    source: snapshot ? 'session-api' : 'frontend-feed:final', canonical: true,
+    message_ref: snapshot ? 'run:run_abc:assistant' : undefined,
+    run_id: 'run_abc', request_id: 'turn-1', session_id: sessionId,
+    context_generation: contextGeneration, timestamp: state.messages[1].timestamp,
+  }]);
+  return [...history, { ...state.messages[0], attachments: snapshot ? [recording] : [] }, reply];
+}
 
 function Fixture() {
   const [theme, setTheme] = useState('dark');
   const layout = useMobileWorkbench();
   const [activeAgent, setActiveAgent] = useState('alpha');
+  const [snapshot, setSnapshot] = useState(query.has('snapshot'));
+  const messages = refresh ? refreshedMessages(snapshot) : state.messages;
   const [extra, setExtra] = useState([]);
   const [pane, setPane] = useState('chat');
   const open = id => { setActiveAgent(id); setPane('chat'); };
   window.voiceFixture = {
     open,
+    refresh: (ready = true) => setSnapshot(ready),
     theme: name => setTheme(name),
     append: () => setExtra([{ role: 'user', messageRef: 'next', content: 'Next turn', sessionId,
       timestamp: '2026-12-14T01:12:00Z' }]),
     list: () => setPane('list'),
-    generate: reason => requestSavedSpeech('alpha', rich ? 'Meeting notes' : answer, reason, 'en', fetch, { connectionId, source }),
+    generate: reason => requestSavedSpeech('alpha', rich ? 'Meeting notes' : answer, reason, 'en', fetch, {
+      connectionId, source: refresh === 'run'
+        ? { ...source, message_key: finalVoiceReply(messages, 'turn-1').messageRef } : source,
+    }),
   };
   return <div ref={layout.rootRef} className={'app theme-' + theme + ' ' + (layout.mobile ? 'is-mobile' : 'is-' + layout.layoutMode)}>
     <div className="workbench-screen">
@@ -69,7 +95,7 @@ function Fixture() {
         unreadByAgent={{}} language="en" ui={ui} connectionId={connectionId} connectionScope={connectionScope}
         mobile={layout.mobile} regular={layout.regular} mobilePage={pane}
         onActiveAgentChange={open} onMobileBack={() => setPane('list')} onMobilePageChange={setPane}
-        renderAgentPanel={(item, panelProps) => <AgentPanel key={item.id} agent={item} state={item.id === 'alpha' ? { ...state, messages: [...state.messages, ...extra] } : stateMap[item.id]}
+        renderAgentPanel={(item, panelProps) => <AgentPanel key={item.id} agent={item} state={item.id === 'alpha' ? { ...state, messages: [...messages, ...extra] } : stateMap[item.id]}
           ui={ui} connectionId={connectionId} connectionScope={connectionScope} language="en"
           backendCatalogue={{}} commands={[]} onSend={async () => {}} {...panelProps} />} />
     </div>
