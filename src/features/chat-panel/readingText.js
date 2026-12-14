@@ -1,4 +1,5 @@
 const en = {
+  deleteVoice:'Delete voice', confirmVoiceDelete:'Delete the saved audio? The message text and conversation will stay.', voiceDeleteFailed:'Could not delete the saved audio.',
   loadFailed:'Saved readings are temporarily unavailable.',
   manual:'Manual direction',
   notSaved:'Saved audio is unavailable, so this reading was not saved. You can still listen now.',
@@ -11,6 +12,7 @@ const en = {
   readSource:'Text read', playing:'Playing', paused:'Paused', ended:'Finished', stopped:'Stopped',
 };
 const zhCN = {
+  deleteVoice:'删除语音', confirmVoiceDelete:'确定删除这条语音的音频文件？原文和聊天记录都会保留。', voiceDeleteFailed:'语音删除失败，请稍后重试。',
   loadFailed:'暂时无法加载已保存的朗读录音。',
   manual:'手工表演指导',
   notSaved:'保存功能暂不可用，这段朗读没有保存，但现在仍可以听完。',
@@ -23,6 +25,7 @@ const zhCN = {
   readSource:'朗读内容', playing:'正在播放', paused:'已暂停', ended:'播放完毕', stopped:'已停止',
 };
 const zhTW = {
+  deleteVoice:'刪除語音', confirmVoiceDelete:'確定刪除這則語音的音訊檔案？原文和聊天記錄都會保留。', voiceDeleteFailed:'語音刪除失敗，請稍後重試。',
   loadFailed:'暫時無法載入已儲存的朗讀錄音。',
   manual:'手動表演指導',
   notSaved:'儲存功能暫時無法使用，這段朗讀沒有儲存，但現在仍可以聽完。',
@@ -35,6 +38,7 @@ const zhTW = {
   readSource:'朗讀內容', playing:'正在播放', paused:'已暫停', ended:'播放完畢', stopped:'已停止',
 };
 const ja = {
+  deleteVoice:'音声を削除', confirmVoiceDelete:'音声ファイルを削除しますか？本文と会話履歴は残ります。', voiceDeleteFailed:'音声を削除できませんでした。',
   loadFailed:'保存した読み上げ録音を現在読み込めません。',
   manual:'手動の演技指示',
   notSaved:'保存を利用できないため、この読み上げは保存されませんでした。今はそのまま再生できます。',

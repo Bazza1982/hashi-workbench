@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { SpeechReadingStore } from '../server/speech_reading_store.js';
+import { handleSpeechJob } from '../server/speech_jobs.js';
+import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { voiceOwners } from '../src/features/chat-panel/voiceReplyOwner.js';
@@ -32,19 +35,32 @@ test('peaks track the position of audible samples, including a final partial bin
 const tone = await readFile(new URL('./fixtures/voice-bubble-tone.ogg', import.meta.url));
 const entryPoint = fileURLToPath(new URL('./fixtures/voiceBubbleBrowser.jsx', import.meta.url));
 
-function configure(app, partCount = 1) {
+function configure(app, partCount = 1, store) {
   const records = new Map();
   app.get('/api/transcript/alpha/attachments/prompt/recording', (_req, res) => res.type('audio/ogg').send(tone));
+  if (store) {
+    const jobs = { readingStore: store, jobs: new Map(),
+      dependencies: { registry: { active: () => ({ id: 'fixture-connection' }) } } };
+    app.delete('/api/agents/:agentId/speech/readings/:jobId', (req, res) =>
+      handleSpeechJob(req, res, jobs, 'saved-delete'));
+    app.get('/api/agents/:agent/speech/readings', async (req, res) =>
+      res.json({ ok: true, ...await store.list(req.query.connection_id, req.params.agent) }));
+  }
   app.get('/api/agents/:agent/speech/readings', (req, res) => res.json({
     ok: true, records: [...records.values()].filter(record => record.agent === req.params.agent),
   }));
-  app.post('/api/agents/:agent/speech', (req, res) => {
+  app.post('/api/agents/:agent/speech', async (req, res) => {
     const reading = {
       id: randomUUID(),
       agent: req.params.agent, connection_id: req.body.connection_id, source: req.body.source,
       reason: req.body.reason, state: 'completed', created_at: '2026-12-14T01:10:00Z',
       parts: Array.from({ length: partCount }, (_, index) => ({ index, size_bytes: tone.length, media_type: 'audio/ogg' })),
     };
+    if (store) {
+      const dir = await store.create(reading.connection_id, reading.agent,
+        { ...reading, version: 1, sort_key: reading.created_at });
+      await writeFile(join(dir, '0.ogg'), tone);
+    }
     records.set(reading.id, reading);
     res.status(202).json({ ok: true, protocol: 'speech-parts-v1', job_id: reading.id, reading });
   });
@@ -292,3 +308,70 @@ test('compact voice controls follow the chat palette in every theme', async t =>
       theme + JSON.stringify(r));
   }
 });
+
+for (const touch of [false, true]) {
+  test((touch ? 'long press' : 'right click') + ' deletes only saved reply audio and preserves text after reload', async t => {
+    const root = await mkdtemp(join(tmpdir(), 'wb-voice-delete-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const store = new SpeechReadingStore({ root });
+    const fixture = await createVoiceStatusBrowserFixture({ entryPoint, configure: app => configure(app, 1, store) });
+    t.after(() => fixture.close());
+    const browser = await chromium.launch({ executablePath: process.env.WORKBENCH_TEST_CHROMIUM_PATH || undefined,
+      args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: touch ? 390 : 1280, height: 844 }, isMobile: touch, hasTouch: touch });
+    page.setDefaultTimeout(3500);
+    await page.goto(fixture.base);
+    await page.waitForFunction(() => !!window.voiceFixture);
+    await page.evaluate(() => window.voiceFixture.generate('voice_reply').then(() => null));
+    const bubble = page.locator('.msg.assistant .voice-bubble');
+    const audio = await bubble.locator('audio.msg-voice-player').elementHandle();
+    await expect.poll(() => audio.evaluate(a => a.paused)).toBe(false);
+    const [record] = (await store.list('fixture-connection', 'alpha')).records;
+    const clip = join(store.directory('fixture-connection', 'alpha', record.id), '0.ogg');
+    async function open() {
+      const target = bubble.locator('.voice-bubble-time');
+      if (!touch) await target.click({ button: 'right' });
+      else {
+        const rect = await target.boundingBox();
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart',
+          touchPoints: [{ x: rect.x + 3, y: rect.y + 5 }] });
+        await page.getByRole('menuitem', { name: 'Delete voice' }).waitFor();
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await cdp.detach();
+      }
+    }
+    const remove = page.getByRole('menuitem', { name: 'Delete voice' });
+    await open();
+    page.once('dialog', d => d.dismiss());
+    await remove.click();
+    await expect(bubble).toBeVisible();
+    assert.deepEqual(await readFile(clip), tone);
+    if (!touch) {
+      await page.route('**/speech/readings/' + record.id + '?*', route =>
+        route.request().method() === 'DELETE'
+          ? route.fulfill({ status: 503, json: { ok: false } }) : route.continue());
+      await open();
+      page.once('dialog', d => d.accept());
+      await remove.click();
+      await expect(page.getByRole('alert').filter({ hasText: 'Could not delete' })).toBeVisible();
+      await expect(bubble).toBeVisible();
+      assert.deepEqual(await readFile(clip), tone);
+      assert.equal(await audio.evaluate(a => a.paused), true);
+      await page.unrouteAll();
+      await page.reload();
+      await expect(bubble).toBeVisible();
+    }
+    await open();
+    page.once('dialog', d => d.accept());
+    await remove.click();
+    await expect(bubble).toHaveCount(0);
+    if (touch) assert.equal(await audio.evaluate(a => a.paused), true);
+    await assert.rejects(readFile(clip), { code: 'ENOENT' });
+    await page.reload();
+    await expect(page.locator('[data-message-key="answer"]')).toContainText('We agreed');
+    await expect(page.locator('.msg.user .voice-bubble')).toBeVisible();
+    await expect(bubble).toHaveCount(0);
+  });
+}

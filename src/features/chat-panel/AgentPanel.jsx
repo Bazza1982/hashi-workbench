@@ -148,7 +148,7 @@ import {
   formatSpeechFailure,
   formatSpeechFallback,
 } from './speechPresentation.js';
-import { requestSavedSpeech as requestWorkbenchSpeech } from './readingPlayback.js';
+import { deleteReading, requestSavedSpeech as requestWorkbenchSpeech } from './readingPlayback.js';
 import { voiceOwners } from './voiceReplyOwner.js';
 import { ReadingCard, savedReadingsLoadErrorVisible, useSavedReadings } from './ReadingCards.jsx';
 import { readingText } from './readingText.js';
@@ -579,7 +579,7 @@ function quotedReplyForMessage(message, {
 
 
 function MessageActionMenu({
-  menu, labels, onClose, onReply, onRead, onCopy, onSelectText, onPinTop, onPinCanvas, onParkTopic,
+  menu, labels, onClose, onReply, onRead, onDeleteVoice, onCopy, onSelectText, onPinTop, onPinCanvas, onParkTopic,
 }) {
   const menuRef = useRef(null);
   const [position, setPosition] = useState({ left: menu.x, top: menu.y });
@@ -652,6 +652,9 @@ function MessageActionMenu({
       </button> : null}
       {menu.parkEligible ? <button type="button" role="menuitem" onClick={onParkTopic}>
         {labels.parkChatTopic || 'Park topic'}
+      </button> : null}
+      {menu.voice ? <button type="button" role="menuitem" onClick={onDeleteVoice}>
+        {menu.deleteVoiceLabel}
       </button> : null}
     </div>,
     portalHost,
@@ -801,6 +804,8 @@ export const ChatTranscript = memo(function ChatTranscript({
   const voiceByMessage = voiceOwners(presentationMessages, readings, sessionId);
   const visibleReadingKeys = new Set(visibleMessages.map((message,index)=>message.messageRef||message.optimisticId||`${message.role}-${message.timestamp||index}`));
   const readingUi = readingText(language);
+  const [deleteFailure, setDeleteFailure] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
   const [readError, setReadError] = useState(null);
   const [viewer, setViewer] = useState(null);
   const endTextSelectionMode = useCallback(() => {
@@ -823,6 +828,7 @@ export const ChatTranscript = memo(function ChatTranscript({
     setViewer(null);
     setActionMenu(null);
     endTextSelectionMode();
+    setDeleteFailure(null);
     setReadError(null);
   }, [agentId, endTextSelectionMode, visible]);
   useEffect(() => {
@@ -1023,6 +1029,18 @@ export const ChatTranscript = memo(function ChatTranscript({
     if (press.pointerId != null && event.pointerId != null && press.pointerId !== event.pointerId) return;
     if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) cancelLongPress();
   };
+  const removeVoice = async () => {
+    const voice = actionMenu.voice;
+    closeActionMenu();
+    if (!voice || readOnly || deletingId || voice.connection_id !== connectionId
+        || voice.agent !== agentId || !readings.some(r => r.id === voice.id && r.reason === 'voice_reply')
+        || !window.confirm(readingUi.confirmVoiceDelete)) return;
+    setDeletingId(voice.id);
+    setDeleteFailure(null);
+    try { await deleteReading(voice); }
+    catch { setDeleteFailure(voice.id); }
+    finally { setDeletingId(null); }
+  };
   const readMessage = async (message, key, readText = '') => {
     closeActionMenu();
     const text = String(readText || message?.plainContent || parseQuotedReply(message?.content || '').body || '').trim();
@@ -1123,8 +1141,12 @@ export const ChatTranscript = memo(function ChatTranscript({
           activityLines: activityPresentation?.lines,
           deliveryErrorText,
         });
-        const { copyEligible, pinEligible, menuEligible } = capabilities;
+        const { copyEligible, pinEligible } = capabilities;
+        const voice = !readOnly && reply?.parts?.length && reply.connection_id === connectionId
+          && reply.agent === agentId && !deletingId ? reply : null;
+        const menuEligible = capabilities.menuEligible || Boolean(voice);
         const actionDetails = {
+          voice, deleteVoiceLabel: readingUi.deleteVoice,
           message,
           key: messageKey,
           copyText: capabilities.copyText,
@@ -1260,7 +1282,14 @@ export const ChatTranscript = memo(function ChatTranscript({
               agentId={agentId} attachments={message.attachments} voiceTranscript={voiceTranscript} voiceTime={compactVoice ? voiceTime : null}
               visible={visible && !viewer && !historyNavigation && !archivedReceiptCollapsed}
               onOpenAttachment={openAttachmentViewer} ui={ui} />
+            {reply && deleteFailure === reply.id ? <span role="alert">{readingUi.voiceDeleteFailed}</span> : null}
             {reply ? <ReadingCard key={reply.id} reading={reply} language={language} timestamp={voiceTime}
+              portalActions={menuEligible ? {
+                contextmenu: event => openMessageMenu(event, actionDetails),
+                keydown: event => openMessageMenuFromKeyboard(event, actionDetails),
+                pointerdown: event => beginLongPress(event, actionDetails),
+                pointermove: moveLongPress, pointerup: cancelLongPressForPointer, pointercancel: cancelLongPressForPointer,
+              } : null}
               transcript={compactVoice ? <FormattedMessage content={message.content} contentFormat={message.contentFormat}
                 ui={ui} quoteUi={quoteUi} channelPrefix={channelPrefix} /> : null} /> : null}
             {readings.filter(record => record.reason !== 'voice_reply' && record.source.message_key === messageKey
@@ -1351,7 +1380,7 @@ export const ChatTranscript = memo(function ChatTranscript({
             record.id === savedReadings.state.active?.id && record.source.message_key === actionMenu.key),
         }}
         labels={ui}
-        onClose={closeActionMenu}
+        onClose={closeActionMenu} onDeleteVoice={removeVoice}
         onReply={() => {
           if (actionMenu.quote) onReplyMessage?.(actionMenu.quote);
           closeActionMenu();

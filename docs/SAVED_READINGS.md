@@ -23,3 +23,7 @@ Operational FYI: only the Workbench service and its browser assets need adoption
 Automatic voice replies follow the original final answer within the same connection, agent, session and context generation. Use its message reference or request ID. Legacy unkeyed records require one exact text match. Unresolved recordings stay in storage and never appear as new messages at the end of a chat.
 
 The compact bubble grows with duration up to 280 CSS pixels. It shows message time and a transcript toggle, with speed controls during playback and pause. Assistant text starts expanded. Visible small recordings and completed saved parts can supply duration and amplitude peaks before playback. Preview reads must never synthesize, cancel or play speech. Long recordings use their declared duration and a plain seek bar. Unsupported or missing previews never fabricate peaks or a zero duration. Multipart playback reports the current part separately.
+
+### Delete a voice reply
+
+Right-click the saved assistant voice bubble or press and hold it on a touch screen. Choose **Delete voice** and confirm. Cancel keeps the audio. Confirmation stops that reply and deletes its saved audio parts and manifest through the owning connection. The original answer, chat history and uploaded recordings remain unchanged. A failed request shows an error and leaves the reply available for retry. Read-only views and unsaved previews have no delete action.

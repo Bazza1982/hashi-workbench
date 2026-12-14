@@ -60,7 +60,7 @@ function placeHost(host, target) {
     if (resume) void audio.play().catch(() => {});
   }
 }
-export function ReadingCard({ reading, language='en', transcript, timestamp }) {
+export function ReadingCard({ reading, language='en', transcript, timestamp, portalActions }) {
   const state = useSyncExternalStore(subscribeReadings, readingSnapshot, readingSnapshot);
   const text=readingText(language), [error,setError]=useState('');
   const slotRef = useRef(null);
@@ -75,10 +75,21 @@ export function ReadingCard({ reading, language='en', transcript, timestamp }) {
     if(doc) queueMicrotask(() => doc.dispatchEvent(new doc.defaultView.Event('hashi-reading-slots')));
   }, []);
   const active=state.active?.id===reading.id, count=reading.parts?.length||0;
-  if (reading.state !== 'running' && !count && !(active && state.active?.asset)) return null;
   // The shared player only owns a slot while it has audio to show; a failed or
   // not-yet-started reading keeps its own playable entry instead of an empty bar.
   const playerReady=active && Boolean(state.active?.asset) && state.phase!=='stopped';
+  // The active player is a portal owned by ReadingDock. Its React events
+  // bypass the transcript, so receive them at the physical message slot.
+  useLayoutEffect(() => {
+    const slot = slotRef.current;
+    if (!slot || !playerReady || !portalActions) return;
+    const listeners = Object.entries(portalActions);
+    for (const [type, fn] of listeners) slot.addEventListener(type, fn);
+    return () => {
+      for (const [type, fn] of listeners) slot.removeEventListener(type, fn);
+    };
+  }, [playerReady, portalActions]);
+  if (reading.state !== 'running' && !count && !(active && state.active?.asset)) return null;
   const busy=reading.state==='running' && !count;
   const phase=active ? state.phase : '';
   const action=async fn => { setError(''); try { await fn(); } catch(failure) { setError(failure.message); } };
