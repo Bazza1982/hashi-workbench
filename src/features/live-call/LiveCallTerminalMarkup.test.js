@@ -43,8 +43,9 @@ test("a caption that was never confirmed keeps its words but loses the in-progre
   assert.ok(ended.includes("hello there"), "the text of the row stays on screen");
   assert.ok(!ended.includes(t.pending), "no pending marker survives the terminal state");
 
-  const live = markup(projection({ phase: "active" }));
-  assert.ok(live.includes(t.pending), "while the call runs the same row still says it is syncing");
+  const preview = { ...row, previewObservedAtMs: Date.now() };
+  const live = markup(projection({ phase: "active", fragments: { f1: preview } }));
+  assert.ok(live.includes(t.pending), "a preview still being confirmed says it is syncing while the call runs");
 });
 
 test("the background hint shows only while a task is still running", () => {
@@ -71,4 +72,12 @@ test("removed copy nodes left no dangling aria reference or empty paragraph", ()
   assert.ok(!setup.includes("descriptionId"), "TranslationSetup drops the removed description reference");
   const service = src("call/ServiceSetup.jsx");
   assert.ok(!service.includes("{t.scope}"), "ServiceSetup no longer renders the deleted scope copy");
+});
+
+test("an unconfirmed caption never claims it is still syncing, even while the call runs", () => {
+  const t = liveCallText("en");
+  const unconfirmedRow = { ...row, unconfirmed: true };
+  const live = markup(projection({ phase: "active", fragments: { f1: unconfirmedRow } }));
+  assert.ok(live.includes("hello there"), "the words stay on screen");
+  assert.ok(!live.includes(t.pending), "an unconfirmed row drops the in-progress marker");
 });

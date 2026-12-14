@@ -212,7 +212,7 @@ export function LiveCallCard({ projection, displayName, agent = null, connection
                 : <b>{row.speaker === 'user' ? t.me : displayName}</b>}
               <time>{elapsedLabel(row.start_ms)}</time>
             </div>
-            <p dir="auto">{row.text}</p>{!row.durable && !terminal ? <small>{t.pending}</small> : null}
+            <p dir="auto">{row.text}</p>{!row.durable && !row.unconfirmed && !terminal ? <small>{t.pending}</small> : null}
           </div>)}
       </div>
     </div>
