@@ -12,7 +12,7 @@ export function savedSpeechFixture({ connectionId, onCreate, metadata = {}, stor
       onCreate?.({ agentId:agent, ...body });
       const part = { index:0,media_type:'audio/ogg',size_bytes:audio.length,
         sha256:createHash('sha256').update(audio).digest('hex'),request_id:'speech-'+uuid,...metadata };
-      const record = { version:1,id:uuid,agent,connection_id:connection(),source:body.source||{},
+      const record = { version:1,id:uuid,agent,connection_id:connection(),source:body.source||{},reason:body.reason,
         state:'completed',partial:false,created_at:new Date().toISOString(),sort_key:uuid,
         preview:body.text,text_characters:body.text.length,parts:[part],total:1,
         performance:{requested:false,applied:false} };
