@@ -167,3 +167,57 @@ test('a full-HD frame survives the single-line worker transport', async () => {
   assert.equal(Buffer.from(result.payload, 'base64').length, jpeg.length);
   assert.equal(worker.pending.size, 0);
 });
+
+test('prewarmed orphan cleanup is shared with launch and completes before supervisor spawn', async () => {
+  let reapCalls = 0;
+  let releaseReap;
+  const order = [];
+  const reapGate = new Promise(resolve => { releaseReap = resolve; });
+  const fakeChild = () => ({
+    pid: 4242, exitCode: null,
+    stdin: { writable: true, write: () => {}, end: () => {} },
+    stdout: { on: () => {} },
+    once: () => {}, kill: () => {},
+  });
+  const worker = new StandaloneDesktopWorker({
+    systemCheck: async () => true,
+    reapOrphans: async () => {
+      reapCalls += 1;
+      order.push('reap:start');
+      await reapGate;
+      order.push('reap:done');
+    },
+    spawnProcess: (_cmd, args) => {
+      order.push(args[0] === '--supervise' ? 'spawn:supervise' : 'spawn:worker');
+      return fakeChild();
+    },
+  });
+
+  // Simulate background prewarm started during probe().
+  const prewarm = worker.reapOnce();
+  const launching = worker.launch({
+    session_id: 1, user_sid: 'S-1-5-21-1-2-3-1000',
+    runtime: { system: true, host: 'C:\\fake\\host.exe', python: 'C:\\fake\\python.exe', source: 'C:\\fake\\src' },
+  });
+  await flush();
+  assert.equal(reapCalls, 1, 'launch reuses the in-flight prewarm instead of re-running cleanup');
+  assert.deepEqual(order, ['reap:start'], 'neither worker nor supervisor spawns before cleanup settles');
+
+  releaseReap();
+  await Promise.all([prewarm, launching]);
+  assert.equal(reapCalls, 1);
+  assert.deepEqual(order, ['reap:start', 'reap:done', 'spawn:worker', 'spawn:supervise']);
+
+  // Non-SYSTEM launches never need session-1 supervisor orphan cleanup.
+  let nonSystemReaps = 0;
+  const userWorker = new StandaloneDesktopWorker({
+    systemCheck: async () => false,
+    reapOrphans: async () => { nonSystemReaps += 1; },
+    spawnProcess: () => fakeChild(),
+  });
+  await userWorker.launch({
+    session_id: 1, user_sid: 'S-1-5-21-1-2-3-1000',
+    runtime: { system: false, host: 'C:\\fake\\host.exe', python: 'C:\\fake\\python.exe', source: 'C:\\fake\\src' },
+  });
+  assert.equal(nonSystemReaps, 0);
+});
