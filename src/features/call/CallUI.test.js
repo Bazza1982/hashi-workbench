@@ -164,7 +164,7 @@ test('CallDock renders queued captions the moment segments arrive, before any pl
   const queued = [...document.querySelectorAll('.call-caption-text.is-caption-queued')];
   assert.equal(queued.length, 2, 'both unspoken segments render as queued');
   assert.equal(queued[0].querySelector('.call-caption-body').textContent, '第一段文字先到。');
-  assert.ok(queued[0].textContent.includes('Ready · preparing voice'),
+  assert.ok(queued[0].textContent.includes('Getting ready to read…'),
     'the queued caption carries the preparing-voice label');
   assert.equal(document.querySelectorAll('.call-caption-text.is-caption-speaking').length, 0,
     'nothing claims to be speaking before playback starts');

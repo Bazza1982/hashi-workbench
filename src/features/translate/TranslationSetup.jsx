@@ -59,7 +59,6 @@ export default function TranslationSetup({scope,language='en',canStart=false,onS
   return <dialog ref={dialog} className="translation-setup" aria-labelledby={titleId} aria-describedby={descriptionId}
     onCancel={event=>{event.preventDefault();onClose?.();}}>
     <header><TranslationIcon/><h2 id={titleId}>{t.title}</h2></header>
-    <p id={descriptionId}>{t.privacy}</p>
     <section aria-label={t.direction} aria-busy={pending}>
       <h3>{t.direction}</h3>
       <p className="translation-direction-hint">{t.directionHint}</p>
