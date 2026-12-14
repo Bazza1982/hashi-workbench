@@ -1966,6 +1966,9 @@ export function AgentPanel({
   const composerVoiceSlot = !composerHasTurn && composerVoiceReady;
   const composerSendSlot = composerHasTurn || (!composerVoiceReady && !replyInFlight);
   const composerStopSlot = Boolean(replyInFlight && !composerHasTurn && !voiceBusy);
+  // Simple mode keeps a single composer row, so a typed turn still queues through the
+  // send button beside it: the stop entry has to stay while that draft exists.
+  const composerSimpleStopSlot = Boolean(replyInFlight && !voiceBusy);
   // The attachment menu closes before a call entry answers, so a busy refusal is
   // kept here, on the composer, instead of inside the menu that just went away.
   const [callEntryNote, setCallEntryNote] = useState('');
@@ -3557,7 +3560,7 @@ export function AgentPanel({
         />
         ) : null}
         {simpleMode ? <>
-          {composerStopSlot ? (
+          {composerSimpleStopSlot ? (
             <button
               type="button"
               className="stop-chat-request"

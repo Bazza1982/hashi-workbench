@@ -1550,6 +1550,40 @@ test('the composer accepts and queues another text turn while the Agent is worki
   } finally { await page.close(); }
 });
 
+test('the simple panel still stops a running reply while a draft is typed', async () => {
+  const cancelled = [];
+  const page = await environment({
+    variant: 'simple',
+    onCancel: (agent, requestId) => { cancelled.push({ agent: agent?.id, requestId }); },
+    upload: (_request, number) => json({ ok: true, request_id: `request-simple-${number}` }),
+  });
+  try {
+    await act(async () => page.controller.sendMessage(page.controller.agents[0], 'running in the simple panel', []));
+    await settle();
+    assert.equal(page.controller.stateMap['agent-a'].isTyping, true);
+
+    const composer = page.container.querySelector('textarea');
+    assert.ok(composer);
+    const propsKey = Object.keys(composer).find((key) => key.startsWith('__reactProps$'));
+    assert.ok(propsKey);
+    await act(async () => composer[propsKey].onChange({
+      target: { value: 'next turn waiting' },
+    }));
+    await settle();
+
+    const stop = page.container.querySelector('.stop-chat-request');
+    assert.ok(stop, 'a typed draft must not take the stop entry away from the simple panel');
+    const MouseEventCtor = page.document.defaultView.MouseEvent;
+    await act(async () => { stop.dispatchEvent(new MouseEventCtor('click', { bubbles: true })); });
+    await settle();
+
+    assert.equal(cancelled.length, 1, 'the stop entry still reaches the session cancel callback');
+    assert.equal(cancelled[0].requestId, 'request-simple-1');
+    assert.equal(page.container.querySelector('textarea').value, 'next turn waiting',
+      'stopping the reply must keep the typed draft');
+  } finally { await page.close(); }
+});
+
 test('the composer and conversation preview share the endpoint-scoped draft record', async () => {
   const connectionScope = 'https://workbench.example/hashi4';
   const page = await environment({ connectionScope });
