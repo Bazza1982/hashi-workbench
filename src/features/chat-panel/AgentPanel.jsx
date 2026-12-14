@@ -1611,7 +1611,9 @@ export function AgentPanel({
   const slashQuery = slashMenuQuery(input);
   const commandPickerVisible = commandPickerOpen || (slashQuery !== null && dismissedCommandInput !== input);
   const [attachments, setAttachments] = useState(() => readRecoverableComposerDraftAttachments(draftKey));
-  const composerExpansionVisible = composerExpanded || Boolean(input) || attachments.length > 0;
+  // The full-screen toggle is a first-class control on both ends: it stays
+  // reachable on an empty draft, so the collapsed bar always offers it.
+  const composerExpansionVisible = true;
   const canUndoClear = clearedDraft?.draftKey === draftKey && !input;
   const [draftSyncState, setDraftSyncState] = useState({ syncStatus: 'idle', conflict: null });
   const [draftPersistenceError, setDraftPersistenceError] = useState(false);
@@ -3369,6 +3371,26 @@ export function AgentPanel({
 
       <div hidden={draftReadOnly} className={`composer-field${composerExpansionVisible ? ' has-expand-toggle' : ''}${input || canUndoClear ? ' has-clear-toggle' : ''}`}>
         <CallEntryNote text={callEntryNote} />
+        {composerExpanded ? (
+          <div className="composer-expanded-head">
+            <strong className="composer-expanded-title">{`${ui.editMessage || '编辑消息'} · ${agent.name || agent.id}`}</strong>
+            <span className="composer-expanded-meta">{`${input.length} ${ui.charactersShort || '字'}`}</span>
+            <span className="composer-expanded-saved">{ui.draftAutoSaved || '草稿已自动保存'}</span>
+            <button
+              type="button"
+              className="composer-expanded-collapse"
+              data-ui-variant="quiet"
+              aria-label={ui.collapseComposer || '收起'}
+              title={ui.collapseComposer || '收起'}
+              onClick={() => {
+                if (draftReadOnly) return;
+                setComposerExpanded(false);
+              }}
+            >
+              <ComposerIcon name="collapse" />
+            </button>
+          </div>
+        ) : null}
         <textarea
           data-testid="composer-input"
           ref={composerIme.attach}
@@ -3412,7 +3434,7 @@ export function AgentPanel({
           aria-busy={requestCancelling || undefined}
           placeholder={mobileComposer ? composerPlaceholder : ui.placeholder.replace('{name}', displayName)}
         />
-        {input ? (
+        {composerExpanded && input ? (
           <button
             type="button" className="composer-clear-toggle" data-ui-variant="quiet"
             disabled={draftReadOnly || requestCancelling}
@@ -3434,7 +3456,7 @@ export function AgentPanel({
               commitComposerSnapshot('', attachmentsRef.current, { localEdit: true, persist: true });
             }}
           ><ComposerIcon name="clear" /></button>
-        ) : canUndoClear ? (
+        ) : composerExpanded && canUndoClear ? (
           <button
             type="button" className="composer-clear-toggle" data-ui-variant="quiet"
             disabled={draftReadOnly || requestCancelling}
@@ -3483,6 +3505,7 @@ export function AgentPanel({
           }}
         />
         <div className="spacer" />
+        {composerExpanded ? (
         <AttachmentMenu
           disabled={draftReadOnly || requestCancelling || attachmentPending}
           nativePaths={nativePaths}
@@ -3507,6 +3530,7 @@ export function AgentPanel({
           mobileComposer={mobileComposer}
           simple={simpleMode}
         />
+        ) : null}
         {simpleMode ? <>
           {!historyReadOnly && onSendVoice ? <VoiceRecorderButton voice={voice} locale={ui.chatMessageLocale} disabled={!voiceEnabled} /> : null}
           <button

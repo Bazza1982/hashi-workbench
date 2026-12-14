@@ -1,0 +1,107 @@
+﻿import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
+import { chromium, expect } from '@playwright/test';
+
+// The unified composer: one collapse, one full-screen toggle on both ends.
+const here = fileURLToPath(new URL('.', import.meta.url));
+const previewPath = 'D:\\Projects\\.nonproduction\\lane1\\_composer_';
+
+const bundled = await build({
+  entryPoints: [here + 'fixtures/iphoneComposerZeroChurn.jsx'],
+  bundle: true,
+  write: false,
+  outdir: 'bundle',
+  format: 'esm',
+  jsx: 'automatic',
+  define: { 'process.env.NODE_ENV': '"production"' },
+  loader: { '.css': 'css' },
+});
+const js = bundled.outputFiles.find(file => file.path.endsWith('.js')).contents;
+const css = bundled.outputFiles.find(file => file.path.endsWith('.css'))?.contents ?? '';
+
+const server = http.createServer((req, res) => {
+  if (req.url === '/bundle.js') {
+    res.setHeader('Content-Type', 'text/javascript');
+    res.end(js);
+  } else if (req.url === '/bundle.css') {
+    res.setHeader('Content-Type', 'text/css');
+    res.end(css);
+  } else {
+    res.setHeader('Content-Type', 'text/html;charset=utf-8');
+    res.end(
+      '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'
+      + '<link rel="stylesheet" href="/bundle.css">'
+      + '<div id="root"></div><script type="module" src="/bundle.js"></script>'
+    );
+  }
+});
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const origin = `http://127.0.0.1:${server.address().port}`;
+test.after(() => new Promise(resolve => server.close(resolve)));
+
+async function open(t, viewport) {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(origin + '/');
+  await page.waitForFunction(() => window.fixture?.ready === true);
+  return { page, errors };
+}
+
+const field = page => page.locator('.composer-field');
+const toggle = page => page.locator('.composer-expand-toggle');
+
+test('chromium: desktop keeps four controls collapsed and opens every tool', async t => {
+  const { page, errors } = await open(t, { width: 1280, height: 900 });
+
+  await expect(toggle(page)).toBeVisible();
+  await expect(page.locator('#root textarea').first()).toBeVisible();
+  assert.equal(await page.locator('.composer-clear-toggle').count(), 0, 'clear/undo stay out of the collapsed bar');
+  assert.equal(await page.locator('.composer-expanded-head').count(), 0);
+  await page.screenshot({ path: previewPath + 'desktop_collapsed.png' });
+
+  await page.locator('#root textarea').first().fill('写一条长指令');
+  await toggle(page).click();
+  await expect(page.locator('.panel.composer-expanded')).toHaveCount(1);
+
+  const head = page.locator('.composer-expanded-head');
+  await expect(head).toBeVisible();
+  await expect(head.locator('.composer-expanded-title')).toContainText('·');
+  await expect(head.locator('.composer-expanded-meta')).toContainText('6');
+  await expect(page.locator('.composer-clear-toggle')).toHaveCount(1);
+  await expect(page.locator('#root textarea').first()).toHaveValue('写一条长指令');
+  await page.screenshot({ path: previewPath + 'desktop_expanded.png' });
+
+  await head.locator('.composer-expanded-collapse').click();
+  await expect(page.locator('.panel.composer-expanded')).toHaveCount(0);
+  await expect(page.locator('#root textarea').first()).toHaveValue('写一条长指令');
+  assert.deepEqual(errors, []);
+});
+
+test('chromium: phone keeps the same four controls and never overflows', async t => {
+  const { page, errors } = await open(t, { width: 390, height: 844 });
+
+  await expect(toggle(page)).toBeVisible();
+  assert.equal(await page.locator('.composer-clear-toggle').count(), 0);
+  const collapsedOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(collapsedOverflow <= 1, `collapsed page overflows by ${collapsedOverflow}px`);
+  await page.screenshot({ path: previewPath + 'phone_collapsed.png' });
+
+  await page.locator('#root textarea').first().fill('手机上也能写长句');
+  await toggle(page).click();
+  await expect(page.locator('.panel.composer-expanded')).toHaveCount(1);
+  await expect(page.locator('.composer-expanded-head')).toBeVisible();
+  const expandedOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(expandedOverflow <= 1, `expanded page overflows by ${expandedOverflow}px`);
+  await page.screenshot({ path: previewPath + 'phone_expanded.png' });
+
+  await expect(page.locator('#root textarea').first()).toHaveValue('手机上也能写长句');
+  assert.deepEqual(errors, []);
+});

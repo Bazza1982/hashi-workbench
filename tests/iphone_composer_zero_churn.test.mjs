@@ -5,6 +5,14 @@ import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import { chromium, webkit, expect } from '@playwright/test';
 
+// Clear/undo live in the expanded toolbar now: open it the way a person does.
+async function expandComposer(page) {
+  if (await page.locator('.panel.composer-expanded').count()) return;
+  await page.locator('.composer-expand-toggle').click();
+  await page.locator('.panel.composer-expanded').waitFor({ state: 'attached' });
+}
+
+
 // iPhone Safari regression for the composer. The native UIKit input session
 // (Pinyin candidates, autocorrection) survives typing only while nothing
 // relayouts the page or the field, so this suite asserts the shipped surface
@@ -199,6 +207,7 @@ test('webkit: an applied edit still reaches the field', async t => {
   await composer.click();
   await page.keyboard.type('draft to clear');
   await expect(composer).toHaveValue('draft to clear');
+  await expandComposer(page);
   await page.locator('.composer-clear-toggle').click();
   await expect(composer).toHaveValue('', 'the clear action is application code and still writes the value');
   await page.waitForTimeout(600);
@@ -220,14 +229,22 @@ for (const [engine, name] of [[webkit, 'webkit'], [chromium, 'chromium']]) {
     await page.getByRole('option', { name: /^\/telegram/ }).tap();
     await expect(composer).toHaveValue('/telegram ');
     assert.equal(await composer.evaluate(node => node.selectionEnd), '/telegram '.length);
+    await expandComposer(page);
+    await page.evaluate(() => { window.composerFocusCalls = 0; });
     await page.locator('.composer-clear-toggle').tap();
     await expect(composer).toHaveValue('');
+    await expandComposer(page);
+    await page.evaluate(() => { window.composerFocusCalls = 0; });
     await page.locator('.composer-clear-toggle').tap();
     await expect(composer).toHaveValue('/telegram ');
     assert.equal(await composer.evaluate(node => node.selectionEnd), '/telegram '.length);
     await expect(composer).toBeFocused();
     await composer.blur();
+    await expandComposer(page);
+    await page.evaluate(() => { window.composerFocusCalls = 0; });
     await page.locator('.composer-clear-toggle').tap();
+    await expandComposer(page);
+    await page.evaluate(() => { window.composerFocusCalls = 0; });
     await page.locator('.composer-clear-toggle').tap();
     await expect(composer).toHaveValue('/telegram ');
     await expect(composer).not.toBeFocused();
@@ -305,9 +322,11 @@ test('chromium: desktop keyboard command selection and clear/undo keep the compo
   await composer.press('Enter');
   await expect(composer).toHaveValue('/telegram ');
   await expect(composer).toBeFocused();
+  await expandComposer(page);
   await page.locator('.composer-clear-toggle').click();
   await expect(composer).toHaveValue('');
   await expect(composer).toBeFocused();
+  await expandComposer(page);
   await page.locator('.composer-clear-toggle').click();
   await expect(composer).toHaveValue('/telegram ');
   await expect(composer).toBeFocused();

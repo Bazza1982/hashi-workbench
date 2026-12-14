@@ -2362,3 +2362,57 @@
   .panel-heading-row[data-controls="closed"] .runtime-controls { display: none; }
 }
 
+/* Unified composer (desktop and phone): the full-screen toggle is a
+   first-class control and the collapsed bar keeps only that toggle, the
+   field, voice and send. Everything else appears once expanded. */
+.panel:not(.composer-expanded) .composer-field textarea {
+  padding-inline-start: calc(var(--ui-target-size-minimum) + var(--ui-space-2));
+}
+
+.panel:not(.composer-expanded) .composer-field .composer-expand-toggle {
+  inset-inline-start: var(--ui-space-1);
+  inset-inline-end: auto;
+  border-color: var(--ui-border-subtle, rgba(0, 0, 0, 0.14));
+  background: var(--ui-surface-hover, rgba(0, 0, 0, 0.06));
+  color: var(--ui-text-primary, inherit);
+}
+
+.composer-expanded-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-height: var(--ui-target-size-minimum);
+  padding: var(--ui-space-1) var(--ui-space-2) 0;
+}
+
+.composer-expanded-title {
+  font-weight: 600;
+  color: var(--ui-text-primary, inherit);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.composer-expanded-meta,
+.composer-expanded-saved {
+  color: var(--ui-text-secondary, inherit);
+  white-space: nowrap;
+}
+
+.composer-expanded-saved {
+  margin-inline-start: auto;
+}
+
+.composer-expanded-collapse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ui-target-size-minimum);
+  min-width: var(--ui-target-size-minimum);
+  height: var(--ui-target-size-minimum);
+  padding: 0;
+}
+
+.panel.composer-expanded .controls-row {
+  flex-wrap: wrap;
+}
