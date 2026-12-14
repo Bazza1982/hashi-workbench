@@ -2,12 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRemoteDesktopApi } from './remoteDesktopApi.js';
 import { LOCAL_DESKTOP } from './remoteDesktopTargets.js';
 import { RemoteDesktopClient } from './remoteDesktopClient.js';
-import { resolveSupportedVideoDecoders } from './remoteDesktopVideoDecoder.js';
 import { resolveTouchControls } from './remoteDesktopInputMode.js';
 import { desktopDisplayPreferenceKey, stableDisplayOrder, normalizeDisplaySelection, readDisplaySelection, writeDisplaySelection } from './remoteDesktopDisplayPolicy.js';
 import { desktopControlPlacementKey } from './remoteDesktopControlPlacement.js';
 import RemoteDesktopSurface from './RemoteDesktopSurface.jsx';
-import { ENGINE_TURBO_TILES, engineTiers, hudText } from './remoteDesktopEngine.js';
+import { engineLabel, engineTiers, hudText } from './remoteDesktopEngine.js';
 import RemoteDesktopDisplayPicker from './RemoteDesktopDisplayPicker.jsx';
 import { REMOTE_DESKTOP_SHORTCUT_GROUPS, REMOTE_DESKTOP_QUICK_SHORTCUTS, remoteDesktopShortcut, sendRemoteDesktopShortcut } from './remoteDesktopShortcuts.js';
 import { remoteDesktopErrorMessage, remoteDesktopText } from './remoteDesktopText.js';
@@ -73,14 +72,6 @@ export function RemoteDesktopEntry(props) {
 
 export default function RemoteDesktopMode({ connectionId, connectionScope, language, mobile, readOnly, active = true, onBack, onOpenSettings }) {
   const text = remoteDesktopText(language);
-  // The GPU tier is offered only when this browser really decodes one of the
-  // codecs: a VideoDecoder constructor alone proves nothing.
-  const [gpuVideoReady, setGpuVideoReady] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    resolveSupportedVideoDecoders().then(list => { if (alive) setGpuVideoReady(list.length > 0); }, () => {});
-    return () => { alive = false; };
-  }, []);
   // A device that still has a fine pointer is used with a mouse/trackpad even if
   // its screen also accepts touch, so it gets the desktop quick-action row.
   const finePointer = typeof window === 'undefined' || typeof window.matchMedia !== 'function'
@@ -364,17 +355,16 @@ const [resolution, setResolution] = useState('auto');
     <label>{text.engine}<select value={state.engine || 'classic'} onChange={e => client.setEngine(e.target.value)}>
       {engineTiers({
         turboTiles: state.engineSupport?.turboTiles === true,
-        gpuVideo: gpuVideoReady === true && state.engineSupport?.gpuVideo === true
-          && (state.transport === 'websocket' || state.session?.engine_modes?.includes('gpu_video')),
+        gpuVideo: state.engineSupport?.gpuVideo === true,
       }).map(tier => (
         <option key={tier.id} value={tier.id} disabled={!tier.available}>
-          {tier.reserved ? text.engineReserved.replace('{tier}', String(tier.reserved)) : text[tier.label]}
+          {text[tier.label]}
         </option>
       ))}
     </select></label>
     {!state.engineSupport?.turboTiles ? <span className="vd-hint" role="status" data-engine-reason="turbo-unavailable">{text.engineCaptureNoTurbo}</span> : null}
     <span className="vd-hud" role="status" aria-live="off" title={text.engineHud}>
-      {hudText(state.hud)}
+      {hudText(state.hud, { transport: state.hudTransport, engineLabel: engineLabel(state.effectiveEngine, text) })}
     </span>
     <button type="button" onClick={() => setZoom(1)}>{text.fit}</button>
     <button type="button" disabled={!fullscreen} onClick={() => setZoom(z => Math.max(1,z-.5))} aria-label={text.zoom}>−</button>
@@ -387,7 +377,7 @@ const [resolution, setResolution] = useState('auto');
   if (typeof state.gpuFallbackReason === 'string') {
     const message = state.gpuFallbackReason === 'encoder_side_not_ready'
       ? text.engineEncoderUnavailable : text.engineGpuFallback;
-    engineFallback = message.replace('{engine}', state.engine === ENGINE_TURBO_TILES ? text.engineTurbo : text.engineClassic);
+    engineFallback = message.replace('{engine}', engineLabel(state.engine, text) || text.engineClassic);
   }
   const fileReceipt = Boolean(notice?.fileSession && notice.fileSession === state.session);
   const inputNotice = fileReceipt

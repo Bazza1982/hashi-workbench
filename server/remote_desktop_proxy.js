@@ -173,7 +173,7 @@ export function createRemoteDesktopProxy({ registry, gateway, connectionKeyFor, 
       const allowed = new Set(['ok', 'targets', 'protocol_version', 'session_id', 'binding', 'displays', 'display_revision', 'preview_supported', 'view_sequence_supported', 'view_revision', 'controlling', 'lease_id', 'ttl_ms', 'seq', 'injected', 'ignored', 'closed']);
       return res.json({ ...Object.fromEntries(Object.entries(result).filter(([k]) => allowed.has(k))),
         ...(binding && body.operation === 'targets' ? { targets:[binding.target] } : {}),
-        ...(local && body.operation === 'open' && Array.isArray(result.engine_modes)
+        ...(body.operation === 'open' && Array.isArray(result.engine_modes)
           ? { engine_modes: FRAME_ENGINES.filter(mode => result.engine_modes.includes(mode)) } : {}),
         connection_id:connection.id,connection_key: key });
     } catch (error) {

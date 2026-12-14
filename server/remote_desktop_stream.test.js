@@ -643,3 +643,46 @@ test('a first GPU frame is a keyframe when 2a marks it only in the response head
   assert.equal(header.value.meta.keyframe, true);
   assert.equal(header.value.meta.content_type, 'video/h264');
 });
+
+test('a capture started before an engine switch cannot publish a frame or refusal for the new request', async t => {
+  let beginCapture, finishCapture;
+  const started = new Promise(resolve => { beginCapture = resolve; });
+  const release = new Promise(resolve => { finishCapture = resolve; });
+  const proxy = async (req, res) => {
+    if (req.body.operation !== 'frame') return res.json({ ok: true });
+    if (!req.body.engine_mode) {
+      beginCapture();
+      await release;
+    }
+    const payload = Buffer.from([1, 2, 3]);
+    res.set('X-Desktop-Meta', JSON.stringify({
+      frame_id: req.body.engine_mode ? 'turbo' : 'stale-classic',
+      view_revision: 'view-1', width: 32, height: 24, age_ms: 0, next_poll_ms: 100,
+      encoding: 'keyframe', payload_length: payload.length,
+      patches: [{ x: 0, y: 0, width: 32, height: 24, offset: 0, length: payload.length, mime: 'image/jpeg' }],
+    }));
+    return res.status(200).send(payload);
+  };
+  const server = http.createServer((_req, res) => res.end());
+  const stream = attachRemoteDesktopStream({ server, proxy });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { finishCapture(); stream.close(); server.close(); });
+  const { port } = server.address();
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/api/remotedesktop/stream`, { origin: `http://127.0.0.1:${port}` });
+  await new Promise((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject); });
+  t.after(() => socket.close());
+  socket.send(JSON.stringify({ type: 'start', connection_id: 'host-a', connection_key: key,
+    client_id: 'client-a', session_id: 'session-a', engine_request_id: 1 }));
+  await started;
+  socket.send(JSON.stringify({ type: 'configure', engine: 'turbo_tiles', engine_request_id: 2 }));
+  const configured = waitFor(socket, value => value?.type === 'operation_result');
+  socket.send(JSON.stringify({ type: 'operation', request_id: 'configure-fence', operation: 'control', value: { mode: 'heartbeat' } }));
+  await configured;
+  const next = waitFor(socket, value => value?.type === 'frame' || value?.type === 'engine');
+  finishCapture();
+  const { value } = await next;
+  assert.equal(value.type, 'frame');
+  assert.equal(value.engine, 'turbo_tiles');
+  assert.equal(value.engine_request_id, 2);
+  assert.equal(value.meta.frame_id, 'turbo');
+});

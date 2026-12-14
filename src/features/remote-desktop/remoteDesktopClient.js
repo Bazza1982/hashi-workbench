@@ -1,6 +1,6 @@
 import { createInputQueue, chunkText, isRefusedInput } from './remoteDesktopPolicy.js';
 import { frameDisplayIds, normalizeDisplaySelection, viewOptionsForDisplayIds } from './remoteDesktopDisplayPolicy.js';
-import { ENGINE_CLASSIC, ENGINE_GPU_VIDEO, ENGINE_TURBO_TILES, createFrameMetrics, normalizeEngine } from './remoteDesktopEngine.js';
+import { ENGINE_CLASSIC, ENGINE_GPU_VIDEO, ENGINE_PREFERENCE_KEY, ENGINE_TURBO_TILES, createFrameMetrics, isDesktopEngine, normalizeEngine } from './remoteDesktopEngine.js';
 import { resolveSupportedVideoDecoders } from './remoteDesktopVideoDecoder.js';
 
 const fastProfile = profile => profile === 'smooth' || profile === 'ultra_smooth';
@@ -22,6 +22,9 @@ const controlStoppingFrameErrors = new Set([
 // requests: the answer can never change for this installation.
 const permanentDiscoveryErrors = new Set(['desktop_platform_unsupported']);
 const legacyMultiDisplayErrors = new Set(['desktop_invalid_fields', 'desktop_invalid_request']);
+const refusedEngineErrors = new Set([
+  ...legacyMultiDisplayErrors, 'desktop_invalid_operation', 'desktop_unsupported_engine',
+]);
 // Only the backend saying a session or lease no longer exists may take
 // control away. A busy, slow or rate-limited moment must never.
 const controlLostCodes = new Set([
@@ -45,7 +48,8 @@ const detailFor = (error, operation) => ({
 /** A disposable projection, not a second desktop authority. */
 export class RemoteDesktopClient {
   constructor(api, onState, { small = false, autoControl = false, maxSizeMode = null, local = false, onProfileUnsupported = () => {}, onLifecycle = () => {},
-    selectDisplays = displays => [(displays.find(row => row.primary) || displays[0])?.id].filter(Boolean), onDisplaySelection = () => {} } = {}) {
+    selectDisplays = displays => [(displays.find(row => row.primary) || displays[0])?.id].filter(Boolean), onDisplaySelection = () => {},
+    engineStorage } = {}) {
     this.api = api; this.onState = onState; this.small = small; this.autoControl = autoControl; this.local = local === true;
     // Auto is the shipped default: the picture follows the window instead of
     // waiting for someone to open the preset menu and pick it back.
@@ -63,6 +67,14 @@ export class RemoteDesktopClient {
     // Engine tier in force plus what this connection proved it can run. The
     // metrics ring feeds the HUD; both are cheap, per-client objects.
     this.engine = ENGINE_CLASSIC;
+    this.preferredEngine = ENGINE_CLASSIC;
+    this.engineRequestId = 0;
+    this.engineDecoders = [];
+    try {
+      this.engineStorage = engineStorage ?? globalThis.localStorage;
+      const saved = this.engineStorage?.getItem(ENGINE_PREFERENCE_KEY);
+      if (isDesktopEngine(saved)) this.preferredEngine = saved;
+    } catch { /* the preference is optional when storage is unavailable */ }
     this.engineSupport = { turboTiles: false, gpuVideo: false };
     this.engineNotice = false;
     this.metrics = createFrameMetrics();
@@ -158,36 +170,52 @@ export class RemoteDesktopClient {
     this.interval = profile === 'economy' ? 1000 : fastProfile(profile) ? 0 : profile === 'auto' ? 250 : 500;
     this.stream?.configure(profile);
   }
-  /** Persist the selected tier; the stream is told when it is live. */
+  /** Remember the user's choice separately from a negotiated fallback. */
   setEngine(engine) {
-    // Both transports compose the source-side deltas now: the live stream draws
-    // them as they arrive and the polling path applies them on its own canvas.
-    // The tier is therefore limited by what the capture supports, not by which
-    // transport is carrying the picture.
-    const next = normalizeEngine(engine, {
-      turboTiles: this.engineSupport.turboTiles === true,
-      gpuVideo: this.engineSupport.gpuVideo === true,
-    });
-    // Ask for Turbo on a transport without the delta decoder and the answer is
-    // Classic plus the existing fallback hint, never a tier that cannot render.
-    const fellBack = engine === 'turbo_tiles' && next !== 'turbo_tiles';
-    if (next === ENGINE_GPU_VIDEO) {
-      // Decoders travel with the switch so the backend only grants frames this
-      // browser can actually start.
-      const stream = this.stream;
-      resolveSupportedVideoDecoders().then(list => {
-        if (list.length && this.stream === stream && this.engine === ENGINE_GPU_VIDEO) {
-          stream?.configureEngine?.(ENGINE_GPU_VIDEO, list);
-        }
-      }, () => {});
-    }
-    this.engine = next;
-    this.engineNotice = fellBack && this.engineSupport.turboTiles === true;
-    this.metrics.reset();
-    if (next !== ENGINE_GPU_VIDEO) this.stream?.configureEngine(next);
-    this.update({ engine: next, engineNotice: this.engineNotice, gpuFallbackReason: null });
-    return next;
+    if (!isDesktopEngine(engine) || normalizeEngine(engine, this.engineSupport) !== engine) return this.engine;
+    this.preferredEngine = engine;
+    try { this.engineStorage?.setItem(ENGINE_PREFERENCE_KEY, engine); } catch { /* optional storage */ }
+    this.applyEngine(engine);
+    return engine;
   }
+
+  applyEngine(engine, { fallback = false, reason = null, configure = true } = {}) {
+    if (this.engine !== engine) {
+      this.engine = engine;
+      if (configure) this.engineRequestId += 1;
+      this.forceKeyframe = true;
+      this.metrics.reset();
+      if (configure) this.configureStreamEngine();
+    }
+    this.engineNotice = fallback;
+    this.update({ engine, engineNotice: fallback, gpuFallbackReason: reason, hud: this.metrics.snapshot() });
+  }
+
+  configureStreamEngine() {
+    this.stream?.configureEngine?.(this.engine,
+      this.engine === ENGINE_GPU_VIDEO ? this.engineDecoders : [], this.engineRequestId);
+  }
+
+  acceptEngineNotice(message) {
+    if (!isDesktopEngine(message?.engine)) return;
+    const requestId = message.engine_request_id;
+    if (requestId !== undefined && requestId !== this.engineRequestId) return;
+    if (requestId === undefined && this.engineRequestId !== 0 && message.requested !== this.engine) return;
+    if (message.engine === this.engine) return;
+    // A different tier is authoritative only as a refusal of this request
+    // or as a decoder failure tied to the requested video frame.
+    const decoderFailed = message.requested === this.engine && typeof message.fallback_reason === 'string';
+    if (message.supported !== false && !decoderFailed) return;
+    const wasGpu = this.engine === ENGINE_GPU_VIDEO;
+    this.engineSupport = {
+      ...this.engineSupport,
+      ...(wasGpu ? { gpuVideo: false } : { turboTiles: false, gpuVideo: false }),
+    };
+    this.applyEngine(message.engine, { fallback: true,
+      reason: wasGpu ? (message.fallback_reason || '') : null, configure: decoderFailed });
+    this.update({ engineSupport: this.engineSupport });
+  }
+
   /** What a poll asks for: the cursor, the tier in force and the profile. */
   pollArgs(requestedProfile = this.refreshProfile) {
     return {
@@ -274,32 +302,18 @@ export class RemoteDesktopClient {
     const turboTiles = declared ? modes.includes(ENGINE_TURBO_TILES) : await this.probeTurboTier();
     // Transient failures and replies from a closed session leave capability unchanged.
     if (turboTiles === null || this.disposed || epoch !== this.epoch || this.state.session?.session_id !== sessionId) return null;
-    // The GPU tier has to be reachable from a normal session: report what this
-    // browser can actually start instead of waiting for a grant that the server
-    // only ever sends after a higher tier was refused.
-    // The decoder probe is only half of the capability: a binding that cannot
-    // serve Turbo Tiles cannot serve the higher GPU tier either (the Classic-only
-    // capture workers refuse every engine_mode), so the browser's decoder list
-    // alone must never offer it.
-    let gpuVideo = false;
-    if (turboTiles && (!declared || modes.includes(ENGINE_GPU_VIDEO))) {
-      try {
-        const decoders = await resolveSupportedVideoDecoders();
-        gpuVideo = declared ? decoders.some(codec => codec.startsWith('avc1.')) : decoders.length > 0;
-      } catch { gpuVideo = false; }
+    let decoders = [];
+    if (declared && modes.includes(ENGINE_GPU_VIDEO)) {
+      try { decoders = await resolveSupportedVideoDecoders(); } catch { /* unsupported browser */ }
     }
     if (this.disposed || epoch !== this.epoch || this.state.session?.session_id !== sessionId) return null;
-    this.engineSupport = { turboTiles, gpuVideo };
-    if (!turboTiles && this.engine === 'turbo_tiles') {
-      // The binding answered no: fall back to the tier it can actually render
-      // and say so, instead of keeping the previous session's choice.
-      this.engine = ENGINE_CLASSIC;
-      this.stream?.configureEngine(ENGINE_CLASSIC);
-      this.engineNotice = true;
-      this.update({ engineSupport: this.engineSupport, engine: ENGINE_CLASSIC, engineNotice: true, gpuFallbackReason: null });
-      return turboTiles;
-    }
+    this.engineDecoders = decoders;
+    this.engineSupport = { turboTiles, gpuVideo: decoders.length > 0 };
     this.update({ engineSupport: this.engineSupport });
+    const next = normalizeEngine(this.preferredEngine, this.engineSupport);
+    const unavailable = next !== this.preferredEngine;
+    this.applyEngine(next, { fallback: unavailable,
+      reason: unavailable && this.preferredEngine === ENGINE_GPU_VIDEO ? '' : null });
     return turboTiles;
   }
 
@@ -314,7 +328,7 @@ export class RemoteDesktopClient {
       session = { ...session, binding:session.binding || target };
       this.engine = ENGINE_CLASSIC; this.engineNotice = false;
       this.engineSupport = { turboTiles: false, gpuVideo: false };
-      this.update({ session, engine: ENGINE_CLASSIC, engineSupport: this.engineSupport, engineNotice: false,
+      this.update({ session, engine: ENGINE_CLASSIC, effectiveEngine: null, hudTransport: null, hud: null, engineSupport: this.engineSupport, engineNotice: false,
         gpuFallbackReason: null, selectedDisplayIds:[], requestedDisplayIds:[], viewError:'' });
       const displayIds = normalizeDisplaySelection(session.displays, this.selectDisplays(session.displays, session.binding || target));
       if (!displayIds.length) throw new Error('desktop_invalid_display');
@@ -331,6 +345,7 @@ export class RemoteDesktopClient {
   }
   async acceptFrame(r, epoch, started = performance.now()) {
     if (this.disposed || epoch !== this.epoch || !r?.meta) return null;
+    if (r.engineRequestId !== undefined && r.engineRequestId !== this.engineRequestId) return false;
     // A patch encoded against a baseline this client no longer holds cannot be
     // applied; the next poll restarts from a keyframe without blanking the view.
     if (r.needsKeyframe) { this.forceKeyframe = true; return false; }
@@ -374,18 +389,12 @@ export class RemoteDesktopClient {
     // Workbench relay re-encodes plain JPEGs into keyframe then tiles patches,
     // so a Classic source produces the same marker. Only probeTurboTier() --
     // an answer to an explicit engine_mode request -- may unlock Turbo.
-    // HASHI can answer a GPU request with a usable lower-tier frame. A frame
-    // from an earlier Turbo request does not revoke the current GPU choice.
     const report = meta.engine;
-    const legacyReport = typeof report === 'string';
-    const reported = legacyReport ? report : report?.requested === ENGINE_GPU_VIDEO ? report.engine : '';
-    let gpuFallbackReason = this.state.gpuFallbackReason;
-    if (this.engine === ENGINE_GPU_VIDEO && [ENGINE_TURBO_TILES, ENGINE_CLASSIC].includes(reported)) {
-      const reason = legacyReport ? meta.fallback_reason : report.fallback_reason;
-      gpuFallbackReason = typeof reason === 'string' ? reason : '';
-      this.engine = reported;
-      this.engineNotice = true;
-      this.stream?.configureEngine?.(reported);
+    const reported = typeof report === 'string' ? report : report?.engine;
+    const effectiveEngine = isDesktopEngine(reported) ? reported : r.engine || this.engine;
+    if (this.engine === ENGINE_GPU_VIDEO && effectiveEngine !== ENGINE_GPU_VIDEO
+        && (report?.requested === ENGINE_GPU_VIDEO || typeof report === 'string' || r.engine === ENGINE_GPU_VIDEO)) {
+      this.applyEngine(effectiveEngine, { fallback: true, reason: report?.fallback_reason || meta.fallback_reason || '' });
     }
     this.update({
       meta,
@@ -395,7 +404,7 @@ export class RemoteDesktopClient {
       engine: this.engine,
       engineSupport: { ...this.engineSupport },
       engineNotice: this.engineNotice,
-      gpuFallbackReason,
+      ...(!meta.video_fallback ? { effectiveEngine, hudTransport: r.transport || 'http' } : {}),
       hud: this.metrics.snapshot(),
       transport: r.transport || 'http',
       effectiveProfile: r.effectiveProfile || meta.effective_profile || this.refreshProfile,
@@ -409,69 +418,15 @@ export class RemoteDesktopClient {
   async startStream(epoch = this.epoch) {
     if (this.disposed || epoch !== this.epoch || !this.state.session || this.stream || this.streamStarting || typeof this.api.openStream !== 'function') return false;
     clearTimeout(this.streamRetryTimer); this.streamRetryTimer = null;
+    const engineRequestId = this.engineRequestId;
     const opening = this.api.openStream({
       sessionId: this.state.session.session_id,
       refreshProfile: this.active && this.foreground ? this.refreshProfile : 'economy',
       engine: this.engine,
+      engineRequestId,
       afterFrame: this.state.meta?.frame_id || '',
-      // The backend proves Turbo support by answering, so learn it from the
-      // server rather than guessing from a version string.
       onEngine: message => {
-        if (this.disposed || epoch !== this.epoch) return;
-        if (message?.supported === false) {
-          // The binding refused the tier this stream asked for and moved the
-          // stream to the tier it reports. Follow that tier and withdraw every
-          // tier above it: the control plane and the frames in flight must never
-          // disagree, and the refused tier must not stay selectable.
-          const settled = [ENGINE_CLASSIC, ENGINE_TURBO_TILES, ENGINE_GPU_VIDEO].includes(message?.engine)
-            ? message.engine : ENGINE_CLASSIC;
-          this.engineSupport = {
-            ...this.engineSupport,
-            turboTiles: settled !== ENGINE_CLASSIC,
-            gpuVideo: settled === ENGINE_GPU_VIDEO,
-          };
-          this.engine = settled;
-          // The fallback hint names Classic, so it only applies when the stream
-          // really landed there; a GPU refusal settles on Turbo Tiles.
-          this.engineNotice = settled === ENGINE_CLASSIC;
-          this.metrics.reset();
-          this.update({
-            engine: settled,
-            engineSupport: { ...this.engineSupport },
-            engineNotice: this.engineNotice,
-            gpuFallbackReason: null,
-          });
-        } else if (message?.turbo_tiles === true) {
-          // The server negotiated this connection once, so the tier can be
-          // offered; the tier in force is still Classic until asked.
-          this.engineSupport = { ...this.engineSupport, turboTiles: true };
-          this.update({ engineSupport: this.engineSupport });
-        } else if (message?.turbo_tiles === false) {
-          this.engineSupport = { ...this.engineSupport, turboTiles: false };
-          this.update({ engineSupport: this.engineSupport });
-        } else if (message?.engine === 'turbo_tiles') {
-          const wasGpu = this.engine === ENGINE_GPU_VIDEO;
-          this.engineSupport = { ...this.engineSupport, turboTiles: true, ...(message?.supported === false ? { gpuVideo: false } : {}) };
-          this.engine = 'turbo_tiles';
-          this.engineNotice = false;
-          this.update({ engineSupport: this.engineSupport, engine: this.engine, engineNotice: this.engineNotice, gpuFallbackReason: null });
-          // The connection itself dropped a tier it had granted.
-          // Recording the label is not enough: the same socket has to be asked
-          // for the tier that works, or every later frame is another access
-          // unit this browser cannot start.
-          if (wasGpu) this.stream?.configureEngine?.('turbo_tiles', []);
-        } else if (message?.engine === 'gpu_video') {
-          // The connection only offers the GPU tier once it has granted one:
-          // the browser decoder probe alone must not enable a tier the
-          // backend never serves (2a falls back when the encoder is absent).
-          this.engineSupport = { ...this.engineSupport, turboTiles: true, gpuVideo: true };
-          this.engine = 'gpu_video';
-          this.engineNotice = false;
-          this.update({ engineSupport: this.engineSupport, engine: this.engine, engineNotice: this.engineNotice, gpuFallbackReason: null });
-        } else if (message?.engine === ENGINE_CLASSIC) {
-          this.engine = ENGINE_CLASSIC;
-          this.update({ engine: this.engine });
-        }
+        if (!this.disposed && epoch === this.epoch) this.acceptEngineNotice(message);
       },
       onFrame: frame => { void this.acceptFrame(frame, epoch); },
       onError: error => { queueMicrotask(() => this.handleStreamFailure(error, epoch)); },
@@ -482,6 +437,7 @@ export class RemoteDesktopClient {
       const stream = await opening;
       if (this.disposed || epoch !== this.epoch || !this.state.session) { stream.close(); return false; }
       this.stream = stream;
+      if (this.engineRequestId !== engineRequestId) this.configureStreamEngine();
       this.streamFailures = 0;
       clearTimeout(this.pollTimer);
       this.frameAbort?.abort();
@@ -517,12 +473,7 @@ export class RemoteDesktopClient {
     }
   }
   useHttpFallback() {
-    if (this.engine !== ENGINE_CLASSIC && !this.state.session?.engine_modes?.includes(this.engine)) {
-      this.engine = ENGINE_CLASSIC;
-      this.engineNotice = true;
-      this.metrics.reset();
-    }
-    this.update({ transport: 'http', engine: this.engine, engineNotice: this.engineNotice, gpuFallbackReason: null, hud: this.metrics.snapshot() });
+    this.update({ transport: 'http' });
   }
   scheduleStreamRetry(epoch = this.epoch, delay = 3000) {
     if (this.streamRetryTimer || this.stream || this.disposed || !this.state.session || !this.canRecover()) return;
@@ -563,12 +514,14 @@ export class RemoteDesktopClient {
     if (this.disposed || epoch !== this.epoch || !this.state.session || this.stream || this.streamStarting) return;
     const started = performance.now();
     const requestedProfile = this.refreshProfile;
+    const engineRequestId = this.engineRequestId, engine = this.engine;
     const frameAbort = new AbortController();
     this.frameAbort = frameAbort;
     try {
       const r = await this.api('frame', this.pollArgs(requestedProfile), { signal: frameAbort.signal });
       if (this.disposed || epoch !== this.epoch || this.stream) return;
-      const inputReady = await this.acceptFrame(r, epoch, started);
+      if (engineRequestId !== this.engineRequestId) { this.refreshPending = true; return; }
+      const inputReady = await this.acceptFrame({ ...r, engine, engineRequestId }, epoch, started);
       if (inputReady === null) return;
       this.frameFailures = 0;
       const activeInterval = this.refreshProfile === 'economy' && performance.now() < this.interactionUntil ? 500 : this.interval;
@@ -580,6 +533,13 @@ export class RemoteDesktopClient {
     } catch (e) {
       if (epoch !== this.epoch || this.disposed || this.stream) return;
       if (this.terminateDisabled(e,'frame')) return;
+      if (engineRequestId !== this.engineRequestId) { this.refreshPending = true; return; }
+      if (engine !== ENGINE_CLASSIC && e.status === 400 && refusedEngineErrors.has(e.message)) {
+        const next = engine === ENGINE_GPU_VIDEO && this.engineSupport.turboTiles ? ENGINE_TURBO_TILES : ENGINE_CLASSIC;
+        this.acceptEngineNotice({ engine: next, supported: false, engine_request_id: engineRequestId });
+        this.refreshPending = true;
+        return;
+      }
       if (e.message === 'desktop_view_changed') {
         if (epoch !== this.epoch || this.disposed) return;
         this.frameFailures = 0;
@@ -945,7 +905,7 @@ export class RemoteDesktopClient {
     const releasing = this.release(reason);
     this.stopStream();
     this.engine = ENGINE_CLASSIC; this.engineNotice = false;
-    this.update({ session: null, meta: null, blob: null, frame:null, transport:'http', engine: ENGINE_CLASSIC, engineNotice: false, gpuFallbackReason: null, selectedDisplayIds:[], requestedDisplayIds:[], viewError:'', inputPaused:false, busy: false, error: '' });
+    this.update({ session: null, meta: null, blob: null, frame:null, transport:'http', engine: ENGINE_CLASSIC, effectiveEngine:null, hudTransport:null, hud:null, engineNotice: false, gpuFallbackReason: null, selectedDisplayIds:[], requestedDisplayIds:[], viewError:'', inputPaused:false, busy: false, error: '' });
     await releasing;
     if (sid) await this.api('close', { session_id: sid }, { keepalive: true }).catch(() => {});
     if (sid) this.lifecycle('session_closed', { reason, intentional });

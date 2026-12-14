@@ -36,7 +36,7 @@ test('a granted tier that fails to decode is asked for again on the same socket'
   assert.equal(opened, true);
   const asked = [];
   client.stream = { configureEngine: (engine, decoders) => asked.push([engine, decoders]) };
-  captured.onEngine({ type: 'engine', engine: 'turbo_tiles' });
+  captured.onEngine({ type: 'engine', engine: 'turbo_tiles', requested: 'gpu_video', fallback_reason: 'decode_failed' });
   assert.equal(client.engine, 'turbo_tiles');
   assert.deepEqual(asked, [['turbo_tiles', []]]);
 });

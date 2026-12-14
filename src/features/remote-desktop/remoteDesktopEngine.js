@@ -1,29 +1,23 @@
 // Engine tiers the Remote Desktop viewer can offer.
 //
 // Classic is the whole-frame JPEG path. Turbo Tiles is the source-side
-// dirty-rect protocol (HASHI engine_mode="turbo_tiles"), which needs a backend
-// new enough to accept that field. Tiers 2 and 3 are reserved placeholders, so
-// they are listed but never selectable. Only engines this connection can run
-// are offered: a backend that predates the field shows Classic alone instead of
-// a control that quietly does nothing.
+// dirty-rect protocol (HASHI engine_mode="turbo_tiles").
 export const ENGINE_CLASSIC = 'classic';
 export const ENGINE_TURBO_TILES = 'turbo_tiles';
 export const ENGINE_GPU_VIDEO = 'gpu_video';
+export const ENGINE_PREFERENCE_KEY = 'hashi.desktop.engine';
 
 const TIERS = [
-  { id: ENGINE_CLASSIC, label: 'engineClassic', ready: true },
-  { id: ENGINE_TURBO_TILES, label: 'engineTurbo', ready: true },
-  { id: ENGINE_GPU_VIDEO, label: 'engineGpu', ready: true },
-  { id: 'tier2', label: 'engineReserved', ready: false, reserved: 2 },
-  { id: 'tier3', label: 'engineReserved', ready: false, reserved: 3 },
+  { id: ENGINE_CLASSIC, label: 'engineClassic' },
+  { id: ENGINE_TURBO_TILES, label: 'engineTurbo' },
+  { id: ENGINE_GPU_VIDEO, label: 'engineGpu' },
 ];
 
-/** Every tier with an availability flag; reserved tiers are never available. */
+/** Real engines and their availability on the current connection. */
 export function engineTiers({ turboTiles = false, gpuVideo = false } = {}) {
   return TIERS.map(tier => ({
     ...tier,
-    available: tier.ready
-      && (tier.id !== ENGINE_TURBO_TILES || turboTiles === true)
+    available: (tier.id !== ENGINE_TURBO_TILES || turboTiles === true)
       && (tier.id !== ENGINE_GPU_VIDEO || gpuVideo === true),
   }));
 }
@@ -31,6 +25,14 @@ export function engineTiers({ turboTiles = false, gpuVideo = false } = {}) {
 /** The tiers a selector may enable for this connection. */
 export function availableEngines(capabilities = {}) {
   return engineTiers(capabilities).filter(tier => tier.available).map(tier => tier.id);
+}
+
+export function isDesktopEngine(value) {
+  return TIERS.some(tier => tier.id === value);
+}
+
+export function engineLabel(value, text) {
+  return text[TIERS.find(tier => tier.id === value)?.label];
 }
 
 /** Coerce a persisted or requested engine onto what the connection can run. */
@@ -86,10 +88,11 @@ export function createFrameMetrics({ windowMs = METRIC_WINDOW_MS } = {}) {
   };
 }
 
-/** Compact HUD line: units only, so it needs no translation. */
-export function hudText(metrics = {}) {
-  const fps = Number(metrics.fps) || 0;
-  const latency = Number(metrics.latencyMs) || 0;
-  const kbps = Number(metrics.kbps) || 0;
-  return `${fps.toFixed(1)} FPS · ${Math.round(latency)} ms · ${kbps.toFixed(0)} KB/s`;
+/** Compact HUD line for the last accepted picture. */
+export function hudText(metrics = {}, { transport, engineLabel } = {}) {
+  const fps = Number(metrics?.fps) || 0;
+  const latency = Number(metrics?.latencyMs) || 0;
+  const kbps = Number(metrics?.kbps) || 0;
+  const channel = { websocket: 'WS', http: 'HTTP' }[transport];
+  return [channel, engineLabel, `${fps.toFixed(1)} FPS`, `${Math.round(latency)} ms`, `${kbps.toFixed(0)} KB/s`].filter(Boolean).join(' · ');
 }
