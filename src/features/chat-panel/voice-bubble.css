@@ -110,11 +110,10 @@
 }
 .voice-bubble-meta time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .voice-bubble-transcript { line-height: 1.65; padding-bottom: 4px; font-size: .925rem; }
-.voice-bubble-transcript p { margin: 0; }
-.app .workbench-screen .msg:is(.user, .assistant)[data-voice-message="true"],
-.app.is-mobile .workbench-screen .mobile-page-chat .msg:is(.user, .assistant)[data-voice-message="true"] {
-  margin-inline-end: 0;
-  margin-inline-start: 0;
+.msg-attachment-list .voice-bubble-transcript p { margin: 0; }
+/* Only collapsed readings and recorded input use the compact outer box. */
+.app .workbench-screen .msg:is(.user, .assistant)[data-voice-message="true"]:not(:has(.reading-card .voice-bubble-transcript:not([hidden]))) {
+  margin-inline: 0;
   margin-block-end: 12px;
   width: min(280px, 92%);
   max-width: 100%;
@@ -123,18 +122,48 @@
   border: 0;
   background: transparent;
   box-shadow: none;
-}
-.app .workbench-screen .msg.user[data-voice-message="true"],
-.app.is-mobile .workbench-screen .mobile-page-chat .msg.user[data-voice-message="true"] { margin-inline-start: auto; }
-.app .workbench-screen .msg:is(.user, .assistant)[data-voice-message="true"]::after { display: none; }
-.app .msg[data-voice-message="true"] > :is(.msg-header, .msg-avatar) { display: none; }
-.app .msg[data-voice-message="true"] :is(.msg-attachment-list, .reading-card.is-voice-line) {
-  display: block;
-  width: 100%;
-  margin: 0;
+
+  &.user { margin-inline-start: auto; }
+  &::after, & > :is(.msg-header, .msg-avatar) { display: none; }
+  & :is(.msg-attachment-list, .reading-card.is-voice-line) {
+    display: block;
+    width: 100%;
+    margin: 0;
+  }
 }
 .app .msg.user .voice-bubble {
   margin-inline-start: auto;
   background: var(--ui-chat-user-bubble);
   border-radius: 16px 16px 5px 16px;
+}
+
+
+/* Keep the ordinary message box and typography. Only the player is compact. */
+.msg[data-voice-message="true"] .reading-card:has(.voice-bubble-transcript:not([hidden])) {
+  inline-size: auto;
+}
+.msg .reading-card .voice-bubble-attachment:has(.voice-bubble-transcript:not([hidden])) {
+  inline-size: auto;
+}
+.app .msg .reading-card .voice-bubble:has(.voice-bubble-transcript:not([hidden])) {
+  inline-size: auto;
+  grid-template-columns: 36px minmax(0, 236px) minmax(0, 1fr);
+  padding: 0;
+  box-shadow: none;
+  border-radius: 0;
+  font: inherit;
+  color: inherit;
+}
+.reading-card .voice-bubble:has(.voice-bubble-transcript:not([hidden])) .voice-bubble-toggle {
+  grid-row: 2 / 4;
+}
+.reading-card .voice-bubble-transcript:not([hidden]) {
+  grid-row: 1;
+  border: 0;
+  border-block-end: 1px solid var(--ui-border-subtle);
+  margin: 0 0 4px;
+  padding: 0 0 6px;
+  font: inherit;
+  white-space: inherit;
+  overflow-wrap: inherit;
 }

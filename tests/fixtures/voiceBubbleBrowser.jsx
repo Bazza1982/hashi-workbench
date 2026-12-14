@@ -34,7 +34,13 @@ const recording = {
 };
 const prompt = 'Could you summarize today’s design decisions and share the next step?';
 const rich = location.search === '?rich';
-const answer = rich
+const answer = location.search === '?long'
+  ? Array.from({ length: 22 }, (_, i) => (i + 1) + '. ' + [
+      '**会议记录** 今天讨论了新版朗读功能。长消息沿用正文的排版，播放控件放在最后一段下方。',
+      '**阅读体验** 正在往上翻阅时，即使语音已经准备好，页面也应该停在正在阅读的位置。',
+      '**后续安排** 明天上午十点核对桌面和手机的显示效果，下午整理反馈，确认还有哪些地方需要改进。',
+    ][i % 3]).join('\n\n')
+  : rich
   ? '**Meeting** [Notes](https://example.org/notes)\n\n~~~js\nconst day = 2;\n~~~'
   : 'We agreed to keep playback inside the conversation. The next step is checking the same controls on a phone.';
 const state = {
