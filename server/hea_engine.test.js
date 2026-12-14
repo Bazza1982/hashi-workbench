@@ -715,3 +715,19 @@ test('an idle engine with a pending recovery Job holds the executor', async (t) 
   await until(() => engine.lifecycle === 'idle', 5000);
   await engine.stop();
 });
+
+test('event feed instance_id comparison is case-insensitive against rule binding', async (t) => {
+  const { store } = fixture(t);
+  const gateway = fakeGateway(); // feed & probe return uppercase 'HASHI1'
+  const engine = new HeaEngine({ store, gateway, registry: {} });
+  const rule = store.add(ruleSpec(), { connectionId: 'connection1', instanceId: 'hashi1', startCursor: 0 });
+  gateway.state.feedQueue.push(sourceEvent({ cursor: 101, event_id: 'evt-case-101', run_id: 'run-case-101' }));
+  await engine.start();
+  await until(() => {
+    const job = Object.values(store.data.jobs).find((entry) => entry.rule_id === rule.rule_id);
+    return job?.state === 'accepted';
+  }, 8000);
+  assert.equal(engine.lastErrors.get('connection1'), undefined);
+  assert.equal(store.cursor('connection1', 'hashi1'), 101);
+  await engine.stop();
+});
