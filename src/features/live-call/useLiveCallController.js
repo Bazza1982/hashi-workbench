@@ -244,6 +244,7 @@ export function useLiveCallController({
       api,
       audioElement: audioRef.current,
       env: globalThis,
+      entrypoint,
       onPhase: (phase, receipt = null) => {
         if (transportRef.current !== transport) return;
         if (phase === 'active' || phase === 'ending') stopRingback();

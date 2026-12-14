@@ -19,6 +19,7 @@ import {
 } from './command_ui_proxy.js';
 import { handleCommandCatalogProxy } from './command_catalog_proxy.js';
 import { registerLiveVoiceRoutes } from './live_voice_proxy.js';
+import { attachTranslateMediaWsProxy } from './translate_media_ws_proxy.js';
 import { registerMediaServiceRoutes } from './media_service_proxy.js';
 import { handleSpeechProxy } from './speech_proxy.js';
 import { SpeechJobs, handleSpeechJob } from './speech_jobs.js';
@@ -4939,12 +4940,20 @@ try {
   reportLanHttpsError(error);
 }
 
+const translateMediaWsProxies = [];
 for (const listener of [server, lanHttpsServer].filter(Boolean)) {
   remoteDesktopStreams.push(attachRemoteDesktopStream({
     server: listener,
     proxy: remoteDesktopProxy,
     enabled: () => remoteDesktopStreamEnabled && desktopInstallation.config?.enabled === true,
     deltaEnabled: remoteDesktopDeltaEnabled,
+  }));
+  translateMediaWsProxies.push(attachTranslateMediaWsProxy({
+    server: listener,
+    registry: hashiConnections,
+    gateway: hashiGateway,
+    connectionKeyFor: commandConnectionKey,
+    featureEnabled: () => !process.env.HASHI_WORKBENCH_LIVE_VOICE || process.env.HASHI_WORKBENCH_LIVE_VOICE === '1',
   }));
 }
 
@@ -4975,6 +4984,9 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     if (shutdownStarted) return;
     shutdownStarted = true;
     fileLibraryCollector.stop();
+    for (const proxy of translateMediaWsProxies) {
+      try { proxy.close(); } catch { /* ignore */ }
+    }
     internetReachability.stop();
     hashiSseBridge?.stop();
     hashiAutoDiscovery.stop();
