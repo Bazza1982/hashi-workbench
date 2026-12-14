@@ -149,6 +149,7 @@ import {
   formatSpeechFallback,
 } from './speechPresentation.js';
 import { requestSavedSpeech as requestWorkbenchSpeech } from './readingPlayback.js';
+import { voiceOwners } from './voiceReplyOwner.js';
 import { ReadingCard, savedReadingsLoadErrorVisible, useSavedReadings } from './ReadingCards.jsx';
 import { readingText } from './readingText.js';
 import { NoticeDismiss } from '../shared/NoticeDismiss.jsx';
@@ -477,7 +478,7 @@ const UserMessageContent = memo(function UserMessageContent({
   );
 });
 
-const MessageAttachments = memo(function MessageAttachments({ agentId, attachments = [], onOpenAttachment, ui, visible, voiceTranscript }) {
+const MessageAttachments = memo(function MessageAttachments({ agentId, attachments = [], onOpenAttachment, ui, visible, voiceTranscript, voiceTime }) {
   const presentedAttachments = visibleMessageAttachments(attachments, { confirmedVoice: Boolean(voiceTranscript) });
   if (!presentedAttachments.length) return null;
   return (
@@ -497,7 +498,8 @@ const MessageAttachments = memo(function MessageAttachments({ agentId, attachmen
         const key = `${kind}:${attachment.attachment_id || name}:${index}`;
         if (voice) return <div className="voice-bubble-attachment" key={key}>
           <DeferredAudioPlayer sourceUrl={sourceUrl} stream={stream} voice ui={ui} name={ui.speechReply}
-            visible={visible} durationMs={attachment.duration_ms} autoPlay={Boolean(stream)}
+            visible={visible} timestamp={voiceTime} sizeBytes={recorded ? attachment.size_bytes : undefined}
+            durationMs={attachment.duration_ms} autoPlay={Boolean(stream)}
             onDetails={!recorded && !stream && canOpen ? () => onOpenAttachment?.(presentedAttachments, index) : undefined}
             transcript={recorded ? voiceTranscript : attachment.caption !== attachment.filename ? attachment.caption : null} />
         </div>;
@@ -796,6 +798,7 @@ export const ChatTranscript = memo(function ChatTranscript({
     readings.push({ id: activeReading.id, reason: activeReading.reason, state: 'running',
       source: activeReading.source || {} });
   }
+  const voiceByMessage = voiceOwners(presentationMessages, readings, sessionId);
   const visibleReadingKeys = new Set(visibleMessages.map((message,index)=>message.messageRef||message.optimisticId||`${message.role}-${message.timestamp||index}`));
   const readingUi = readingText(language);
   const [readError, setReadError] = useState(null);
@@ -1082,6 +1085,8 @@ export const ChatTranscript = memo(function ChatTranscript({
       {visibleMessages.map((message, idx) => {
         const messageKey = message.messageRef || message.optimisticId || `${message.role}-${message.timestamp || idx}`;
         const time = messageTimes[idx];
+        const reply = voiceByMessage.get(message);
+        const voiceTime = time.iso ? <time dateTime={time.iso} title={time.full}>{time.time}</time> : null;
         const dateLabel = time.day && time.day !== messageTimes[idx - 1]?.day
           ? daySeparatorLabel(time.iso, { ...calendar, locale: ui.chatMessageLocale, labels: ui }) : null;
         const previousMessage = visibleMessages[idx - 1];
@@ -1163,6 +1168,9 @@ export const ChatTranscript = memo(function ChatTranscript({
             <UserMessageContent content={message.content} contentFormat={message.contentFormat}
               ui={ui} quoteUi={quoteUi} replyReference={message.replyReference} />
           ) : null;
+        const compactVoice = (reply || voiceTranscript) && !message.commandUI && !message.bodyTruncated
+          && !archivedReceiptCollapsed && !deliveryFailed && !showIngressConfirmation
+          && (message.attachments?.length || 0) === (voiceTranscript ? 1 : 0);
         return (
         <Fragment key={messageKey}>
         {dateLabel ? <div className="chat-day-separator" role="separator" aria-label={dateLabel}>
@@ -1173,6 +1181,7 @@ export const ChatTranscript = memo(function ChatTranscript({
         </div> : null}
         <div tabIndex={messageKey === targetMessageRef ? -1 : (menuEligible ? 0 : undefined)}
           className={`msg ${message.role}${message.channel === 'error' ? ' error' : ''}${message.channel === 'meter' && message.role !== 'meter' ? ' meter' : ''}${activityPresentation ? ' activity-digest' : ''}${message.commandDeleted ? " command-deleted" : ""}${messageKey === targetMessageRef ? ' is-search-target' : ''}${deliveryFailed ? ' has-delivery-error' : ''}${showIngressConfirmation ? ' has-ingress-confirmation' : ''}${chatMessageGroupClass(groupPosition)}`}
+          data-voice-message={compactVoice ? 'true' : undefined}
           data-message-key={messageKey}
           onContextMenu={menuEligible ? (event) => openMessageMenu(event, actionDetails) : undefined}
           onKeyDown={menuEligible ? (event) => openMessageMenuFromKeyboard(event, actionDetails) : undefined}
@@ -1233,7 +1242,7 @@ export const ChatTranscript = memo(function ChatTranscript({
                   <RequestActivityDigest presentation={activityPresentation} />
                 </div>
               )
-              : message.content && !voiceTranscript
+              : message.content && !voiceTranscript && !compactVoice
                 ? (message.role === 'user' ? (
                     <UserMessageContent content={message.content} contentFormat={message.contentFormat}
                       ui={ui} quoteUi={quoteUi} replyReference={message.replyReference} />
@@ -1248,10 +1257,13 @@ export const ChatTranscript = memo(function ChatTranscript({
               {ui.chatOfflineMessageTruncated || 'This offline copy is shortened. Reconnect to view the full message.'}
             </p> : null}
             <MessageAttachments key={JSON.stringify([connectionId, agentId, sessionId, contextGeneration])}
-              agentId={agentId} attachments={message.attachments} voiceTranscript={voiceTranscript}
+              agentId={agentId} attachments={message.attachments} voiceTranscript={voiceTranscript} voiceTime={compactVoice ? voiceTime : null}
               visible={visible && !viewer && !historyNavigation && !archivedReceiptCollapsed}
               onOpenAttachment={openAttachmentViewer} ui={ui} />
-            {readings.filter(record => record.source.message_key === messageKey
+            {reply ? <ReadingCard key={reply.id} reading={reply} language={language} timestamp={voiceTime}
+              transcript={compactVoice ? <FormattedMessage content={message.content} contentFormat={message.contentFormat}
+                ui={ui} quoteUi={quoteUi} channelPrefix={channelPrefix} /> : null} /> : null}
+            {readings.filter(record => record.reason !== 'voice_reply' && record.source.message_key === messageKey
               && record.source.session_id === (message.sessionId || sessionId || '')).map(record => (
               <ReadingCard key={record.id} reading={record} language={language} transcript={message.plainContent || message.content} />
             ))}
@@ -1287,7 +1299,7 @@ export const ChatTranscript = memo(function ChatTranscript({
                   : ''}
             </span>
           ) : null}
-          {archivedReceiptCollapsed ? null : <div className="msg-footer">
+          {archivedReceiptCollapsed || (compactVoice && voiceTime) ? null : <div className="msg-footer">
             {optimisticMessageIsSending(message) ? (
               <span className="msg-delivery-status" role="status" aria-live="polite">
                 {ui.chatMessageSending || 'Sending…'}
@@ -1312,7 +1324,7 @@ export const ChatTranscript = memo(function ChatTranscript({
         );
       })}
       <div className="reading-history" data-reading-history={agentId}>
-        {readings.filter(record => (!record.source.session_id || record.source.session_id === (sessionId || ''))
+        {readings.filter(record => record.reason !== 'voice_reply' && (!record.source.session_id || record.source.session_id === (sessionId || ''))
           && !visibleReadingKeys.has(record.source.message_key)).slice().reverse().map(record => (
           <ReadingCard key={record.id} reading={record} language={language} />
         ))}

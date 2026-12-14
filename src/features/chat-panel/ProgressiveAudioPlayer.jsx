@@ -10,7 +10,7 @@ const clock = value => {
 // Each source is a complete validated Opus file. The next is prefetched while
 // this one plays; changing sources happens only at natural sentence boundaries.
 // Native controls preserve volume, playback rate, pause, and per-part seeking.
-export default function ProgressiveAudioPlayer({stream,name,ui,autoPlay=true,command,onPlayback,voice=false,transcript,visible=true}) {
+export default function ProgressiveAudioPlayer({stream,name,ui,autoPlay=true,command,onPlayback,voice=false,transcript,timestamp,visible=true}) {
   const player=useRef(null), preload=useRef(null), current=useRef(0);
   const pending=useRef(null), intent=useRef(autoPlay), attempt=useRef(0);
   const elapsed=useRef(0), cleanup=useRef(null);
@@ -156,7 +156,8 @@ export default function ProgressiveAudioPlayer({stream,name,ui,autoPlay=true,com
     const completedDuration = Math.round(position);
     const partNumber = !finished && stream.total!==1 ? current.current + 1 : undefined;
     return <div className="voice-bubble-attachment" data-speech-state={state}>
-      <VoiceBubble ui={ui} transcript={transcript} playing={state==='playing'}
+      <VoiceBubble ui={ui} timestamp={timestamp} expandedInitially
+        previewUrl={stream.cache.get(current.current)?.url} transcript={transcript} playing={state==='playing'}
         busy={waiting || state==='stopped' || (state==='failed' && stream.persistent && !stream.canRetry)}
         onToggle={toggle} {...media} partNumber={partNumber} partCount={stream.total}
         position={waiting ? 0 : finished ? completedDuration : media.position}

@@ -36,8 +36,8 @@ function pause(ms, signal) {
 // replay ability as the former complete asset, and are revoked on disposal.
 // All HTTP steps are short and <=256 KiB; no model credentials reach the browser.
 export class ProgressiveSpeechStream {
-  constructor(path, requester, { signal, pollIntervalMs = 350, persistent = false, connectionId = '', onStatus } = {}) {
-    Object.assign(this,{path,pollIntervalMs});
+  constructor(path, requester, { signal, pollIntervalMs = 350, persistent = false, connectionId = '', preview = false, onStatus } = {}) {
+    Object.assign(this,{path,pollIntervalMs,preview});
     // Browser fetch requires its Window receiver or a plain function call.
     this.requester=(url,init)=>requester(url,init);
     Object.assign(this,{persistent,connectionId,onStatus});
@@ -149,6 +149,7 @@ export class ProgressiveSpeechStream {
     if (this.closed) return;
     this.closed=true;
     clearInterval(this.heartbeat);
+    if (this.preview) return;
     try {
       const suffix=this.persistent?'/cancel':'';
       const query=this.connectionId?'?connection_id='+encodeURIComponent(this.connectionId):'';

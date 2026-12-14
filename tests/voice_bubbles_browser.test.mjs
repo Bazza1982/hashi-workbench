@@ -4,8 +4,30 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { voiceOwners } from '../src/features/chat-panel/voiceReplyOwner.js';
+import { waveform } from '../src/features/chat-panel/useVoicePeaks.js';
 import { chromium, expect } from '@playwright/test';
 import { createVoiceStatusBrowserFixture } from './helpers/voiceStatusBrowserFixture.mjs';
+
+test('legacy voice replies require a unique exact answer in the original session', () => {
+  const original = { role: 'assistant', content: 'A', sessionId: 's', requestId: 'x' };
+  const later = { ...original, requestId: 'y' };
+  const saved = { reason: 'voice_reply', source: { session_id: 's', message_key: '' }, preview: 'A' };
+  assert.equal(voiceOwners([original], [saved], 's').get(original), saved);
+  assert.equal(voiceOwners([original, later], [saved], 's').size, 0);
+  assert.equal(voiceOwners([{ ...original, sessionId: 'other' }], [saved], 's').size, 0);
+  saved.source.message_key = 'request:x';
+  assert.equal(voiceOwners([original, later], [saved], 's').get(original), saved);
+});
+
+test('peaks track the position of audible samples, including a final partial bin', () => {
+  const samples = new Float32Array(101);
+  samples[100] = -.8;
+  const levels = waveform(samples);
+  assert.equal(levels.length, 46);
+  assert.equal(levels[45], 100);
+  assert.ok(levels.slice(0, -1).every(level => level < 10));
+});
 
 const tone = await readFile(new URL('./fixtures/voice-bubble-tone.ogg', import.meta.url));
 const entryPoint = fileURLToPath(new URL('./fixtures/voiceBubbleBrowser.jsx', import.meta.url));
@@ -56,6 +78,8 @@ for (const [name, contextOptions] of [
     const userAudio = user.locator('audio');
     await expect(user.getByRole('button', { name: 'Play audio' })).toBeVisible();
     await expect(user.getByRole('button', { name: 'Text' })).toHaveAttribute('aria-expanded', 'false');
+    const compact = await user.boundingBox();
+    assert.ok(compact.width <= 210 && compact.height <= 60, JSON.stringify(compact));
     await expect(user).not.toContainText('internal-202612140042.ogg');
     assert.equal(await userAudio.getAttribute('src'), null, 'recording remains deferred until Play');
     await user.getByRole('button', { name: 'Play audio' }).click();
@@ -75,6 +99,9 @@ for (const [name, contextOptions] of [
     const response = page.locator('.msg.assistant .voice-bubble');
     const replyAudio = response.locator('audio.msg-voice-player');
     await expect(response).toHaveCount(1);
+    await expect(response.locator('time')).toHaveText(/\d+:\d{2}/);
+    await expect(response.locator('.voice-bubble-wave span')).toHaveCount(46);
+    await expect(page.locator('.reading-history .voice-bubble')).toHaveCount(0);
     await expect.poll(() => replyAudio.evaluate(media => media.currentTime)).toBeGreaterThan(.2);
     await response.getByRole('button', { name: 'Pause audio' }).click();
     await expect.poll(() => replyAudio.evaluate(media => media.paused)).toBe(true);
@@ -83,11 +110,14 @@ for (const [name, contextOptions] of [
     await replySeek.click({ position: { x: track.width / 2, y: track.height / 2 } });
     await expect.poll(() => replyAudio.evaluate(media => media.currentTime)).toBeGreaterThan(3);
     await expect(response.locator('audio[controls]')).toHaveCount(0);
-    await response.getByRole('button', { name: 'Text' }).click();
     await expect(response.getByText('We agreed', { exact: false })).toBeVisible();
-    await response.getByRole('button', { name: 'Text' }).click();
+    await response.getByRole('button', { name: 'Hide text' }).click();
     await expect(response.getByText('We agreed', { exact: false })).toBeHidden();
     await expect(page.locator('[data-reading-fallback]')).toBeEmpty();
+    await page.evaluate(() => window.voiceFixture.append());
+    await expect(page.locator('[data-message-key="next"]')).toBeVisible();
+    await expect(page.locator('[data-message-key="answer"] .voice-bubble')).toHaveCount(1);
+    await expect(page.locator('.reading-history .voice-bubble')).toHaveCount(0);
     const boxes = await page.locator('.voice-bubble:visible').evaluateAll(elements => elements.map(element => {
       const rect = element.getBoundingClientRect();
       const track = element.querySelector('.voice-bubble-track').getBoundingClientRect();
@@ -209,5 +239,56 @@ test('mobile labels the current part and uses its time range across a real segme
   await expect(bubble.locator('.voice-bubble-time')).toHaveText(/Part 2 of 2.*0:01 \/ 0:08/);
   if (process.env.WORKBENCH_VOICE_SCREENSHOTS) {
     await page.screenshot({ path: join(process.env.WORKBENCH_VOICE_SCREENSHOTS, '616f1efc-voice-multipart-mobile.png') });
+  }
+});
+
+test('compact voice controls follow the chat palette in every theme', async t => {
+  const fixture = await createVoiceStatusBrowserFixture({ entryPoint, configure });
+  t.after(() => fixture.close());
+  const browser = await chromium.launch({ executablePath: process.env.WORKBENCH_TEST_CHROMIUM_PATH || undefined });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
+  await page.goto(fixture.base);
+  await page.waitForFunction(() => window.voiceFixture != null);
+  await page.evaluate(() => window.voiceFixture.generate('voice_reply').then(() => null));
+  await expect(page.locator('.msg.assistant .voice-bubble-wave span')).toHaveCount(46);
+  for (const theme of ['dark', 'bright', 'cli', 'apple2', 'nintendo', 'win32', 'atm',
+    'whatsapp', 'wechat', 'telegram', 'teams', 'jp-green']) {
+    await page.evaluate(name => window.voiceFixture.theme(name), theme);
+    await page.waitForSelector('.theme-' + theme);
+    await page.evaluate(() => Promise.all(document.getAnimations()
+      .filter(animation => animation instanceof CSSTransition)
+      .map(animation => animation.finished.catch(() => {}))));
+    const results = await page.locator('.voice-bubble').evaluateAll(nodes => {
+      const ctx = document.createElement('canvas').getContext('2d');
+      function luminance(color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 1, 1);
+        const rgb = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map(value => {
+          const v = value / 255;
+          return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+        });
+        return .2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2];
+      }
+      const contrast = (a, b) => (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+      return nodes.map(node => {
+        const css = getComputedStyle(node);
+        const bg = luminance(css.backgroundColor);
+        const expected = css.getPropertyValue(node.closest('.user') ? '--ui-chat-user-bubble' : '--ui-chat-agent-bubble');
+        const color = selector => luminance(getComputedStyle(node.querySelector(selector)).color);
+        const accent = luminance(getComputedStyle(node.querySelector('.voice-bubble-toggle')).backgroundImage
+          .match(/(?:color|rgb)\([^)]+\)/)[0]);
+        return { palette: bg === luminance(expected), text: contrast(bg, color('.voice-bubble-meta')),
+          icon: contrast(accent, color('.voice-bubble-toggle')), button: contrast(bg, accent),
+          fits: node.querySelector('.voice-bubble-meta').offsetHeight <= 30
+            && node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().right <= innerWidth };
+      });
+    });
+    if (process.env.WORKBENCH_VOICE_SCREENSHOTS) {
+      await page.screenshot({ path: join(process.env.WORKBENCH_VOICE_SCREENSHOTS, 'voice-' + theme + '.png') });
+    }
+    assert.equal(results.length, 2);
+    for (const r of results) assert.ok(r.palette && r.fits && r.text >= 4.5 && r.button >= 3 && r.icon >= 3,
+      theme + JSON.stringify(r));
   }
 });

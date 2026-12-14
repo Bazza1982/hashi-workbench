@@ -60,7 +60,7 @@ function placeHost(host, target) {
     if (resume) void audio.play().catch(() => {});
   }
 }
-export function ReadingCard({ reading, language='en', transcript }) {
+export function ReadingCard({ reading, language='en', transcript, timestamp }) {
   const state = useSyncExternalStore(subscribeReadings, readingSnapshot, readingSnapshot);
   const text=readingText(language), [error,setError]=useState('');
   const slotRef = useRef(null);
@@ -87,8 +87,10 @@ export function ReadingCard({ reading, language='en', transcript }) {
     fallbackReason:first.fallback_reason,fallbackReasonCode:first.fallback_reason_code},getChatMessageText(language));
   if (reading.reason === 'voice_reply') return <div className="reading-card is-voice-line"
     data-reading-id={reading.id} data-reading-state={reading.state} data-reading-line="voice_reply">
-    <div className="reading-player-slot" ref={playerSlot}>
-    {playerReady ? null : <VoiceBubble ui={{chatMessageLocale:language}} transcript={transcript}
+    <div className="reading-player-slot" ref={playerSlot} data-voice-time={timestamp?.props.children}>
+    {playerReady ? null : <VoiceBubble ui={{chatMessageLocale:language}} transcript={transcript} expandedInitially timestamp={timestamp}
+      reading={reading} duration={first.duration_ms / 1000 || 0}
+      partNumber={count > 1 ? 1 : undefined} partCount={count}
       onToggle={count ? () => void action(() => playSavedReading(reading, undefined, transcript)) : undefined}
       busy={active && phase==='preparing'} status={error || (active && phase==='failed' ? text.failed : busy ? text.preparing : null)} />}
     </div>
@@ -133,6 +135,7 @@ export default function ReadingDock({ connectionId, ui, language='en', activeAge
   const fallback=useRef(null);
   const [host]=useState(()=>typeof document==='undefined'?null:document.createElement('div'));
   const [presentedVoiceId,setPresentedVoiceId]=useState(null);
+  const [voiceTime,setVoiceTime]=useState('');
   const voiced=active?.reason==='voice_reply';
   useEffect(()=>{configureReadingConnection(connectionId);return()=>configureReadingConnection('');},[connectionId]);
   const phase=useCallback(value=>{if(active?.id)readingPhase(active.id,value);},[active?.id]);
@@ -151,6 +154,7 @@ export default function ReadingDock({ connectionId, ui, language='en', activeAge
         && !slot.closest('[hidden], [data-voice-transcript="inactive"]'));
       if (target) {
         placeHost(host,target);
+        setVoiceTime(target.dataset.voiceTime);
         setPresentedVoiceId(active.id);
       } else {
         host.querySelector('audio.msg-voice-player')?.pause();
@@ -159,7 +163,7 @@ export default function ReadingDock({ connectionId, ui, language='en', activeAge
     };
     locate();
     const observer=new host.ownerDocument.defaultView.MutationObserver(locate);
-    observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','style','class','data-voice-transcript']});
+    observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','style','class','data-voice-transcript','data-voice-time']});
     document.addEventListener('hashi-reading-slots',locate);
     return()=>{observer.disconnect();document.removeEventListener('hashi-reading-slots',locate);};
   },[host,active?.id,active?.agent,active?.connectionId,activeAgentId,state.connectionId,voiced]);
@@ -169,7 +173,7 @@ export default function ReadingDock({ connectionId, ui, language='en', activeAge
   if (voiced) return <><div ref={fallback} data-reading-fallback className="reading-fallback" />
     {host && presentedVoiceId===active.id && active.asset && state.phase!=='stopped' ? createPortal(<>
       <DeferredAudioPlayer key={active.id} sourceUrl={active.asset.dataUrl} stream={active.asset.stream}
-        name={ui.speechReply} ui={ui} voice autoPlay command={state.command} onPlayback={phase} transcript={active.transcript}/>
+        name={ui.speechReply} ui={ui} voice autoPlay command={state.command} onPlayback={phase} timestamp={voiceTime ? <time>{voiceTime}</time> : null} transcript={active.transcript}/>
       {active.storageDegraded ? <p className="reading-notice" role="status">{text.notSaved}</p> : null}
     </>,host) : null}
   </>;

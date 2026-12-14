@@ -1,43 +1,47 @@
 .voice-bubble {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-columns: 36px minmax(0, 1fr);
   align-items: center;
-  gap: .25rem .65rem;
+  gap: 0 8px;
   box-sizing: border-box;
-  inline-size: min(100%, 21rem);
+  inline-size: min(100%, var(--voice-width));
   min-inline-size: 0;
-  padding: .45rem .65rem;
-  border: 1px solid var(--ui-border-subtle);
-  border-radius: var(--ui-radius-card, 12px);
-  background: var(--ui-surface-panel);
+  padding: 5px 10px 3px 8px;
+  border: none;
+  border-radius: 16px 16px 16px 5px;
+  --voice-color: color-mix(in srgb, var(--ui-brand-primary) 54%, var(--ui-text-primary));
+  box-shadow: var(--ui-chat-bubble-shadow);
+  background: var(--ui-chat-agent-bubble);
   color: var(--ui-text-primary);
   font-size: .85rem;
 }
 .voice-bubble .voice-bubble-toggle {
   display: grid;
   place-items: center;
+  grid-row: 1 / 3;
   inline-size: 44px;
   block-size: 44px;
+  margin-inline: -4px;
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--ui-accent);
-  color: var(--ui-on-brand);
+  background: radial-gradient(circle, var(--voice-color) 17.5px, transparent 18.5px);
+  color: var(--ui-surface-panel);
   cursor: pointer;
 }
 .voice-bubble button:disabled { opacity: .6; cursor: default; }
-.voice-bubble button:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
-.voice-bubble-main { min-inline-size: 0; }
+.voice-bubble button:focus-visible { outline: 2px solid var(--voice-color); outline-offset: 2px; }
+.voice-bubble-main { display: contents; }
 .voice-bubble-track {
   position: relative;
-  block-size: 26px;
+  block-size: 24px;
   overflow: hidden;
 }
 .voice-bubble-wave {
   display: flex;
   align-items: center;
   height: 100%;
-  gap: clamp(1px, .6vw, 3px);
+  gap: 1px;
 }
 .voice-bubble-wave span {
   flex: 1 1 0;
@@ -45,10 +49,10 @@
   --voice-bar-height: 0%;
   block-size: var(--voice-bar-height);
   border-radius: 4px;
-  background: var(--ui-text-secondary);
-  opacity: .45;
+  background: var(--voice-color);
+  opacity: .48;
 }
-.voice-bubble-wave .is-played { background: var(--ui-accent); opacity: 1; }
+.voice-bubble-wave .is-played { background: var(--voice-color); opacity: 1; }
 .voice-bubble .voice-bubble-track input[type="range"] {
   position: absolute;
   inset: 0;
@@ -62,17 +66,23 @@
   opacity: 0;
   cursor: pointer;
 }
-.voice-bubble-track:focus-within { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+.voice-bubble-track:focus-within { outline: 2px solid var(--voice-color); outline-offset: 2px; }
 .voice-bubble-meta {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0 .4rem;
+  grid-column: 2;
+  justify-content: space-between;
+  color: color-mix(in srgb, var(--ui-text-primary) 90%, var(--ui-brand-primary));
+  font-family: var(--ui-font-family-sans);
+  font-size: .75rem;
+  gap: 0 3px;
 }
 .voice-bubble-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .voice-bubble .voice-bubble-rate, .voice-bubble .voice-bubble-text-toggle, .voice-bubble .voice-bubble-details {
   min-block-size: 26px;
-  padding: .1rem .35rem;
+  min-inline-size: 26px;
+  padding: 0 1px;
   border: 0;
   border-radius: 5px;
   background: transparent;
@@ -81,13 +91,50 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.voice-bubble .voice-bubble-rate { margin-inline-start: auto; }
+
 .voice-bubble-transcript, .voice-bubble-status {
   grid-column: 1 / -1;
   min-inline-size: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
-.voice-bubble-transcript { border-block-start: 1px solid var(--ui-border-subtle); padding-block-start: .45rem; }
+.voice-bubble-transcript { border-block-start: 1px solid var(--ui-border-subtle); padding-block-start: .35rem; margin-block-start: 3px; }
 .voice-bubble audio[hidden] { display: none; }
-.voice-bubble-attachment { min-inline-size: 0; inline-size: min(100%, 21rem); }
+.voice-bubble-attachment { min-inline-size: 0; inline-size: min(100%, 280px); }
+
+.voice-bubble-wave:empty {
+  height: 3px;
+  margin-top: 10px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--voice-color) var(--played), color-mix(in srgb, var(--voice-color) 40%, transparent) var(--played));
+}
+.voice-bubble-meta time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.voice-bubble-transcript { line-height: 1.65; padding-bottom: 4px; font-size: .925rem; }
+.voice-bubble-transcript p { margin: 0; }
+.app .workbench-screen .msg:is(.user, .assistant)[data-voice-message="true"],
+.app.is-mobile .workbench-screen .mobile-page-chat .msg:is(.user, .assistant)[data-voice-message="true"] {
+  margin-inline-end: 0;
+  margin-inline-start: 0;
+  margin-block-end: 12px;
+  width: min(280px, 92%);
+  max-width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.app .workbench-screen .msg.user[data-voice-message="true"],
+.app.is-mobile .workbench-screen .mobile-page-chat .msg.user[data-voice-message="true"] { margin-inline-start: auto; }
+.app .workbench-screen .msg:is(.user, .assistant)[data-voice-message="true"]::after { display: none; }
+.app .msg[data-voice-message="true"] > :is(.msg-header, .msg-avatar) { display: none; }
+.app .msg[data-voice-message="true"] :is(.msg-attachment-list, .reading-card.is-voice-line) {
+  display: block;
+  width: 100%;
+  margin: 0;
+}
+.app .msg.user .voice-bubble {
+  margin-inline-start: auto;
+  background: var(--ui-chat-user-bubble);
+  border-radius: 16px 16px 5px 16px;
+}

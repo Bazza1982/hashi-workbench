@@ -17,3 +17,9 @@ Replay reads stored bytes and never calls preparation or synthesis. New Read alo
 UI copy is supplied for English, Japanese, Simplified Chinese and Traditional Chinese, with English fallback for frozen locales. Source fixtures verify the actual message and Controller consumers; storage/HTTP tests reopen the store with a fresh owner, and real Chrome/Opus tests exercise navigation, natural completion, replay without model calls, stop, reload, owner restart and deletion. These checks are scoped evidence, not a blanket joint HASHI3 release-pass claim. Installation adoption additionally requires the exact served build and deployment browser gate.
 
 Operational FYI: only the Workbench service and its browser assets need adoption. Already loaded pages need one refresh. Older ephemeral recordings that were never saved are outside this new storage contract. The new saved playback path requires the negotiated saved-reading protocol and must not silently label a legacy transient asset as durable.
+
+## Inline voice messages
+
+Automatic voice replies follow the original final answer within the same connection, agent, session and context generation. Use its message reference or request ID. Legacy unkeyed records require one exact text match. Unresolved recordings stay in storage and never appear as new messages at the end of a chat.
+
+The compact bubble grows with duration up to 280 CSS pixels. It shows message time and a transcript toggle, with speed controls during playback and pause. Assistant text starts expanded. Visible small recordings and completed saved parts can supply duration and amplitude peaks before playback. Preview reads must never synthesize, cancel or play speech. Long recordings use their declared duration and a plain seek bar. Unsupported or missing previews never fabricate peaks or a zero duration. Multipart playback reports the current part separately.

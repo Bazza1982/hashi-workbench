@@ -936,7 +936,7 @@ export function useWorkbenchController() {
       void requestWorkbenchSpeech(target.agentId, reply.text, 'voice_reply', language, fetch, {
         connectionId: target.connectionId,
         source: { session_id: target.sessionId || '', context_generation: target.contextGeneration ?? '',
-          message_key: reply.messageRef || '' },
+          message_key: reply.messageRef || ('request:' + target.requestId) },
       })
         .then((asset) => {
           if (pendingVoiceSpeech.current.get(key) !== target) {
