@@ -61,30 +61,30 @@ async function open(t, viewport, query = '') {
 const field = page => page.locator('.composer-field');
 const toggle = page => page.locator('.composer-expand-toggle');
 
-test('chromium: desktop keeps four controls collapsed and opens every tool', async t => {
+test('chromium: desktop hides expand on one line and opens every tool', async t => {
   const { page, errors } = await open(t, { width: 1280, height: 900 });
 
-  await expect(toggle(page)).toBeVisible();
+  await expect(toggle(page)).toBeHidden();
   await expect(page.locator('#root textarea').first()).toBeVisible();
   assert.equal(await page.locator('.composer-clear-toggle').count(), 0, 'clear/undo stay out of the collapsed bar');
   assert.equal(await page.locator('.composer-expanded-head').count(), 0);
   await page.screenshot({ path: previewPath + 'desktop_collapsed.png' });
 
-  await page.locator('#root textarea').first().fill('写一条长指令');
+  await page.locator('#root textarea').first().fill('写一条长指令\n第二行');
   await toggle(page).click();
   await expect(page.locator('.panel.composer-expanded')).toHaveCount(1);
 
   const head = page.locator('.composer-expanded-head');
   await expect(head).toBeVisible();
   await expect(head.locator('.composer-expanded-title')).toHaveText('Edit message');
-  await expect(page.locator('.controls-row .composer-expanded-meta')).toContainText('6');
+  await expect(page.locator('.controls-row .composer-expanded-meta')).toContainText('10');
   await expect(page.locator('.composer-clear-toggle')).toHaveCount(1);
-  await expect(page.locator('#root textarea').first()).toHaveValue('写一条长指令');
+  await expect(page.locator('#root textarea').first()).toHaveValue('写一条长指令\n第二行');
   await page.screenshot({ path: previewPath + 'desktop_expanded.png' });
 
   await head.locator('.composer-expanded-collapse').click();
   await expect(page.locator('.panel.composer-expanded')).toHaveCount(0);
-  await expect(page.locator('#root textarea').first()).toHaveValue('写一条长指令');
+  await expect(page.locator('#root textarea').first()).toHaveValue('写一条长指令\n第二行');
   assert.deepEqual(errors, []);
 });
 
@@ -115,6 +115,7 @@ test('chromium: expanding really grows the editor without overlapping chrome', a
   const field = page.locator('#root .composer-field').first();
   const box = () => page.locator('#root textarea').first().boundingBox();
 
+  await page.getByTestId('composer-input').fill('first\nsecond');
   const collapsed = await box();
   await toggle(page).click();
   await expect(page.locator('#root .composer-expanded-head')).toBeVisible();
@@ -219,11 +220,7 @@ test('chromium: the collapsed editor stays one line and no action sits on the he
     const text = await page.locator('.composer-field textarea').boundingBox();
     const send = await page.locator('.controls-row .send').boundingBox();
     assert.ok(send.x >= text.x + text.width - 1 && Math.abs(send.y - text.y) <= 1);
-    if (name === 'desktop') {
-      assert.ok(left.x + left.width <= text.x && Math.abs(left.y - text.y) <= 1);
-    } else {
-      assert.equal(left, null);
-    }
+    assert.equal(left, null);
 
     await page.locator('.composer-field textarea').first().fill('草稿\n第二行');
     await toggle(page).click();
@@ -245,8 +242,9 @@ test('chromium: the collapsed editor stays one line and no action sits on the he
 
 test('chromium: the expanded bar keeps the command picker usable', async t => {
   const { page, errors } = await open(t, { width: 1280, height: 900 });
-  await page.locator('#root textarea').first().fill('/');
+  await page.getByTestId('composer-input').fill('first\nsecond');
   await toggle(page).click();
+  await page.locator('#root textarea').first().fill('/');
   await expect(page.locator('.panel.composer-expanded')).toHaveCount(1);
 
   const picker = page.locator('.command-picker');
@@ -271,6 +269,7 @@ test('chromium: a failed draft write is visible in the expanded header', async t
   await page.evaluate(() => {
     Storage.prototype.setItem = () => { throw new DOMException('quota', 'QuotaExceededError'); };
   });
+  await page.getByTestId('composer-input').fill('first\nsecond');
   await toggle(page).click();
   await expect(page.locator('.panel.composer-expanded')).toHaveCount(1);
   await page.locator('#root textarea').first().fill('quota exceeded draft');
@@ -299,7 +298,7 @@ test('composer keeps the draft, preview and removal available across layouts', a
     ]);
     const tray = page.getByTestId('attachment-tray');
     await expect(tray).toBeVisible();
-    if (width < 500) await expect(toggle(page)).toBeHidden();
+    await expect(toggle(page)).toBeHidden();
     await input.fill('周六去海边看电影。\n晚上见。');
     await toggle(page).click();
     await expect(tray).toBeVisible();
@@ -358,6 +357,7 @@ test('phone: draft PDF renders in the editor and returns focus on close', async 
 
 test('expanded image shortcut filters images without changing the next upload', async t => {
   const { page, errors } = await open(t, { width: 1280, height: 900 });
+  await page.getByTestId('composer-input').fill('first\nsecond');
   await toggle(page).click();
   const chooser = page.waitForEvent('filechooser');
   await page.locator('.composer-image').click();
