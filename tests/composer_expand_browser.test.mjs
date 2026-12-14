@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
+import os from 'node:os';
+import path from 'node:path';
 import { chromium, expect } from '@playwright/test';
 
 // The unified composer: one collapse, one full-screen toggle on both ends.
 const here = fileURLToPath(new URL('.', import.meta.url));
-const previewPath = 'D:\\Projects\\.nonproduction\\lane1\\_composer_';
+const shotDir = process.env.COMPOSER_SHOT_DIR || os.tmpdir();
+const previewPath = path.join(shotDir, '_composer_');
 
 const bundled = await build({
   entryPoints: [here + 'fixtures/iphoneComposerZeroChurn.jsx'],
@@ -225,4 +228,47 @@ test('chromium: the collapsed capsule stays one line and no action sits on the h
     assert.deepEqual(overlap, [0], `${name}: a clear control overlaps the header text`);
     assert.deepEqual(errors, []);
   }
+});
+
+test('chromium: the expanded bar keeps the command picker usable', async t => {
+  const { page, errors } = await open(t, { width: 1280, height: 900 });
+  await page.locator('#root textarea').first().fill('/');
+  await toggle(page).click();
+  await expect(page.locator('.panel.composer-expanded')).toHaveCount(1);
+
+  const picker = page.locator('.command-picker');
+  await expect(picker).toBeVisible();
+  const display = await picker.evaluate(el => getComputedStyle(el).display);
+  assert.notEqual(display, 'none', 'the expanded bar must not hide the command picker');
+
+  const option = page.locator('.command-picker-options [role="option"]').first();
+  await expect(option).toBeVisible();
+  const box = await option.boundingBox();
+  assert.ok(box && box.height >= 16, 'an option must keep a tappable height while expanded');
+
+  await option.click();
+  const value = await page.locator('#root textarea').first().inputValue();
+  assert.ok(value.trim().length > 0, 'picking an option writes the command into the field');
+  await expect(picker).toHaveCount(0);
+  assert.deepEqual(errors, []);
+});
+
+test('chromium: a failed draft write is visible in the expanded header', async t => {
+  const { page, errors } = await open(t, { width: 1280, height: 900 });
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => { throw new DOMException('quota', 'QuotaExceededError'); };
+  });
+  await toggle(page).click();
+  await expect(page.locator('.panel.composer-expanded')).toHaveCount(1);
+  await page.locator('#root textarea').first().fill('quota exceeded draft');
+
+  const status = page.locator('.composer-draft-status');
+  await expect(status).toBeVisible();
+  assert.equal(await status.getAttribute('role'), 'alert', 'a failed write is announced, not swallowed');
+
+  const statusText = (await status.innerText()).trim();
+  const headText = (await page.locator('.composer-expanded-saved').innerText()).trim();
+  assert.equal(headText, statusText, 'the header repeats the real save state');
+  assert.ok(!/自动保存|auto-saved/i.test(headText), 'a failed write must never claim it was saved');
+  assert.deepEqual(errors, []);
 });

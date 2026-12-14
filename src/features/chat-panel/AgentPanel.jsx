@@ -3378,7 +3378,13 @@ export function AgentPanel({
           <div className="composer-expanded-head">
             <strong className="composer-expanded-title">{`${ui.editMessage || '编辑消息'} · ${agent.name || agent.id}`}</strong>
             <span className="composer-expanded-meta">{`${input.length} ${ui.charactersShort || '字'}`}</span>
-            <span className="composer-expanded-saved">{ui.draftAutoSaved || '草稿已自动保存'}</span>
+            <span
+          className={'composer-expanded-saved'
+            + (draftPersistenceError ? ' is-error' : '')}
+          role={draftPersistenceError ? 'alert' : undefined}
+        >{draftPersistenceError ? draftText.draftSaveFailed
+          : draftSyncState.syncStatus === 'offline' ? draftText.draftOffline
+          : (ui.draftAutoSaved || '草稿已自动保存')}</span>
             <span className="composer-expanded-actions">
         {composerExpanded && input ? (
           <button

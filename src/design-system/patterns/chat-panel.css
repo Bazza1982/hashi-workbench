@@ -1486,7 +1486,7 @@
   height: var(--ui-icon-size-default);
 }
 
-.panel.composer-expanded > :not(.composer-field):not(.controls-row) {
+.panel.composer-expanded > :not(.composer-field):not(.controls-row):not(.command-picker):not(.composer-draft-status) {
   display: none;
 }
 
