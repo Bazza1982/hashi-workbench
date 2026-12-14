@@ -3557,7 +3557,19 @@ export function AgentPanel({
         />
         ) : null}
         {simpleMode ? <>
-          {!historyReadOnly && onSendVoice ? <VoiceRecorderButton voice={voice} locale={ui.chatMessageLocale} disabled={!voiceEnabled} /> : null}
+          {composerStopSlot ? (
+            <button
+              type="button"
+              className="stop-chat-request"
+              data-ui-variant="danger"
+              onClick={() => void stop()}
+              disabled={Boolean(state.cancellingRequest)}
+              aria-label={mobileComposer ? (state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest) : undefined}
+              title={mobileComposer ? (state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest) : undefined}
+            >
+              {mobileComposer ? <ComposerIcon name="stop" /> : (state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest)}
+            </button>
+          ) : !historyReadOnly && onSendVoice ? <VoiceRecorderButton voice={voice} locale={ui.chatMessageLocale} disabled={!voiceEnabled} /> : null}
           <button
             className={`send simple-send ${sendSuccess ? 'success' : ''}`}
             data-ui-variant="primary"
