@@ -9,9 +9,15 @@ textarea height/visual viewport writes must wait for the final input event train
 
 The scope fence is released on composition end, interrupted blur/page departure or
 textarea removal. A completed edit records its final native text before pending
-draft replies resume. Losing focus, leaving the page or removing the field while
-composing releases the fence without promoting tentative text. An input marked
-insertCompositionText remains tentative even when isComposing is false.
+draft replies resume. A blur that follows a final input or an in-flight
+compositionend preserves that settling task. An immediate Send waits for the
+same task and sends the committed text once. A standalone blur, page departure
+or field removal during an unconfirmed composition releases the fence without
+promoting tentative text. An input marked insertCompositionText remains
+tentative even when isComposing is false unless an accepted end is settling.
+Mobile command selection, Clear and Undo keep a focused editor and place its
+caret. An unfocused editor stays unfocused. Desktop editing restores focus
+after the text is in place.
 Temporary read-only presentation retains the textarea node, hides it and makes it
 read-only; it still forbids sending. A composition end or blur caused by this
 read-only transition releases the fence without confirming native marked text:
@@ -37,8 +43,8 @@ observed compositionend retains its existing final-input settling task.
 Run on Node 24 with the installed Playwright Chromium and WebKit engines:
 
 ```text
-node --test --test-concurrency=1 tests/composer_ime_browser.test.mjs tests/workbench_mobile_recovery.test.mjs tests/composer_chat_mode_ime.test.mjs
-node --test --test-concurrency=1 src/features/chat-panel/composerImeDiagnostics.test.js src/features/chat-panel/composerDraftSync.test.js src/features/chat-panel/composerDraftDeviceSync.test.js src/features/chat-panel/composerDraftReact.test.js src/features/chat-panel/composerDraftOwnershipReact.test.js
+npm run test:chat-drafts
+npm run test:e2e:chat-drafts
 ```
 
 The browser fixture bundles the real AgentPanel, draft journal/sync and mobile hooks.
@@ -63,7 +69,10 @@ Renderer freeze/resume and browser editing/composition are native engine operati
 
 WebKit checks real editing-engine (trusted input) insertion after compositionend,
 selection and draft persistence, interrupted blur, read-only/layout handoffs and
-immediate send after a commit. Its composition lifecycle edges are fault-injected:
+immediate send after a commit. Both engines use the 390×844 mobile fixture to
+exercise final input before and after compositionend, immediate blur or Send
+and cancelled selection. Chromium also performs an engine-native commit through
+CDP. The event-order cases use injected composition lifecycle edges:
 this is **not an iPhone Pinyin candidate-bar acceptance test**. Synthetic events
 alone are not the evidence for the Chromium composition guard.
 

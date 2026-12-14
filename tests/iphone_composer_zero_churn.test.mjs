@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
-import { webkit, expect } from '@playwright/test';
+import { chromium, webkit, expect } from '@playwright/test';
 
 // iPhone Safari regression for the composer. The native UIKit input session
 // (Pinyin candidates, autocorrection) survives typing only while nothing
@@ -35,10 +35,12 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 test.after(() => new Promise(resolve => server.close(resolve)));
 const address = 'http://127.0.0.1:' + server.address().port;
 
-async function open(t) {
-  const browser = await webkit.launch({ headless: true });
+async function open(t, engine = webkit, mobile = true) {
+  const browser = await engine.launch({ headless: true });
   t.after(() => browser.close());
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const context = await browser.newContext(mobile
+    ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
+    : { viewport: { width: 1280, height: 900 } });
   t.after(() => context.close());
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
@@ -200,6 +202,135 @@ test('webkit: an applied edit still reaches the field', async t => {
   await page.locator('.composer-clear-toggle').click();
   await expect(composer).toHaveValue('', 'the clear action is application code and still writes the value');
   await page.waitForTimeout(600);
+  await expect(composer).toHaveValue('');
+  assert.deepEqual(page.errors, []);
+});
+
+
+for (const [engine, name] of [[webkit, 'webkit'], [chromium, 'chromium']]) {
+  test(name + ': mobile command selection and clear/undo do not refocus the composer', async t => {
+    const page = await open(t, engine);
+    const composer = page.locator('.composer-field textarea');
+    await composer.fill('/te');
+    await composer.evaluate(node => {
+      window.composerFocusCalls = 0;
+      const focus = node.focus.bind(node);
+      node.focus = (...options) => { window.composerFocusCalls++; focus(...options); };
+    });
+    await page.getByRole('option', { name: /^\/telegram/ }).tap();
+    await expect(composer).toHaveValue('/telegram ');
+    assert.equal(await composer.evaluate(node => node.selectionEnd), '/telegram '.length);
+    await page.locator('.composer-clear-toggle').tap();
+    await expect(composer).toHaveValue('');
+    await page.locator('.composer-clear-toggle').tap();
+    await expect(composer).toHaveValue('/telegram ');
+    assert.equal(await composer.evaluate(node => node.selectionEnd), '/telegram '.length);
+    await expect(composer).toBeFocused();
+    await composer.blur();
+    await page.locator('.composer-clear-toggle').tap();
+    await page.locator('.composer-clear-toggle').tap();
+    await expect(composer).toHaveValue('/telegram ');
+    await expect(composer).not.toBeFocused();
+    assert.equal(await page.evaluate(() => window.composerFocusCalls), 0);
+    assert.deepEqual(await page.evaluate(() => window.fixture.sends), []);
+    assert.deepEqual(page.errors, []);
+  });
+
+  for (const inputFirst of [true, false]) {
+    test(name + ': confirmed Pinyin survives immediate blur or Send (' + (inputFirst ? 'input first' : 'end first') + ')', async t => {
+      const page = await open(t, engine);
+      const composer = page.locator('.composer-field textarea');
+      for (const send of [false, true]) {
+        await composer.fill('abc');
+        await composer.evaluate((node, { inputFirst, send }) => {
+          const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+          const composition = (type, data) => node.dispatchEvent(new CompositionEvent(type, { bubbles: true, data }));
+          const input = (value, data, inputType, isComposing) => {
+            setValue.call(node, value);
+            node.dispatchEvent(new InputEvent('input', { bubbles: true, data, inputType, isComposing }));
+          };
+          composition('compositionstart', '');
+          composition('compositionupdate', 'pin');
+          input('abcpin', 'pin', 'insertCompositionText', true);
+          if (inputFirst) input('abc拼', '拼', 'insertText', false);
+          else composition('compositionend', '拼');
+          const button = document.querySelector('button.send');
+          if (send) button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+          node.blur();
+          if (inputFirst) composition('compositionend', '拼');
+          if (send) {
+            button.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+            button.click();
+          }
+          if (!inputFirst) input('abc拼', '拼', 'insertCompositionText', false);
+        }, { inputFirst, send });
+        if (send) {
+          await expect.poll(() => page.evaluate(() => window.fixture.sends.map(item => item.text))).toEqual(['abc拼']);
+          await expect(composer).toHaveValue('');
+        } else {
+          await expect.poll(() => page.evaluate(() => window.fixture.readDraft())).toBe('abc拼');
+          await expect(composer).toHaveValue('abc拼');
+        }
+        await expect(composer).not.toBeFocused();
+      }
+      assert.deepEqual(page.errors, []);
+    });
+  }
+
+  test(name + ': a blur-generated end does not send or save unselected Pinyin', async t => {
+    const page = await open(t, engine);
+    const composer = page.locator('.composer-field textarea');
+    await composer.fill('abc');
+    await composer.evaluate(node => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+      node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      setValue.call(node, 'abcpin');
+      node.dispatchEvent(new InputEvent('input', { bubbles: true, data: 'pin', inputType: 'insertCompositionText', isComposing: true }));
+      node.blur();
+      node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'pin' }));
+      node.dispatchEvent(new InputEvent('input', { bubbles: true, data: 'pin', inputType: 'insertText' }));
+      document.querySelector('button.send').click();
+    });
+    assert.equal(await page.evaluate(() => window.fixture.readDraft()), 'abc');
+    assert.deepEqual(await page.evaluate(() => window.fixture.sends), []);
+    assert.deepEqual(page.errors, []);
+  });
+}
+
+test('chromium: desktop keyboard command selection and clear/undo keep the composer focused', async t => {
+  const page = await open(t, chromium, false);
+  const composer = page.locator('.composer-field textarea');
+  await composer.fill('/te');
+  await expect(page.getByRole('option', { name: /^\/telegram/ })).toBeVisible();
+  await composer.press('Enter');
+  await expect(composer).toHaveValue('/telegram ');
+  await expect(composer).toBeFocused();
+  await page.locator('.composer-clear-toggle').click();
+  await expect(composer).toHaveValue('');
+  await expect(composer).toBeFocused();
+  await page.locator('.composer-clear-toggle').click();
+  await expect(composer).toHaveValue('/telegram ');
+  await expect(composer).toBeFocused();
+  assert.deepEqual(await page.evaluate(() => window.fixture.sends), []);
+});
+
+
+test('chromium: a native IME selection followed by Send submits the committed text', async t => {
+  const page = await open(t, chromium);
+  const composer = page.locator('.composer-field textarea');
+  const cdp = await page.context().newCDPSession(page);
+  await composer.fill('abc');
+  await composer.press('End');
+  await composer.evaluate(node => {
+    window.fixture.nativeComposition = false;
+    node.addEventListener('compositionstart', event => { window.fixture.nativeComposition = event.isTrusted; }, { once: true });
+  });
+  await cdp.send('Input.imeSetComposition', { text: 'pin', selectionStart: 3, selectionEnd: 3 });
+  await expect(composer).toHaveValue('abcpin');
+  assert.equal(await page.evaluate(() => window.fixture.nativeComposition), true);
+  await cdp.send('Input.insertText', { text: '拼' });
+  await page.locator('button.send').tap();
+  await expect.poll(() => page.evaluate(() => window.fixture.sends.map(item => item.text))).toEqual(['abc拼']);
   await expect(composer).toHaveValue('');
   assert.deepEqual(page.errors, []);
 });

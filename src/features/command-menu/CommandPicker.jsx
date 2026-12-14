@@ -3,7 +3,7 @@ import { filterCommandMenu, mergeLocalCommandCatalogue } from './commandMenuPoli
 import { telegramMirrorLocalCommand } from './telegramMirrorPolicy.js';
 import { useCommandMenuContext } from './CommandMenuContext.jsx';
 
-export default forwardRef(function CommandPicker({ agentId, open, query, blocked, blockedReason, onPick, onClose, ui, mirrorState, localCommands = [] }, ref) {
+export default forwardRef(function CommandPicker({ agentId, open, query, blocked, blockedReason, onPick, onOptionMouseDown, onClose, ui, mirrorState, localCommands = [] }, ref) {
   const context = useCommandMenuContext();
   const [commands, setCommands] = useState([]);
   const [status, setStatus] = useState('loading');
@@ -65,7 +65,7 @@ export default forwardRef(function CommandPicker({ agentId, open, query, blocked
       {filtered.map((command) => <button key={command.name} type="button" role="option"
         aria-selected={command.name === enabled[selection]?.name} data-ui-variant="quiet"
         disabled={blocked || command.enabled !== true}
-        onClick={() => onPick(command.name)} title={command.usage || `/${command.name}`}>
+        onMouseDown={onOptionMouseDown} onClick={() => onPick(command.name)} title={command.usage || `/${command.name}`}>
         <code>/{command.name}</code><span>{command.description}</span>
       </button>)}
       {status === 'ready' && !filtered.length ? <p>{ui.commandMenuEmpty}</p> : null}
