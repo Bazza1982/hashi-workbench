@@ -1363,6 +1363,17 @@ async function prepareStaging() {
     log(`[test-hook] holding staging open for ${flags.holdStagingMs}ms`);
     await sleepMs(flags.holdStagingMs);
   }
+  // Git can ignore --shared for a shallow source. Its remote-tracking tip
+  // is then absent from staging. Fetch only the already verified local SHA.
+  const present = await gitResult(['cat-file', '-e', target + '^{commit}'], { cwd: staging });
+  if (present.cancelled) return { cancelled: true, staging };
+  if (!present.ok) {
+    const copy = await gitResult(['fetch', '--no-tags', '--no-recurse-submodules', '--', repoRoot, target], {
+      cwd: staging, timeoutMs: 120000,
+    });
+    if (copy.cancelled) return { cancelled: true, staging };
+    if (!copy.ok) return { ok: false, staging, reason: `staging target fetch failed: ${copy.tail}` };
+  }
   const checkout = await runChild('git', ['checkout', '-B', branch, target], {
     cwd: staging, env: gitEnvironment(), timeoutMs: 120000, killOnCancel: true,
   });
