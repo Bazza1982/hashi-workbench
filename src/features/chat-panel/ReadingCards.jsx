@@ -120,7 +120,9 @@ export function ReadingCard({ reading, language='en', transcript, timestamp, por
     data-reading-id={reading.id} data-reading-state={reading.state} data-reading-line={reading.reason}>
     <div className="reading-player-slot" ref={playerSlot} data-voice-time={timestamp?.props.children}
       data-has-body={transcript ? 'true' : undefined}>
-    {showBody && bodyTarget ? createPortal(transcript, bodyTarget) : null}
+    {/* Keep the message at full height until the shared player has a transcript slot. */}
+    {showBody ? (bodyTarget ? createPortal(transcript, bodyTarget) :
+      <div className="voice-bubble-transcript">{transcript}</div>) : null}
     {playerReady ? null : <VoiceBubble ui={{chatMessageLocale:language}} transcript={transcript} expandedInitially timestamp={timestamp}
       reading={reading} duration={count === 1 ? first.duration_ms / 1000 || 0 : 0}
       partNumber={count > 1 ? 1 : undefined} partCount={count}

@@ -112,6 +112,51 @@ for (const [name, contextOptions] of [
   ['desktop', { viewport: { width: 1280, height: 900 } }],
   ['mobile', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }],
 ]) {
+  for (const reason of ['message_read_aloud', 'voice_reply']) {
+    test(name + ' ' + reason + ' voice footer preserves long text width and follows the latest message', async t => {
+      const fixture = await createVoiceStatusBrowserFixture({ entryPoint, configure });
+      t.after(() => fixture.close());
+      const browser = await chromium.launch({ headless: true,
+        executablePath: process.env.WORKBENCH_TEST_CHROMIUM_PATH || undefined,
+        args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
+      t.after(() => browser.close());
+      const page = await browser.newPage(contextOptions);
+      await page.goto(fixture.base + '?long');
+      const row = page.locator('[data-message-key="answer"]');
+      const body = row.locator('.message-copy-content');
+      await body.waitFor();
+      const measure = () => body.evaluate(el => [el.offsetWidth, el.offsetHeight, getComputedStyle(el).fontSize]);
+      const before = await measure();
+      await page.evaluate(value => window.voiceFixture.generate(value).then(() => null), reason);
+      const play = row.locator('.voice-bubble-toggle');
+      await expect(play).toBeVisible();
+      assert.deepEqual(await measure(), before);
+      await expect.poll(() => play.evaluate(button => {
+        const msg = button.closest('.msg');
+        return button.getBoundingClientRect().top >= msg.querySelector('.message-copy-content').getBoundingClientRect().bottom
+          && button.getBoundingClientRect().bottom <= msg.closest('.chat').getBoundingClientRect().bottom + 1;
+      })).toBe(true);
+      if (process.env.WORKBENCH_VOICE_SCREENSHOTS) await page.screenshot({
+        path:join(process.env.WORKBENCH_VOICE_SCREENSHOTS, name+'-footer.png') });
+      const toggle = row.locator('.voice-bubble-text-toggle');
+      await toggle.click();
+      await expect(body).toBeHidden();
+      await toggle.click();
+      assert.deepEqual(await measure(), before);
+      const chat = page.locator('.chat[data-voice-transcript="active"]');
+      await chat.hover();
+      await page.mouse.wheel(0, -240);
+      await expect(page.locator('.chat-jump-to-latest')).toBeVisible();
+      await chat.evaluate(el => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const top = await chat.evaluate(el => el.scrollTop);
+      assert.ok(top > 0);
+      await page.evaluate(value => window.voiceFixture.generate(value).then(() => null), reason);
+      await expect(row.locator('audio.msg-voice-player')).toHaveCount(1);
+      await expect(page.locator('.chat-jump-to-latest')).toBeVisible();
+      assert.equal(await chat.evaluate(el => el.scrollTop), top);
+    });
+  }
+
   test(name + ' manual reading uses one player in the message and across navigation', async t => {
     const fixture = await createVoiceStatusBrowserFixture({ entryPoint, configure: app => configure(app, 2) });
     t.after(() => fixture.close());
