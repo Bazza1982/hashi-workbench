@@ -8,15 +8,16 @@ const clock = value => {
 };
 
 // Each source is a complete validated Opus file. The next is prefetched while
-// this one plays; changing sources happens only at natural sentence boundaries.
-// Native controls preserve volume, playback rate, pause, and per-part seeking.
-export default function ProgressiveAudioPlayer({stream,name,ui,autoPlay=true,command,onPlayback,voice=false,transcript,timestamp,visible=true}) {
+// this one plays. Small completed readings can also seek across parts.
+export default function ProgressiveAudioPlayer({stream,name,ui,autoPlay=true,command,onPlayback,voice=false,reading,transcript,timestamp,visible=true}) {
   const player=useRef(null), preload=useRef(null), current=useRef(0);
   const pending=useRef(null), intent=useRef(autoPlay), attempt=useRef(0);
   const elapsed=useRef(0), cleanup=useRef(null);
   const [state,setState]=useState('ready'), [error,setError]=useState(null);
   const [position,setPosition]=useState(0);
   const [media,setMedia]=useState({duration:0,position:0,rate:1});
+  const [timeline,setTimeline]=useState(null);
+  const complete=reading?.reason!=='voice_reply' && reading?.state==='completed' && reading.parts?.length>1;
   const visibleRef=useRef(visible);
   visibleRef.current=visible;
   const syncMedia=event=>{ if(voice)setMedia(readVoiceMedia(event.currentTarget)); };
@@ -136,7 +137,7 @@ export default function ProgressiveAudioPlayer({stream,name,ui,autoPlay=true,com
         }
         intent.current=true;setState('playing');report('playing');
       }}
-      onPause={()=>{if(!player.current?.ended&&!stream.stopped){intent.current=false;setState('paused');report('paused');}}}
+      onPause={()=>{if(player.current?.paused&&!player.current.ended&&!stream.stopped){intent.current=false;setState('paused');report('paused');}}}
       onEmptied={syncMedia} onLoadedMetadata={syncMedia} onDurationChange={syncMedia} onRateChange={syncMedia}
       onTimeUpdate={event=>{syncMedia(event);setPosition(elapsed.current+event.currentTarget.currentTime);}}
       onEnded={ended}
@@ -154,18 +155,42 @@ export default function ProgressiveAudioPlayer({stream,name,ui,autoPlay=true,com
     const waiting = state==='waiting';
     const finished = state==='ended';
     const completedDuration = Math.round(position);
-    const partNumber = !finished && stream.total!==1 ? current.current + 1 : undefined;
+    const partNumber = !timeline && !finished && stream.total!==1 ? current.current + 1 : undefined;
     return <div className="voice-bubble-attachment" data-speech-state={state}>
       <VoiceBubble ui={ui} timestamp={timestamp} expandedInitially
-        previewUrl={stream.cache.get(current.current)?.url} transcript={transcript} playing={state==='playing'}
+        reading={complete ? reading : null} onTimeline={setTimeline}
+        previewUrl={complete ? undefined : stream.cache.get(current.current)?.url} transcript={transcript} playing={state==='playing'}
         busy={waiting || state==='stopped' || (state==='failed' && stream.persistent && !stream.canRetry)}
         onToggle={toggle} {...media} partNumber={partNumber} partCount={stream.total}
-        position={waiting ? 0 : finished ? completedDuration : media.position}
-        duration={waiting ? 0 : finished ? completedDuration : media.duration}
-        onSeek={finished || waiting ? undefined : seconds=>{
-          if (!player.current) return;
-          player.current.currentTime=seconds;
-          setMedia(readVoiceMedia(player.current));
+        position={timeline ? (finished ? timeline.duration : position) : waiting ? 0 : finished ? completedDuration : media.position}
+        duration={timeline ? timeline.duration : waiting ? 0 : finished ? completedDuration : media.duration}
+        onSeek={finished || waiting ? undefined : async seconds=>{
+          const audio=player.current;
+          if (!audio) return;
+          let index=0, offset=0;
+          const durations=timeline?.durations;
+          while (durations && index+1<durations.length && offset+durations[index]<=seconds)
+            offset+=durations[index++];
+          const token=++attempt.current;
+          if (durations && index!==current.current) {
+            try {
+              const part=await stream.part(index);
+              if (token!==attempt.current || stream.stopped || !part) return;
+              const resume=intent.current;
+              current.current=index;
+              elapsed.current=offset;
+              audio.src=part.url;
+              audio.playbackRate=audio.defaultPlaybackRate;
+              prefetch(index+1);
+              if(resume) void play();
+            } catch(failure) {
+              if(token===attempt.current){setError(failure);setState('media-failed');}
+              return;
+            }
+          }
+          audio.currentTime=seconds-offset;
+          setPosition(elapsed.current+audio.currentTime);
+          setMedia(readVoiceMedia(audio));
         }}
         onRate={rate=>{
           if (!player.current) return;

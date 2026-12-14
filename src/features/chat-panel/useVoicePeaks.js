@@ -20,9 +20,10 @@ export function waveform(samples) {
 export function useVoicePeaks(url, record) {
   const ref = useRef(null);
   const [loaded, setLoaded] = useState(null);
-  const key = record ? JSON.stringify([record.connection_id, record.agent, record.id]) : url;
-  const size = record?.parts?.[0]?.size_bytes;
-  const eligible = record?.state === 'completed' && size > 0 && size <= previewLimit;
+  const count = record?.reason === 'voice_reply' ? 1 : record?.parts?.length || 1;
+  const key = record ? JSON.stringify([record.connection_id, record.agent, record.id, count]) : url;
+  const size = record?.parts?.slice(0, count).reduce((sum,p) => sum + (p.size_bytes || Infinity), 0);
+  const eligible = record?.state === 'completed' && count <= 32 && size > 0 && size <= previewLimit;
   useEffect(() => {
     if (!key || previews.has(key) || (!url && !eligible) || !globalThis.OfflineAudioContext) return;
     const controller = new AbortController();
@@ -30,22 +31,33 @@ export function useVoicePeaks(url, record) {
     async function load() {
       let stream;
       try {
-        let source = url;
-        if (!source) {
+        if (!url) {
           const [connectionId, agent, id] = JSON.parse(key);
           stream = new ProgressiveSpeechStream('/api/agents/' + encodeURIComponent(agent)
             + '/speech/readings/' + encodeURIComponent(id), fetch,
             { persistent: true, connectionId, signal, preview: true });
-          source = (await stream.part(0))?.url;
         }
-        if (!source || signal.aborted) return;
-        const response = await fetch(source, { signal });
-        if (!response.ok || Number(response.headers.get('content-length')) > previewLimit) return;
-        const bytes = await response.arrayBuffer();
-        if (bytes.byteLength > previewLimit || signal.aborted) return;
-        const audio = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(bytes);
-        if (signal.aborted) return;
-        const preview = { key, levels: waveform(audio.getChannelData(0)), duration: audio.duration };
+        const chunks = [], durations = [];
+        let length = 0, remaining = previewLimit;
+        const context = new OfflineAudioContext(1, 1, 16000);
+        for (let index = 0; index < count; index++) {
+          const source = url || (await stream.part(index))?.url;
+          if (!source || signal.aborted) return;
+          const response = await fetch(source, { signal });
+          if (!response.ok || Number(response.headers.get('content-length')) > remaining) return;
+          const bytes = await response.arrayBuffer();
+          remaining -= bytes.byteLength;
+          if (remaining < 0 || signal.aborted) return;
+          const audio = await context.decodeAudioData(bytes);
+          length += audio.length;
+          if (signal.aborted || length > 180 * context.sampleRate) return;
+          chunks.push(audio.getChannelData(0));
+          durations.push(audio.duration);
+        }
+        const samples = new Float32Array(length);
+        let offset = 0;
+        for (const chunk of chunks) { samples.set(chunk, offset); offset += chunk.length; }
+        const preview = { key, levels: waveform(samples), duration: length / context.sampleRate, durations };
         if (previews.size >= 96) previews.delete(previews.keys().next().value);
         previews.set(key, preview);
         setLoaded(preview);
@@ -58,6 +70,6 @@ export function useVoicePeaks(url, record) {
     });
     observer.observe(ref.current);
     return () => { observer.disconnect(); controller.abort(); };
-  }, [key, eligible, url]);
+  }, [key, eligible, url, count]);
   return [ref, previews.get(key) || (loaded?.key === key ? loaded : null)];
 }

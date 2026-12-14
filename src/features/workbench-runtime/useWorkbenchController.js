@@ -87,9 +87,10 @@ import {
   lastSpeakableAssistantReply,
   makeLocalSpeechMessage,
   parseSaySelection,
-  selectSayTexts,
+  selectSayReplies, voiceReplyRef,
 } from '../chat-panel/speechPresentation.js';
-import { requestSavedSpeech as requestWorkbenchSpeech } from '../chat-panel/readingPlayback.js';
+import { voiceOwners } from '../chat-panel/voiceReplyOwner.js';
+import { readingSnapshot, readExistingMessage, requestSavedSpeech as requestWorkbenchSpeech } from '../chat-panel/readingPlayback.js';
 import { getChatMessageText } from '../chat-panel/chatMessageText.js';
 import { compactObservedChatState } from './chatRetentionPolicy.js';
 import { agentHistoryRequestUrl, historyPageProgress } from './agentHistoryPolicy.js';
@@ -3945,7 +3946,9 @@ export function useWorkbenchController() {
         && (message.contextGeneration == null
           || message.contextGeneration === state.contextGeneration)
       ));
-      const { texts, available } = selectSayTexts(scopedMessages, selection);
+      const { replies, available } = selectSayReplies(scopedMessages, selection);
+      const texts = replies.map(m => String(m.plainContent || m.content).trim());
+      const sourceMessage = replies.length === 1 ? replies[0] : null;
       if (!texts.length) {
         appendSystemMessage(agentId, ui.speechNoRecent);
         reportRuntimeEvent('speech_unavailable', { reason: 'no_recent_reply' });
@@ -3956,10 +3959,21 @@ export function useWorkbenchController() {
           .replace('{count}', String(available)));
       }
       try {
+        if (sourceMessage) {
+          const playback = readingSnapshot();
+          const records = playback.entries.filter(r => r.connection_id === connectionId && r.agent === agentId && r.parts?.length
+            && (r.source?.context_generation == null || r.source.context_generation === ''
+              || String(r.source.context_generation) === String(state.contextGeneration)));
+          const existing = voiceOwners(scopedMessages, records, state.sessionId).get(sourceMessage);
+          if (existing) {
+            await readExistingMessage(existing);
+            return;
+          }
+        }
         for (const text of [texts.join('\n\n')]) {
           if (!isCurrent()) throw new Error('speech_connection_changed');
           const asset = await requestWorkbenchSpeech(agentId, text, 'say', language, fetch, {
-            connectionId,source:{session_id:state.sessionId||'',context_generation:state.contextGeneration??'',message_key:''},
+            connectionId,source:{session_id:state.sessionId||'',context_generation:state.contextGeneration??'',message_key:sourceMessage ? voiceReplyRef(sourceMessage) || '' : ''},
           });
           if (!isCurrent()) { asset?.stream?.dispose(); throw new Error('speech_connection_changed'); }
           if (asset) appendSpeechMessage(agentId, asset, {

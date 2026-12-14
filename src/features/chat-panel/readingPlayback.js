@@ -61,7 +61,7 @@ export async function requestSavedSpeech(agent, text, reason, language = '', fet
   sequence += 1; const attempt = sequence;
   controller?.abort(); snapshot.active?.asset?.stream?.dispose();
   controller = new AbortController();
-  const voice = reason === 'voice_reply';
+  const voice = reason === 'voice_reply' || Boolean(options.source?.message_key);
   const active = { agent, id: voice ? 'voice-' + attempt : null, asset: null, connectionId: selected,
     reason, source: options.source };
   emit({ active, phase: 'preparing', command: null, error: null });
@@ -98,7 +98,16 @@ export function stopReading() {
   sequence += 1; controller?.abort(); snapshot.active?.asset?.stream?.dispose();
   emit({ phase: 'stopped', command:{action:'stop',sequence:(snapshot.command?.sequence||0)+1} });
 }
-export async function playSavedReading(record, fetchImpl = fetch) {
+export async function readExistingMessage(record) {
+  // Explicit reading may continue across navigation, even when reusing an automatic clip.
+  if (snapshot.active?.id === record.id && snapshot.active.connectionId === record.connection_id) {
+    if (snapshot.active.reason === 'voice_reply')
+      emit({active: {...snapshot.active, reason:'message_read_aloud'}});
+    if (['playing','preparing','waiting'].includes(snapshot.phase)) return;
+  }
+  return playSavedReading(record, fetch, 'message_read_aloud');
+}
+export async function playSavedReading(record, fetchImpl = fetch, reason = record.reason) {
   // F38: a saved reading belongs to the HASHI connection that produced it. Use
   // that connection instead of the current selection, so switching instances
   // does not make existing audio unplayable.
@@ -112,7 +121,7 @@ export async function playSavedReading(record, fetchImpl = fetch) {
   controller?.abort(); snapshot.active?.asset?.stream?.dispose();
   controller = new AbortController();
   const active = { agent: record.agent, id: record.id, asset: null, connectionId: selected,
-    reason:record.reason, source:record.source, record };
+    reason, source:record.source, record };
   emit({ active, phase: 'preparing', command: null, error: null });
   const stream = new ProgressiveSpeechStream(base(record.agent) + '/' + record.id, fetchImpl, {
     persistent: true, connectionId: selected, signal: controller.signal,

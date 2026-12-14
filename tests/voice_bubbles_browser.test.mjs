@@ -112,6 +112,69 @@ for (const [name, contextOptions] of [
   ['desktop', { viewport: { width: 1280, height: 900 } }],
   ['mobile', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }],
 ]) {
+  test(name + ' manual reading uses one player in the message and across navigation', async t => {
+    const fixture = await createVoiceStatusBrowserFixture({ entryPoint, configure: app => configure(app, 2) });
+    t.after(() => fixture.close());
+    const browser = await chromium.launch({ headless: true,
+      executablePath: process.env.WORKBENCH_TEST_CHROMIUM_PATH || undefined,
+      args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage(contextOptions);
+    page.setDefaultTimeout(4500);
+    let jobs = 0;
+    page.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/speech')) jobs++; });
+    await page.goto(fixture.base + '?rich');
+    const row = page.locator('[data-message-key="answer"]');
+    const read = async () => {
+      await row.locator('strong').first().click({ button: 'right' });
+      await page.getByRole('menuitem', { name: /read aloud/i }).click();
+    };
+    await expect(row.locator('.voice-bubble')).toHaveCount(0);
+    await read();
+    const bubble = row.locator('.voice-bubble');
+    await expect(bubble).toHaveCount(1, { timeout: 2200 });
+    const audio = bubble.locator('audio.msg-voice-player');
+    const mini = page.locator('.reading-dock:visible');
+    await expect.poll(() => audio.evaluate(a => a.currentTime)).toBeGreaterThan(.2);
+    await expect(mini).toHaveCount(0);
+    await expect(row.locator('.reading-heading, audio[controls]')).toHaveCount(0);
+    await expect(bubble.locator(name === 'mobile' ? 'button[data-resource-copy]' : 'a')).toContainText('Notes');
+    await expect(bubble.locator('pre')).toContainText('const day');
+    await expect(bubble.locator('.voice-bubble-time')).toContainText('0:16');
+    await expect(bubble.locator('.voice-bubble-wave span')).toHaveCount(46);
+    const shots = process.env.WORKBENCH_VOICE_SCREENSHOTS;
+    if (shots) await page.screenshot({path:join(shots, name+'-inline.png')});
+    await bubble.getByRole('slider').fill('10');
+    await expect.poll(() => audio.evaluate(a => a.dataset.speechPart)).toBe('1');
+    await expect.poll(() => audio.evaluate(a => a.currentTime)).toBeGreaterThan(1.8);
+    await bubble.locator('.voice-bubble-rate').click();
+    await audio.evaluate(a => { window.original = a; window.startAt = a.currentTime; window.voiceFixture.open('beta'); });
+    await expect(mini).toHaveCount(1);
+    await expect.poll(() => page.evaluate(() => window.original.currentTime - window.startAt)).toBeGreaterThan(.2);
+    assert.ok(await mini.evaluate(el => el.getBoundingClientRect().height <= 60 && el.scrollWidth <= el.clientWidth + 1
+      && getComputedStyle(el).position === 'fixed'));
+    await expect.poll(() => mini.evaluate(el => {
+      const field = [...document.querySelectorAll('.composer-field')].find(f => f.getClientRects().length);
+      return field && el.getBoundingClientRect().bottom <= field.getBoundingClientRect().top;
+    })).toBe(true);
+    if (shots) await page.screenshot({path:join(shots, name+'-mini.png')});
+    await mini.getByRole('button', { name: /back to reading/i }).click();
+    await expect.poll(() => audio.evaluate(a => a === window.original && !a.paused && a.playbackRate === 1.5)).toBe(true);
+    await expect(mini).toHaveCount(0);
+    await bubble.locator('.voice-bubble-toggle').click();
+    await read();
+    await expect.poll(() => audio.evaluate(a => !a.paused)).toBe(true);
+    assert.equal(jobs, 1);
+    await audio.evaluate(a => { a.currentTime = a.duration - .6; window.voiceFixture.open('beta'); });
+    await expect.poll(() => page.evaluate(() => window.original.ended)).toBe(true);
+    await expect(mini).toHaveCount(0);
+    await page.evaluate(() => window.voiceFixture.open('alpha'));
+    await expect(bubble).toBeVisible();
+    await page.reload();
+    await expect(bubble.locator('.voice-bubble-time')).toContainText('0:16');
+    assert.equal(jobs, 1);
+  });
+
   test(name + ' keeps a playing voice reply during transcript refresh', async t => {
     const fixture = await createVoiceStatusBrowserFixture({ entryPoint, configure });
     t.after(() => fixture.close());
@@ -254,7 +317,9 @@ for (const [name, contextOptions] of [
     assert.equal(await dock.evaluate(element => Boolean(element.closest('[data-reading-fallback]')?.previousElementSibling
       ?.classList.contains('workbench-screen'))), true);
     await page.evaluate(() => window.voiceFixture.open('alpha'));
-    assert.equal(await longAudio.evaluate(media => media.paused), false);
+    await expect(dock).toBeHidden();
+    assert.equal(await replyAudio.evaluate(media => media.paused), false);
+    await page.evaluate(() => window.voiceFixture.open('beta'));
     await dock.getByRole('button', { name: 'Close player' }).click();
     await expect(dock).toHaveCount(0);
     assert.deepEqual(errors, []);
@@ -436,8 +501,8 @@ test('compact voice controls follow the chat palette in every theme', async t =>
   }
 });
 
-for (const touch of [false, true]) {
-  test((touch ? 'long press' : 'right click') + ' deletes only saved reply audio and preserves text after reload', async t => {
+for (const reason of ['voice_reply','message_read_aloud']) for (const touch of [false, true]) {
+  test(reason + ' ' + (touch ? 'long press' : 'right click') + ' deletes only saved reply audio and preserves text after reload', async t => {
     const root = await mkdtemp(join(tmpdir(), 'wb-voice-delete-'));
     t.after(() => rm(root, { recursive: true, force: true }));
     const store = new SpeechReadingStore({ root });
@@ -450,7 +515,7 @@ for (const touch of [false, true]) {
     page.setDefaultTimeout(3500);
     await page.goto(fixture.base);
     await page.waitForFunction(() => !!window.voiceFixture);
-    await page.evaluate(() => window.voiceFixture.generate('voice_reply').then(() => null));
+    await page.evaluate(value => window.voiceFixture.generate(value).then(() => null), reason);
     const bubble = page.locator('.msg.assistant .voice-bubble');
     const audio = await bubble.locator('audio.msg-voice-player').elementHandle();
     await expect.poll(() => audio.evaluate(a => a.paused)).toBe(false);

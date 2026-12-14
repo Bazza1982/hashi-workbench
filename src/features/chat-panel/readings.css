@@ -1,46 +1,38 @@
-.reading-card{margin:.65rem 0;padding:var(--ui-space-3,.75rem);border:1px solid var(--ui-border-subtle);border-radius:var(--ui-radius-card,12px);background:var(--ui-surface-panel);color:var(--ui-text-primary);font-size:.92rem;overflow-wrap:anywhere}
-.reading-heading,.reading-facts,.reading-actions{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap}.reading-heading time,.reading-facts,.reading-direction small{font-size:.8rem;color:var(--ui-text-secondary)}.reading-heading time{margin-inline-start:auto}.reading-preview{white-space:pre-wrap;margin:.55rem 0;max-height:5rem;overflow:auto}.reading-direction{margin:.6rem 0}.reading-direction p{white-space:pre-wrap;margin:.45rem 0}.reading-actions{margin-top:.6rem}.reading-actions button{min-height:34px}.reading-notice{font-size:.83rem}.reading-dock{flex:none;position:relative;margin:.35rem auto;width:100%;max-width:1100px;max-height:210px;overflow:auto;padding:.7rem .9rem;border-radius:var(--ui-radius-card,12px);border:1px solid var(--ui-border-subtle);background:var(--ui-surface-panel);color:var(--ui-text-primary)}.reading-dock-heading{display:flex;gap:1rem;justify-content:space-between;flex-wrap:wrap;margin-bottom:.3rem}.reading-dock-heading small{color:var(--ui-text-secondary)}.reading-dock .msg-progressive-audio{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}.reading-dock audio{max-width:100%;flex:1}.reading-dock details{font-size:.82rem;margin:.3rem 0}@media(max-width:700px){.reading-dock-heading small{display:none}.reading-card{padding:.6rem}}
-
-/* Playback stays within the chat card; only the cross-page transport bar is global. */
-.reading-card,.reading-player-slot,.reading-player-host{min-width:0;max-width:100%;box-sizing:border-box}
-.reading-fallback{flex:none;min-width:0;max-width:100%;margin:.25rem 0}
-.reading-fallback:empty{display:none}
-.reading-dock{box-sizing:border-box;max-width:100%;width:100%;margin:0;max-height:none;overflow:visible}
-.reading-dock .msg-progressive-audio{min-width:0;max-width:100%;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
-.reading-dock audio.msg-voice-player{min-width:0;width:100%;max-width:100%;flex:1 1 220px}
-.reading-dock.is-compact{display:flex;gap:.5rem;align-items:center;padding:.25rem .65rem}
-.reading-dock.is-compact .reading-dock-heading{margin:0;flex:none;gap:.25rem}
-.reading-dock.is-compact .msg-progressive-audio{flex:1}
-.reading-dock.is-compact audio.msg-voice-player{height:32px;flex:1 1 140px}
-@media(max-width:700px){.reading-dock.is-compact{flex-wrap:wrap}.reading-dock.is-compact .msg-progressive-audio{flex-basis:100%}}
-
-/* Let the conversation scroll; do not clip a line inside a nested preview. */
-.reading-preview {
-  max-height: none;
-  overflow: visible;
-  line-height: 1.65;
-  color: var(--ui-text-primary);
+/* Manual readings share the inline voice player. Only the detached player floats. */
+.reading-card,.reading-player-slot,.reading-player-host { min-width:0;max-width:100%;box-sizing:border-box }
+.reading-card.is-voice-line { inline-size:min(100%,21rem);padding:0;border:0;background:transparent }
+.reading-actions button { min-height:44px }
+.reading-notice { font-size:.83rem;overflow-wrap:anywhere }
+.reading-fallback { position:absolute;inline-size:0;block-size:0 }
+.reading-dock[hidden] { display:none }
+.reading-dock.is-compact:not([hidden]) {
+  position:fixed;z-index:45;inset-inline:10px;bottom:max(var(--reading-clearance,0px),calc(12px + env(safe-area-inset-bottom,0px)));
+  margin:auto;max-inline-size:410px;box-sizing:border-box;display:flex;align-items:center;
+  gap:4px;padding:2px 5px;border-radius:26px;border:1px solid var(--ui-border-subtle);
+  background:var(--ui-surface-panel);color:var(--ui-text-primary);box-shadow:0 4px 18px #0002;
 }
-.reading-card { line-height: 1.55; }
-.reading-heading time, .reading-facts, .reading-direction small {
-  color: var(--ui-text-primary);
-  font-size: .875rem;
+.app:is(.is-mobile,[data-layout="compact"]) .reading-dock.is-compact {
+  bottom:max(var(--reading-clearance,0px),calc(76px + env(safe-area-inset-bottom,0px)));
 }
-.reading-direction summary { line-height: 1.55; overflow-wrap: anywhere; }
-.reading-actions { gap: .5rem; }
-.reading-actions button { min-height: 44px; padding: .5rem .75rem; }
-.reading-actions button:disabled { opacity: 1; color: var(--ui-text-secondary); cursor: not-allowed; }
-@media(max-width:700px) {
-  .reading-card { padding: .8rem; font-size: 1rem; }
-  .reading-heading { align-items: baseline; gap: .25rem .6rem; }
-  .reading-heading time { margin-inline-start: 0; }
-  .reading-heading > span { flex-basis: 100%; }
-  .reading-facts { margin-block: .6rem; }
+.reading-dock > button {
+  color:inherit;background:transparent;border:none;padding:0 4px;min-height:44px;
+  min-width:36px;cursor:pointer;font-size:1.2rem;
 }
-
-.reading-card.is-voice-line {
-  inline-size: min(100%, 21rem);
-  padding: 0;
-  border: 0;
-  background: transparent;
+.reading-dock > .reading-return {
+  min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem;
+}
+.reading-return span { display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.reading-mini-slot { flex:0 1 200px;min-width:0;max-width:65% }
+.reading-mini-slot:empty { display:none }
+.reading-mini-slot .voice-bubble {
+  inline-size:100%;padding:0 4px;background:transparent;box-shadow:none;gap:0 5px;
+}
+.reading-mini-slot .voice-bubble-track { height:17px }
+.reading-mini-slot .voice-bubble-meta { flex-wrap:nowrap;white-space:nowrap;font-size:.7rem }
+.reading-mini-slot .voice-bubble-rate { min-height:26px }
+.reading-mini-slot :is(.voice-bubble-transcript,.voice-bubble-text-toggle,time) { display:none }
+.reading-mini-slot .voice-bubble-time { overflow:hidden;text-overflow:ellipsis }
+.reading-mini-slot :is(.reading-notice,.voice-bubble-status) {
+  position:absolute;inset-inline:8px;bottom:100%;padding:5px;border-radius:8px;
+  background:var(--ui-surface-panel);color:var(--ui-text-primary);margin:0;
 }
