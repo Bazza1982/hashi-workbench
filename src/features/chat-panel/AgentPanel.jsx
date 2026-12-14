@@ -3412,7 +3412,6 @@ export function AgentPanel({
             </button>
           </div>
         ) : null}
-        <CallEntryNote text={callEntryNote} />
         <div className="composer-well">
           {!draftReadOnly && !!attachments.length && (
             <AttachmentTray
@@ -3430,6 +3429,7 @@ export function AgentPanel({
             />
           )}
           <div hidden={draftReadOnly} className={`composer-field${composerExpansionVisible ? ' has-expand-toggle' : ''}${input || canUndoClear ? ' has-clear-toggle' : ''}`}>
+            <CallEntryNote text={callEntryNote} />
             <button
               type="button"
               className="composer-expand-toggle"
