@@ -3379,6 +3379,45 @@ export function AgentPanel({
             <strong className="composer-expanded-title">{`${ui.editMessage || '编辑消息'} · ${agent.name || agent.id}`}</strong>
             <span className="composer-expanded-meta">{`${input.length} ${ui.charactersShort || '字'}`}</span>
             <span className="composer-expanded-saved">{ui.draftAutoSaved || '草稿已自动保存'}</span>
+            <span className="composer-expanded-actions">
+        {composerExpanded && input ? (
+          <button
+            type="button" className="composer-clear-toggle" data-ui-variant="quiet"
+            disabled={draftReadOnly || requestCancelling}
+            aria-label={draftText.draftClear} title={draftText.draftClear}
+            onMouseDown={keepMobileComposerFocus}
+            onClick={() => {
+              if (draftReadOnly) return;
+              if (!inputRef.current) return;
+              const text = composerIme.unconfirmed ? composerIme.confirmedText : inputRef.current;
+              const node = composerRef.current;
+              if (node) node.value = '';
+              if (composerIme.active || composerIme.unconfirmed) {
+                composerIme.finish(true, false, false);
+                composerIme.confirmEdit();
+              }
+              setClearedDraft(text ? { draftKey, text } : null);
+              diagnoseIme(composerRef.current, 'explicit_clear_or_send', 'applied', composerIme.describe(composerRef.current));
+              placeDraftCaretRef.current = true;
+              commitComposerSnapshot('', attachmentsRef.current, { localEdit: true, persist: true });
+            }}
+          ><ComposerIcon name="clear" /></button>
+        ) : composerExpanded && canUndoClear ? (
+          <button
+            type="button" className="composer-clear-toggle" data-ui-variant="quiet"
+            disabled={draftReadOnly || requestCancelling}
+            aria-label={draftText.draftUndo} title={draftText.draftUndo}
+            onMouseDown={keepMobileComposerFocus}
+            onClick={() => {
+              if (draftReadOnly || inputRef.current || clearedDraft?.draftKey !== draftKey) return;
+              diagnoseIme(composerRef.current, 'explicit_clear_or_send', 'applied', composerIme.describe(composerRef.current));
+              placeDraftCaretRef.current = true;
+              commitComposerSnapshot(clearedDraft.text, attachmentsRef.current, { localEdit: true, persist: true });
+              setClearedDraft(null);
+            }}
+          ><ComposerIcon name="undo" /></button>
+        ) : null}
+            </span>
             <button
               type="button"
               className="composer-expanded-collapse"
@@ -3437,43 +3476,6 @@ export function AgentPanel({
           aria-busy={requestCancelling || undefined}
           placeholder={composerPlaceholder || ui.messageShort || ui.messagePlaceholder || 'Message…'}
         />
-        {composerExpanded && input ? (
-          <button
-            type="button" className="composer-clear-toggle" data-ui-variant="quiet"
-            disabled={draftReadOnly || requestCancelling}
-            aria-label={draftText.draftClear} title={draftText.draftClear}
-            onMouseDown={keepMobileComposerFocus}
-            onClick={() => {
-              if (draftReadOnly) return;
-              if (!inputRef.current) return;
-              const text = composerIme.unconfirmed ? composerIme.confirmedText : inputRef.current;
-              const node = composerRef.current;
-              if (node) node.value = '';
-              if (composerIme.active || composerIme.unconfirmed) {
-                composerIme.finish(true, false, false);
-                composerIme.confirmEdit();
-              }
-              setClearedDraft(text ? { draftKey, text } : null);
-              diagnoseIme(composerRef.current, 'explicit_clear_or_send', 'applied', composerIme.describe(composerRef.current));
-              placeDraftCaretRef.current = true;
-              commitComposerSnapshot('', attachmentsRef.current, { localEdit: true, persist: true });
-            }}
-          ><ComposerIcon name="clear" /></button>
-        ) : composerExpanded && canUndoClear ? (
-          <button
-            type="button" className="composer-clear-toggle" data-ui-variant="quiet"
-            disabled={draftReadOnly || requestCancelling}
-            aria-label={draftText.draftUndo} title={draftText.draftUndo}
-            onMouseDown={keepMobileComposerFocus}
-            onClick={() => {
-              if (draftReadOnly || inputRef.current || clearedDraft?.draftKey !== draftKey) return;
-              diagnoseIme(composerRef.current, 'explicit_clear_or_send', 'applied', composerIme.describe(composerRef.current));
-              placeDraftCaretRef.current = true;
-              commitComposerSnapshot(clearedDraft.text, attachmentsRef.current, { localEdit: true, persist: true });
-              setClearedDraft(null);
-            }}
-          ><ComposerIcon name="undo" /></button>
-        ) : null}
         <button
           type="button"
           className="composer-expand-toggle"

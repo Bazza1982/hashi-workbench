@@ -132,6 +132,23 @@ test('chromium: expanding really grows the editor without overlapping chrome', a
   assert.ok(fieldBox.height >= expanded.height,
     'the expanded field must contain the editor');
 
+  let clearToggle = page.locator('#root .composer-clear-toggle');
+  if (await clearToggle.count() === 0) {
+    await page.locator('#root textarea').first().fill('draft for the overlap check');
+    clearToggle = page.locator('#root .composer-clear-toggle');
+  }
+  await expect(clearToggle).toBeVisible();
+  const clearPosition = await clearToggle.evaluate(el => getComputedStyle(el).position);
+  assert.equal(clearPosition, 'static',
+    'the clear button must be a flow child of the header, never absolutely placed');
+  const clearBox = await clearToggle.boundingBox();
+  const savedBox = await page.locator('#root .composer-expanded-saved').boundingBox();
+  const overlaps = clearBox.x < savedBox.x + savedBox.width - 1
+    && savedBox.x < clearBox.x + clearBox.width - 1
+    && clearBox.y < savedBox.y + savedBox.height - 1
+    && savedBox.y < clearBox.y + clearBox.height - 1;
+  assert.equal(overlaps, false,
+    `the clear button overlaps the saved note: ${JSON.stringify({ clearBox, savedBox })}`);
   assert.deepEqual(errors, []);
 });
 test('chromium: typing and replying keep exactly one action and are captured', async t => {

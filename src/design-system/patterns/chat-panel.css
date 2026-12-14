@@ -1429,10 +1429,7 @@
 }
 
 .composer-clear-toggle {
-  position: absolute;
-  z-index: 1;
-  inset-block-start: var(--ui-space-1);
-  inset-inline-end: var(--ui-space-1);
+  position: static;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1444,10 +1441,6 @@
   border-color: transparent;
   background: transparent;
   color: var(--ui-text-secondary);
-}
-
-.has-expand-toggle .composer-clear-toggle {
-  inset-inline-end: calc(var(--ui-target-size-minimum) + var(--ui-space-1));
 }
 
 .composer-clear-toggle:hover:not(:disabled) {
@@ -2379,6 +2372,14 @@
   gap: var(--ui-space-2);
   min-height: var(--ui-target-size-minimum);
   padding: var(--ui-space-1) var(--ui-space-2) 0;
+}
+
+.composer-expanded-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  margin-inline-start: auto;
+  flex: 0 0 auto;
 }
 
 .composer-expanded-title {
