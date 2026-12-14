@@ -74,6 +74,7 @@ export function useComposerIme(scope, key) {
   const guard = useMemo(() => {
     const current = { ref: { current: null }, active: false, ending: false, unconfirmed: false, suspended: false,
       released: false, endInFlight: false, markedInput: null, endData: null,
+      nativeInputTurn: null, finalInputObserved: false, blurredDuringEnd: false,
       confirmedText: '', readCommittedText: null, commit: null, timer: null, release: null };
     const describe = node => describeState(current, node);
     const finish = (recover = false, unmount = false, confirmNative = true) => {
@@ -85,6 +86,9 @@ export function useComposerIme(scope, key) {
       current.ending = false;
       current.markedInput = null;
       current.endData = null;
+      current.nativeInputTurn = null;
+      current.finalInputObserved = false;
+      current.blurredDuringEnd = false;
       current.suspended = false;
       current.unconfirmed = !confirmNative;
       // `released` marks that we gave up an in-flight composition without
@@ -116,20 +120,25 @@ export function useComposerIme(scope, key) {
       current.timer = setTimeout(() => {
         const node = current.ref.current;
         const marked = current.markedInput;
-        // If the end announced a replacement, the unchanged marked value is
-        // still tentative until the browser actually replaces it.
-        const stillMarked = marked && current.endData && marked.data !== current.endData
-          && node?.value === marked.value;
+        // Focus loss can end composition with the same data and value as the
+        // last marked input. Keep both tentative until a final edit is observed.
+        const stillMarked = marked && node?.value === marked.value
+          && ((current.endData && marked.data !== current.endData)
+            || (current.blurredDuringEnd && !current.finalInputObserved));
         finish(recover, false, Boolean(node && !node.readOnly && !stillMarked));
       }, 0);
     };
     const start = node => {
       current.ending = false;
       current.endData = null;
+      current.finalInputObserved = false;
       // A marked update that arrives after the field lost focus belongs to the
       // composition we already released; re-arming the fence must not also
       // re-arm confirmation for it.
-      if (node?.ownerDocument?.activeElement === node) current.released = false;
+      if (node?.ownerDocument?.activeElement === node) {
+        current.released = false;
+        current.blurredDuringEnd = false;
+      }
       clearTimeout(current.timer);
       current.suspended = node.ownerDocument.visibilityState === 'hidden';
       if (current.active) return;
@@ -187,11 +196,16 @@ export function useComposerIme(scope, key) {
         if (current.active) finish(true, false, false);
         return true;
       }
-      if (current.active && native?.isComposing === false) settle(true); // recover a missing end after interruption
-      else if (native) current.confirmEdit();
+      if (current.active && native?.isComposing === false) {
+        if (!current.blurredDuringEnd) current.finalInputObserved = true;
+        settle(true);
+      } else if (native) current.confirmEdit();
       return false;
     };
-    current.start = event => start(event.currentTarget);
+    current.start = event => {
+      current.nativeInputTurn = null;
+      start(event.currentTarget);
+    };
     current.update = event => { start(event.currentTarget); diagnose(event.currentTarget, 'composition_update'); };
     current.end = event => {
       const node = event.currentTarget;
@@ -215,6 +229,7 @@ export function useComposerIme(scope, key) {
         return;
       }
       current.endData = event.data;
+      current.finalInputObserved ||= current.nativeInputTurn !== null;
       settle();
     };
     current.focus = event => {
@@ -227,7 +242,10 @@ export function useComposerIme(scope, key) {
       if (!current.active) return;
       // A final input or an end already in flight still owns this edit.
       // Let its settling task read the textarea even after Send moves focus.
-      if (!node.readOnly && (current.ending || current.endInFlight)) return;
+      if (!node.readOnly && (current.ending || current.endInFlight)) {
+        current.blurredDuringEnd = true;
+        return;
+      }
       finish(true, false, false);
     };
     current.finish = finish;
@@ -253,12 +271,32 @@ export function useComposerIme(scope, key) {
     const compositionCaptured = event => {
       if (event.target === guard.ref.current) guard.endInFlight = true;
     };
+    const inputCaptured = event => {
+      // Chromium delivers the final native input before compositionend, even
+      // when the selected value is unchanged and React skips onChange.
+      if (!guard.active || !event.isTrusted || event.target !== guard.ref.current) return;
+      const turn = {};
+      guard.nativeInputTurn = turn;
+      setTimeout(() => {
+        if (guard.nativeInputTurn === turn) guard.nativeInputTurn = null;
+      }, 0);
+    };
+    const focusGesture = event => {
+      // A tap outside or Tab can end the old composition before blur fires.
+      if (event.target !== guard.ref.current || event.key === 'Tab') guard.nativeInputTurn = null;
+    };
     doc?.addEventListener('visibilitychange', visibility);
     doc?.addEventListener('compositionend', compositionCaptured, true);
+    doc?.addEventListener('input', inputCaptured, true);
+    doc?.addEventListener('pointerdown', focusGesture, true);
+    doc?.addEventListener('keydown', focusGesture, true);
     doc?.defaultView?.addEventListener('pagehide', pagehide);
     return () => {
       doc?.removeEventListener('visibilitychange', visibility);
       doc?.removeEventListener('compositionend', compositionCaptured, true);
+      doc?.removeEventListener('input', inputCaptured, true);
+      doc?.removeEventListener('pointerdown', focusGesture, true);
+      doc?.removeEventListener('keydown', focusGesture, true);
       doc?.defaultView?.removeEventListener('pagehide', pagehide);
       guard.finish(true, true, false);
       clearTimeout(guard.timer);

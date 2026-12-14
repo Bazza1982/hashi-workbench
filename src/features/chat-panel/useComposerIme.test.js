@@ -110,3 +110,29 @@ test('read-only blur still discards a pending composition', async t => {
   assert.deepEqual(commits, [['abcpin', false]]);
   assert.equal(guard.unconfirmed, true);
 });
+
+
+test('focus loss with an unchanged compositionend keeps the marked text tentative', async t => {
+  const { guard, commits, end, blur } = await mountGuard(t);
+  await act(async () => {
+    end('pin');
+    blur();
+    await nextTask();
+  });
+  assert.deepEqual(commits, [['abcpin', false]]);
+  assert.equal(guard.unconfirmed, true);
+});
+
+
+test('a new marked update clears final-input evidence from the interrupted edit', async t => {
+  const { guard, commits, input, end, blur } = await mountGuard(t);
+  await act(async () => {
+    input('abc拼', '拼', 'insertText', false);
+    input('abcpinyin', 'pinyin', 'insertCompositionText', true);
+    end('pinyin');
+    blur();
+    await nextTask();
+  });
+  assert.deepEqual(commits, [['abcpinyin', false]]);
+  assert.equal(guard.unconfirmed, true);
+});
