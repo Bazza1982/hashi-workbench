@@ -216,11 +216,13 @@ test('creating an agent with 202 starting polls at 1.5s, resolves online on 2nd 
     },
   });
 
-  // Accelerate only the 1500ms lifecycle reconcile timer while recording its exact requested delay.
+  // Hold the reconcile timer so the pending state can be asserted without a race.
+  let reconcile;
   globalThis.setTimeout = (fn, delay, ...args) => {
     if (delay === 1500) {
       scheduledIntervals.push(delay);
-      return realSetTimeout(fn, 5, ...args);
+      reconcile = () => fn(...args);
+      return 0;
     }
     return realSetTimeout(fn, delay, ...args);
   };
@@ -230,7 +232,9 @@ test('creating an agent with 202 starting polls at 1.5s, resolves online on 2nd 
   assert.equal(page.createCalls[0].name, 'nova');
   assert.equal(page.createCalls[0].is_active, true);
 
-  // Wait for the 2nd fast poll (5ms accelerated from 1500ms) to settle.
+  assert.ok(page.dom.window.document.querySelector('[data-agent-id="nova"] .status-dot.yellow'));
+  await act(async () => { reconcile(); await tick(); });
+  // Wait for the second fast poll to settle.
   await act(async () => {
     for (let i = 0; i < 40 && page.controller.agentLifecycle.has('nova'); i += 1) {
       await new Promise((r) => realSetTimeout(r, 10));
@@ -242,6 +246,7 @@ test('creating an agent with 202 starting polls at 1.5s, resolves online on 2nd 
   assert.equal(page.controller.agentLifecycle.get('nova'), undefined, 'pending lifecycle state must clear once online');
   const nova = page.controller.agents.find((agent) => agent.id === 'nova');
   assert.equal(nova?.online, true);
+  assert.ok(page.dom.window.document.querySelector('[data-agent-id="nova"] .status-dot.green'));
   assert.equal(nova?.isActive, true);
   assert.equal(page.dom.window.document.querySelector('.agent-create-notice'), null, 'starting notice must clear once online');
 
@@ -299,6 +304,7 @@ test('creating an agent whose lifecycle transitions to failed surfaces failure a
 
   assert.equal(page.controller.agentLifecycle.get('broken')?.pending, false);
   assert.equal(page.controller.agentLifecycle.get('broken')?.error, true);
+  assert.ok(page.dom.window.document.querySelector('[data-agent-id="broken"] .status-dot.red'));
   const notice = page.dom.window.document.querySelector('.agent-create-notice');
   assert.equal(notice?.textContent, getAgentRegistryText('en').createStartedFailed);
 

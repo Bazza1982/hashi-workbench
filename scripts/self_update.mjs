@@ -111,7 +111,8 @@
 //
 // Exit codes: 0 done, 1 usage, 2 lock held (sidecar or repo lock), 3 failed, 4 cancelled,
 //             5 rolled back (verified), 6 recovery required (manual repair),
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import net from 'node:net';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -132,7 +133,7 @@ import {
   releaseRepoLock as releaseRepoLockFile,
   repoIdentity as computeRepoIdentity,
 } from '../server/self_update_repo_lock.js';
-import { windowsNodeListenerQuery } from '../server/self_update_listener_scan.js';
+import { windowsListenerVerdict, windowsNodeListenerQuery } from '../server/self_update_listener_scan.js';
 
 const LOG_MAX_BYTES = 256 * 1024;
 const LOG_KEEP_BYTES = 128 * 1024;
@@ -700,14 +701,19 @@ async function proveListener(portNumber, pid) {
   if (!Number.isSafeInteger(portNumber) || portNumber <= 0) {
     return { ok: false, reason: `port not established (got ${portNumber})` };
   }
-  const script = [
-    '$ErrorActionPreference="SilentlyContinue";',
-    `$rows=Get-NetTCPConnection -LocalPort ${Number(portNumber)} -State Listen;`,
-    `$hit=$rows | Where-Object {$_.OwningProcess -eq ${Number(pid)}} | Select-Object -First 1;`,
-    'if($hit){Write-Output ("LISTENER pid=" + $hit.OwningProcess)}else{Write-Output "NO_LISTENER"}',
-  ].join('');
-  const output = await powershellJson(script);
-  const listenerOk = /LISTENER\s+pid=\d+/u.test(output);
+  if (!Number.isSafeInteger(pid) || pid <= 0) return { ok: false, reason: 'invalid server pid' };
+  try {
+    const netstat = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'netstat.exe');
+    stats.totalChildLaunches += 1;
+    const { stdout } = await promisify(execFile)(netstat, ['-ano', '-p', 'TCP'], {
+      windowsHide: true, timeout: 10000, maxBuffer: 8 * 1024 * 1024,
+    });
+    const verdict = windowsListenerVerdict(stdout, portNumber, pid);
+    if (!verdict.ok) return verdict;
+  } catch (error) {
+    const detail = error.killed ? 'timeout' : String(error.code ?? 'unknown');
+    return { ok: false, reason: 'netstat query failed (' + detail + ')' };
+  }
   let connectable = false;
   try {
     await new Promise((resolve, reject) => {
@@ -718,9 +724,6 @@ async function proveListener(portNumber, pid) {
     });
     connectable = true;
   } catch { connectable = false; }
-  if (!listenerOk) {
-    return { ok: false, reason: `no listener on port ${portNumber} owned by pid ${pid}` };
-  }
   if (!connectable) return { ok: false, reason: `port ${portNumber} not connectable on 127.0.0.1` };
   return { ok: true, port: portNumber, pid, connectable };
 }
@@ -1524,7 +1527,7 @@ async function verifyNewProcessIdentity(cutoverStartedAt, oldPid, expectedCommit
       if (candidatePid) {
         const listener = await proveListener(port, candidatePid);
         if (!listener.ok) {
-          lastReason = `new process ${candidatePid} does not own port ${port}: ${listener.reason}`;
+          lastReason = `listener verification for pid ${candidatePid} on port ${port} failed: ${listener.reason}`;
           await new Promise((resolve) => setTimeout(resolve, VERIFY_INTERVAL_MS));
           continue;
         }

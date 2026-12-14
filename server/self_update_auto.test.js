@@ -159,3 +159,22 @@ test('concurrent ticks never run two attempts', async () => {
   await first;
   assert.equal(calls.start, 1);
 });
+
+test('overnight window rechecks an unchanged branch hourly, then consumes the single deploy', async () => {
+  let time = new Date('2026-12-01T23:30:00').getTime();
+  const window = { autoEnabled: true, autoStart: '2200', autoEnd: '1000' };
+  const first = harness({ ...window, autoLast: { phase: 'failed', to: 'stale' } }, {
+    now: () => time, check: () => ({ ok: true, behind: 0 }),
+  });
+  assert.equal((await first.controller.tick()).reason, 'up_to_date');
+  const resumed = harness(first.config(), { now: () => time });
+  time += 3599999;
+  assert.equal((await resumed.controller.tick()).action, 'idle');
+  time += 1;
+  assert.equal((await resumed.controller.tick()).reason, 'started');
+  time += 3600000;
+  assert.equal((await resumed.controller.tick()).reason, 'already_attempted');
+  assert.deepEqual(resumed.calls, { check: 1, start: 1 });
+  assert.equal(first.config().autoLast.phase, undefined);
+  assert.equal(first.config().autoLast.to, undefined);
+});

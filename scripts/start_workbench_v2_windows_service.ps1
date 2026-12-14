@@ -768,6 +768,10 @@ function Get-SourceIdentity {
 # leaves the old server online and asks for a one-time service restart.
 Write-SupervisorCapability
 
+# Direct -File launches need the pinned runtime on PATH for npm child scripts.
+# Keep the change local to this supervisor and its children.
+$env:PATH = (Split-Path -Parent $NodeExe) + [IO.Path]::PathSeparator + $env:PATH
+
 while ($true) {
     # Never start a server while the sidecar is swapping the release in place.
     Wait-ReleaseGate

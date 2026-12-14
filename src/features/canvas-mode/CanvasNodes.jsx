@@ -113,7 +113,7 @@ function AgentNodeComponent({ id, data }) {
   return (
     <NodeFrame data={data} nodeType="agent">
       <div className="canvas-agent-status">
-        <span className={`status-dot ${data.online ? 'green' : 'red'}`} aria-hidden="true" />
+        <span className={`status-dot ${data.statusTone || (data.online ? 'green' : 'red')}`} aria-hidden="true" />
         <span>{data.online ? data.onlineLabel : data.offlineLabel}</span>
       </div>
       <label className="canvas-agent-instruction">
