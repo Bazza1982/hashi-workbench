@@ -386,7 +386,8 @@ export class HeaEngine {
       const rules = this.store.active(connectionId);
       if (!rules.length) return;
       const instanceId = rules[0].instance_id;
-      if (!rules.every((rule) => rule.instance_id === instanceId)) {
+      const expectedInstanceKey = String(instanceId || '').trim().toUpperCase();
+      if (!expectedInstanceKey || !rules.every((rule) => String(rule.instance_id || '').trim().toUpperCase() === expectedInstanceKey)) {
         this.lastErrors.set(connectionId, 'hea_instance_binding_conflict');
         await abortableDelay(5000, signal);
         continue;
@@ -397,7 +398,7 @@ export class HeaEngine {
         if (signal.aborted || this.lifecycle !== 'running') return;
 
         if (page.schema !== 'hashi.automation-events/v1'
-            || page.instance_id !== instanceId
+            || String(page.instance_id || '').trim().toUpperCase() !== expectedInstanceKey
             || !Number.isSafeInteger(page.next_cursor)
             || !Array.isArray(page.events)) {
           throw problem('hea_event_feed_contract_mismatch', 409);
