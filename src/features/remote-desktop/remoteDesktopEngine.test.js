@@ -17,19 +17,16 @@ test('a backend without the turbo field offers classic only', () => {
   assert.equal(normalizeEngine(ENGINE_TURBO_TILES, {}), ENGINE_CLASSIC);
 });
 
-test('a turbo-capable backend offers the real tiers and keeps the placeholders inert', () => {
+test('a turbo-capable backend offers the real tiers', () => {
   assert.deepEqual(availableEngines({ turboTiles: true }), [ENGINE_CLASSIC, ENGINE_TURBO_TILES]);
   assert.equal(normalizeEngine(ENGINE_TURBO_TILES, { turboTiles: true }), ENGINE_TURBO_TILES);
   const tiers = engineTiers({ turboTiles: true });
-  assert.equal(tiers.length, 5);
+  assert.deepEqual(tiers.map(tier => tier.id), [ENGINE_CLASSIC, ENGINE_TURBO_TILES, ENGINE_GPU_VIDEO]);
   // The GPU tier is offered only when the browser proved a decoder for it.
   assert.equal(availableEngines({ gpuVideo: true }).includes('gpu_video'), true);
   assert.equal(ENGINE_GPU_VIDEO, 'gpu_video');
   assert.deepEqual(tiers.filter(tier => tier.available).map(tier => tier.id),
     [ENGINE_CLASSIC, ENGINE_TURBO_TILES]);
-  // Reserved tiers stay listed but can never be selected.
-  assert.deepEqual(tiers.filter(tier => tier.reserved).map(tier => tier.reserved), [2, 3]);
-  for (const tier of tiers.filter(row => row.reserved)) assert.equal(tier.available, false);
 });
 
 test('an unknown engine falls back to classic instead of leaving the viewer dark', () => {
@@ -67,9 +64,11 @@ test('metrics forget samples that left the window so an idle screen reports 0', 
   assert.equal(snapshot.kbps, 0);
 });
 
-test('the hud line carries units only so it needs no translation', () => {
+test('the hud names the effective transport and engine beside its metrics', () => {
   assert.equal(hudText({ fps: 9.94, latencyMs: 42.6, kbps: 812.4 }), '9.9 FPS · 43 ms · 812 KB/s');
-  assert.equal(hudText({}), '0.0 FPS · 0 ms · 0 KB/s');
+  assert.equal(hudText({ fps: 1.8, latencyMs: 242, kbps: 22 }, { transport: 'websocket', engineLabel: 'Turbo Tiles' }),
+    'WS · Turbo Tiles · 1.8 FPS · 242 ms · 22 KB/s');
+  assert.equal(hudText(null), '0.0 FPS · 0 ms · 0 KB/s');
 });
 
 test('static receipts never raise the rate and an idle window drains to zero', () => {

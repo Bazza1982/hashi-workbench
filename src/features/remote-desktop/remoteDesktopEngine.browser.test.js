@@ -50,6 +50,7 @@ async function configureLiveDesktop(app) {
     if (body.operation === 'open') return json({ session_id: remote ? `remote-session-${++remoteSessions}` : 'local-session',
       binding: target, displays: displayRows(), display_revision: 'layout-a',
       ...(!remote && standalone() ? { engine_modes: ['classic', 'turbo_tiles'] } : {}),
+      ...(!remote && localEngines === 'turbo' ? { engine_modes: ['classic', 'turbo_tiles', 'gpu_video'] } : {}),
     });
     if (body.operation === 'view') return json({ view_revision: 'view-a' });
     if (body.operation === 'control') return json({ controlling: body.mode !== 'release', lease_id: 'lease-a' });
@@ -169,23 +170,19 @@ async function openToolbar(t, query = '') {
   return { page, pageErrors, sockets };
 }
 
-test('the picker lists all four tiers but enables only what the stream proves', async t => {
+test('the picker lists the three real engines but enables only what the stream proves', async t => {
   const { page, pageErrors } = await openToolbar(t);
   const tiers = await engineSelect(page).locator('option').evaluateAll(options => options.map(option => ({
     value: option.value, label: option.textContent.trim(), disabled: option.disabled,
   })));
-  assert.deepEqual(tiers.map(tier => tier.value), ['classic', 'turbo_tiles', 'gpu_video', 'tier2', 'tier3']);
+  assert.deepEqual(tiers.map(tier => tier.value), ['classic', 'turbo_tiles', 'gpu_video']);
   assert.equal(tiers[0].label, 'Classic');
   assert.equal(tiers[1].label, 'Turbo Tiles');
   assert.equal(tiers[2].label, 'GPU video (H.264/HEVC)');
-  assert.equal(tiers[3].label, 'Tier 2 · reserved');
-  assert.equal(tiers[4].label, 'Tier 3 · reserved');
   assert.equal(tiers[0].disabled, false);
   // This connection has produced no turbo frame yet, so offering it would lie.
   assert.equal(tiers[1].disabled, true);
   assert.equal(tiers[2].disabled, true);
-  assert.equal(tiers[3].disabled, true);
-  assert.equal(tiers[4].disabled, true);
   assert.equal(await engineSelect(page).inputValue(), 'classic');
   assert.deepEqual(pageErrors, []);
 });
@@ -202,7 +199,7 @@ test('a stale tier value cannot be forced on and the HUD states its own units', 
   assert.equal(await page.getByText('This connection does not support', { exact: false }).count(), 0);
   const hud = page.locator('.vd-hud');
   assert.equal(await hud.count(), 1);
-  assert.match((await hud.textContent()).trim(), /^\d+\.\d FPS · \d+ ms · \d+ KB\/s$/);
+  assert.match((await hud.textContent()).trim(), /^(?:(?:HTTP|WS) · Classic · )?\d+\.\d FPS · \d+ ms · \d+ KB\/s$/);
   assert.equal(await hud.getAttribute('title'), 'Measured frames per second, capture latency and bandwidth');
   assert.deepEqual(pageErrors, []);
 });
@@ -226,6 +223,12 @@ test('local HTTP selects Turbo and paints its tile over the JPEG baseline', asyn
       return untouched[0] > 30 && untouched[0] < 70 && updated[0] > 175 && updated[1] < 40;
     });
     assert.equal(await select.inputValue(), 'turbo_tiles');
+    await expect(page.locator('.vd-hud')).toContainText('HTTP · Turbo Tiles');
+    await page.reload();
+    await page.locator('.vd-surface').hover();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await expect(select).toHaveValue('turbo_tiles');
+    await expect(page.locator('.vd-hud')).toContainText('HTTP · Turbo Tiles');
     assert.ok(localFrames.some(frame => frame.engine_mode === 'turbo_tiles'
       && frame.patch_capable && frame.after_frame === 'turbo-frame'));
     assert.deepEqual(pageErrors, []);
@@ -253,7 +256,7 @@ test('the entry opens this machine own desktop with displays, engine tiers and t
   const { page, pageErrors } = await openToolbar(t, '?live');
   assert.equal(await page.getByRole('combobox', { name: 'Desktop target' }).count(), 0);
   const tiers = await engineSelect(page).locator('option').evaluateAll(options => options.map(option => option.value));
-  assert.deepEqual(tiers, ['classic', 'turbo_tiles', 'gpu_video', 'tier2', 'tier3']);
+  assert.deepEqual(tiers, ['classic', 'turbo_tiles', 'gpu_video']);
   assert.equal(await page.locator('.vd-hud').count(), 1);
   assert.match(await page.locator('.vd-hud').innerText(), /FPS · \d+ ms · \d+ KB\/s/);
   assert.ok(await page.getByText(/^Display \d/, { exact: false }).count() >= 1);
@@ -289,7 +292,7 @@ test('configured but unreachable HASHI peers never take the entry away from this
   const { page, pageErrors } = await openToolbar(t, '?remotes=3');
   assert.equal(await page.getByRole('combobox', { name: 'Desktop target' }).count(), 0);
   const tiers = await engineSelect(page).locator('option').evaluateAll(options => options.map(option => option.value));
-  assert.deepEqual(tiers, ['classic', 'turbo_tiles', 'gpu_video', 'tier2', 'tier3']);
+  assert.deepEqual(tiers, ['classic', 'turbo_tiles', 'gpu_video']);
   assert.equal(await page.locator('.vd-hud').count(), 1);
   assert.match(await page.locator('.vd-hud').innerText(), /FPS · \d+ ms · \d+ KB\/s/);
   assert.ok(await page.getByText(/^Display \d/, { exact: false }).count() >= 1);
@@ -496,3 +499,22 @@ for (const transport of ['http', 'websocket']) {
     }
   });
 }
+
+test('the WebSocket toolbar keeps the Turbo selection across reload and names the actual engine', async t => {
+  localEngines = 'standalone';
+  try {
+    const { page, pageErrors } = await openToolbar(t, '?live');
+    const select = engineSelect(page);
+    await expect(select.locator('option[value="turbo_tiles"]')).toBeEnabled();
+    await select.selectOption('turbo_tiles');
+    await expect(page.locator('.vd-hud')).toContainText('WS · Turbo Tiles');
+    await page.reload();
+    await page.locator('.vd-surface').hover();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await expect(select).toHaveValue('turbo_tiles');
+    await expect(page.locator('.vd-hud')).toContainText('WS · Turbo Tiles');
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    localEngines = 'classic';
+  }
+});

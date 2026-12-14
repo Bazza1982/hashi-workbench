@@ -144,7 +144,7 @@ export function createRemoteDesktopApi({
   const frameDecoder = () => (frameInstance ||= decoderFactory());
   request.videoDecoder = videoDecoder;
   request.capabilities = capabilities;
-  request.openStream = async ({ sessionId, refreshProfile = 'auto', engine = 'classic', afterFrame = '', onFrame, onError, onStatus, onEngine }) => {
+  request.openStream = async ({ sessionId, refreshProfile = 'auto', engine = 'classic', engineRequestId, afterFrame = '', onFrame, onError, onStatus, onEngine }) => {
     const supported = await capabilities();
     if (!supported.transports.includes('websocket') || typeof WebSocketImpl !== 'function' || !key) {
       throw Object.assign(new Error('desktop_stream_unavailable'), { layer: 'transport', retryable: true });
@@ -155,7 +155,7 @@ export function createRemoteDesktopApi({
     frameDecoder.videoDecoder = videoDecoder();
     const transport = streamFactory({ WebSocketImpl, url: remoteDesktopStreamUrl(location), decoder: frameDecoder });
     await transport.start({ connectionId: targetConnection, connectionKey: key, clientId, sessionId,
-      refreshProfile, engine, afterFrame, onFrame, onError, onStatus, onEngine,
+      refreshProfile, engine, engineRequestId, afterFrame, onFrame, onError, onStatus, onEngine,
       decoders: engine === 'gpu_video' ? await resolveSupportedVideoDecoders() : [] });
     return transport;
   };

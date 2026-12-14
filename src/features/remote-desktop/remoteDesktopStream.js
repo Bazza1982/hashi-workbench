@@ -133,6 +133,7 @@ export class RemoteDesktopFrameDecoder {
       // No browser decoder, or this frame did not decode: keep the last picture
       // and hand the tier decision back so the session can drop to tiles.
       this.onEngine?.({ type: 'engine', engine: 'turbo_tiles',
+        requested: 'gpu_video', engine_request_id: header.engine_request_id,
         fallback_reason: result?.meta?.video_fallback || 'decode_failed' });
       return null;
     }
@@ -176,6 +177,8 @@ export class RemoteDesktopStreamTransport {
   start(config) {
     if (typeof this.WebSocketImpl !== 'function') return Promise.reject(desktopError('desktop_stream_unavailable', { layer: 'transport', retryable: true }));
     this.config = config;
+    this.engine = config.engine || 'classic';
+    this.engineRequestId = config.engineRequestId;
     this.decoders = config.decoders || [];
     this.intentional = false;
     // The frame decoder reports a tier it cannot continue on through this hook.
@@ -204,6 +207,7 @@ export class RemoteDesktopStreamTransport {
           session_id: config.sessionId,
           refresh_profile: config.refreshProfile || 'auto',
           ...(config.engine && config.engine !== 'classic' ? { engine: config.engine } : {}),
+          engine_request_id: this.engineRequestId,
           ...(config.decoders?.length ? { decoders: config.decoders } : {}),
           after_frame: config.afterFrame || '',
         }));
@@ -220,6 +224,9 @@ export class RemoteDesktopStreamTransport {
           this.ready = true; finish(); config.onStatus?.('websocket'); return;
         }
         if (message.type === 'engine') {
+          if (message.engine_request_id !== undefined && message.engine_request_id !== this.engineRequestId) return;
+          if (message.engine_request_id === undefined && message.engine && message.engine !== this.engine
+              && (this.engineRequestId > 0 || message.supported !== false)) return;
           // The server moves this stream to the tier it reports (a refused tier
           // falls back to a lower one) and every later capture on this socket
           // uses it. restart() rebuilds the start payload from this.engine, so
@@ -268,10 +275,11 @@ export class RemoteDesktopStreamTransport {
 
   consumeFrame(header, payload) {
     const generation = this.frameGeneration;
+    const currentEngineRequest = () => header.engine_request_id === undefined || header.engine_request_id === this.engineRequestId;
     this.decodeChain = this.decodeChain.then(() => {
       // A frame queued before a view switch is not an error: its baseline is
       // gone, and the restart asks the server for a keyframe anyway.
-      if (generation !== this.frameGeneration) return null;
+      if (generation !== this.frameGeneration || !currentEngineRequest()) return null;
       return this.decoder.decode(header, payload);
     }).then(frame => {
       if (this.intentional) return;
@@ -279,7 +287,7 @@ export class RemoteDesktopStreamTransport {
       // budget: without the ack the stream stalls after a few failures and the
       // tile frame that would restore the picture never arrives. The last good
       // picture stays on the canvas because nothing is drawn here.
-      if (frame) this.config.onFrame?.(frame);
+      if (frame && currentEngineRequest()) this.config.onFrame?.({ ...frame, engine: header.engine, engineRequestId: header.engine_request_id });
       if (this.socket?.readyState === 1) this.socket.send(JSON.stringify({ type: 'ack', sequence: header.sequence }));
     }).catch(error => this.fail(error));
   }
@@ -290,13 +298,14 @@ export class RemoteDesktopStreamTransport {
   }
 
   /** Switch engine tier in place: no reconnect, no new session. */
-  configureEngine(engine, decoders = []) {
+  configureEngine(engine, decoders = [], engineRequestId = this.engineRequestId) {
     this.engine = engine;
+    this.engineRequestId = engineRequestId;
     this.decoders = decoders;
     // The GPU tier has to carry the browser's decoders or the backend has no
     // way to know whether granting a video stream is safe.
     if (this.ready && this.socket?.readyState === 1) {
-      this.socket.send(JSON.stringify({ type: 'configure', engine, ...(decoders.length ? { decoders } : {}) }));
+      this.socket.send(JSON.stringify({ type: 'configure', engine, engine_request_id: engineRequestId, ...(decoders.length ? { decoders } : {}) }));
     }
   }
 
@@ -314,6 +323,7 @@ export class RemoteDesktopStreamTransport {
       client_id: this.config.clientId, session_id: this.config.sessionId, after_frame: '',
       refresh_profile: this.refreshProfile || this.config.refreshProfile || 'auto',
       ...(this.engine && this.engine !== 'classic' ? { engine: this.engine } : {}),
+      engine_request_id: this.engineRequestId,
       ...(this.engine === 'gpu_video' && this.decoders.length ? { decoders: this.decoders } : {}),
     }));
     return true;

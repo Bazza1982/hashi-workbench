@@ -185,6 +185,8 @@ export function attachRemoteDesktopStream({ server, proxy, enabled = true, delta
     let base = null;
     let requestedProfile = 'auto';
     let engine = 'classic';
+    let engineRequestId;
+    let engineRevision = 0;
     // Decoders the browser can start, sent only with the GPU tier.
     let decoders = [];
     let afterFrame = '';
@@ -228,6 +230,7 @@ export function attachRemoteDesktopStream({ server, proxy, enabled = true, delta
         }
         stallStartedAt = 0;
         const profile = effectiveProfile();
+        const captureRevision = engineRevision;
         const frameBody = {
           operation: 'frame',
           ...base,
@@ -249,6 +252,7 @@ export function attachRemoteDesktopStream({ server, proxy, enabled = true, delta
         try { result = await invokeProxy(proxy, request, frameBody); }
         catch { result = { status: 503, body: { error_code: 'desktop_connection_unavailable', layer: 'workbench', retryable: true }, headers: new Map() }; }
         if (currentGeneration !== generation || socket.readyState !== WebSocket.OPEN) return;
+        if (captureRevision !== engineRevision) continue;
         if (![200, 204].includes(result.status)) {
           // A capture that raced a view switch is not a failure: the switch
           // already happened, so the next round simply captures the new view.
@@ -265,7 +269,8 @@ export function attachRemoteDesktopStream({ server, proxy, enabled = true, delta
             // gets the source-side diff protocol it can already render.
             engine = engine === 'gpu_video' ? 'turbo_tiles' : 'classic';
             decoders = [];
-            send({ type: 'engine', engine, supported: false });
+            sourceSide = false; encoder.reset(); afterFrame = '';
+            send({ type: 'engine', engine, supported: false, engine_request_id: engineRequestId });
             await wait(200);
             continue;
           }
@@ -298,6 +303,11 @@ export function attachRemoteDesktopStream({ server, proxy, enabled = true, delta
               else encoded = await encoder.encode(result.body, meta, { profile });
             }
           }
+          if (currentGeneration !== generation || socket.readyState !== WebSocket.OPEN) return;
+          if (captureRevision !== engineRevision) {
+            encoder.reset();
+            continue;
+          }
           if (socket.bufferedAmount > MAX_BUFFERED_BYTES) {
             // Only the local encoder needs a rebuild; a source-side frame is
             // simply dropped and the cursor stays behind for a keyframe.
@@ -308,7 +318,7 @@ export function attachRemoteDesktopStream({ server, proxy, enabled = true, delta
           const sequence = ++frameSequence;
           const timestamp = now();
           const header = { ...encoded.header, sequence, sent_at: timestamp, transport: 'websocket',
-            requested_profile: requestedProfile, effective_profile: profile };
+            requested_profile: requestedProfile, effective_profile: profile, engine, engine_request_id: engineRequestId };
           if (!send(header)) return;
           if (encoded.payload?.length) {
             socket.send(encoded.payload, { binary: true });
@@ -322,6 +332,8 @@ export function attachRemoteDesktopStream({ server, proxy, enabled = true, delta
           const pace = profileDelay(profile, meta);
           await wait(profile === 'ultra_smooth' ? pace : Math.max(0, pace - (now() - startedAt)));
         } catch {
+          if (currentGeneration !== generation || socket.readyState !== WebSocket.OPEN) return;
+          if (captureRevision !== engineRevision) { encoder.reset(); continue; }
           send({ type: 'error', status: 502, error_code: 'desktop_invalid_frame', layer: 'workbench', retryable: false });
           return;
         }
@@ -347,6 +359,8 @@ export function attachRemoteDesktopStream({ server, proxy, enabled = true, delta
           client_id: message.client_id, session_id: message.session_id };
         requestedProfile = message.refresh_profile || 'auto';
         engine = message.engine || 'classic';
+        engineRequestId = Number.isSafeInteger(message.engine_request_id) ? message.engine_request_id : undefined;
+        engineRevision += 1;
         decoders = videoDecoders(engine, message.decoders);
         // Every new transport begins with a keyframe. Reusing the HTTP cursor
         // here could produce a 204 before the delta decoder has a baseline.
@@ -363,7 +377,11 @@ export function attachRemoteDesktopStream({ server, proxy, enabled = true, delta
       if (message.type === 'configure' && base && ENGINES.has(message.engine)) {
         // Switching engine keeps the same socket and session; the next frame
         // is a keyframe because the classic/tiles baselines are not shared.
-        if (message.engine !== engine) { engine = message.engine; sourceSide = false; encoder.reset(); afterFrame = ''; }
+        const id = Number.isSafeInteger(message.engine_request_id) ? message.engine_request_id : undefined;
+        if (message.engine !== engine || id !== engineRequestId) {
+          engine = message.engine; engineRequestId = id; engineRevision += 1;
+          sourceSide = false; encoder.reset(); afterFrame = '';
+        }
         decoders = videoDecoders(engine, message.decoders);
         return;
       }

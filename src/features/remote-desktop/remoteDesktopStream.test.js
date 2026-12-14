@@ -406,7 +406,7 @@ test('the HTTP fallback asks for the tier and declares the patch decoder it now 
   // longer capped by the absence of a live stream.
   assert.equal(client.setEngine('turbo_tiles'), 'turbo_tiles');
   assert.deepEqual(client.pollArgs('standard'), {
-    session_id: 'session-1', after_frame: 'f7', patch_capable: true, engine_mode: 'turbo_tiles',
+    session_id: 'session-1', after_frame: '', patch_capable: true, engine_mode: 'turbo_tiles',
   }, 'the request must carry the tier and the patch capability together');
 });
 
@@ -442,7 +442,7 @@ test('a binding that answers no drops the selected tier back to Classic', async 
   assert.equal(configured.at(-1), 'classic', 'the live stream is told too');
 });
 
-test('a broken Turbo stream immediately falls back to the effective Classic tier', () => {
+test('a broken stream keeps Turbo on the HTTP transport when capture supports it', () => {
   const client = new RemoteDesktopClient(async () => ({}), () => {});
   client.state.session = { session_id: 's1' };
   client.engineSupport = { turboTiles: true };
@@ -452,10 +452,10 @@ test('a broken Turbo stream immediately falls back to the effective Classic tier
   client.handleStreamFailure(new Error('desktop_stream_unavailable'), client.epoch);
 
   assert.equal(client.state.transport, 'http');
-  assert.equal(client.engine, 'classic');
-  assert.equal(client.state.engine, 'classic');
-  assert.equal(client.state.engineNotice, true);
-  assert.equal(client.pollArgs('standard').engine_mode, undefined);
+  assert.equal(client.engine, 'turbo_tiles');
+  assert.equal(client.state.engine, 'turbo_tiles');
+  assert.equal(client.state.engineNotice, false);
+  assert.equal(client.pollArgs('standard').engine_mode, 'turbo_tiles');
 });
 
 test('dropping the session drops its tier too', async () => {
@@ -504,4 +504,43 @@ test('a GPU frame without a browser decoder keeps the last picture and reports t
   assert.equal(engines[0].engine, 'turbo_tiles');
   assert.equal(engines[0].fallback_reason, 'client_cannot_decode');
   assert.equal(frameDecoder.revision, 0);
+});
+
+test('engine preference is restored after reopening and stale engine replies do not replace it', async t => {
+  const values = new Map();
+  const engineStorage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) };
+  let controls;
+  const makeClient = () => {
+    const api = async operation => operation === 'open'
+      ? { session_id: 'session-1', displays: [{ id: 'display-a', x: 0, y: 0, width: 64, height: 64 }],
+          engine_modes: ['classic', 'turbo_tiles'] } : {};
+    api.openStream = async config => { controls = config; return { configureEngine() {}, close() {} }; };
+    const client = new RemoteDesktopClient(api, () => {}, { engineStorage });
+    client.view = async () => {};
+    t.after(() => client.dispose());
+    return client;
+  };
+  const first = makeClient();
+  await first.open({});
+  await first.refreshEngineSupport();
+  await first.startStream();
+  const oldId = controls.engineRequestId;
+  first.setEngine('turbo_tiles');
+  assert.deepEqual([...values.values()], ['turbo_tiles']);
+  controls.onEngine({ engine: 'classic', supported: false, engine_request_id: oldId });
+  assert.equal(first.state.engine, 'turbo_tiles');
+  assert.equal(first.state.engineNotice, false);
+  const stale = await first.acceptFrame({ meta: { frame_id: 'old' }, engine: 'classic', engineRequestId: oldId }, first.epoch);
+  assert.equal(stale, false);
+
+  const reopened = makeClient();
+  await reopened.open({});
+  await reopened.refreshEngineSupport();
+  assert.equal(reopened.state.engine, 'turbo_tiles');
+  await reopened.startStream();
+  assert.equal(controls.engine, 'turbo_tiles');
+  controls.onEngine({ engine: 'classic', supported: false, engine_request_id: controls.engineRequestId });
+  assert.equal(reopened.state.engine, 'classic');
+  assert.equal(reopened.state.engineNotice, true);
+  assert.deepEqual([...values.values()], ['turbo_tiles']);
 });
