@@ -4,6 +4,7 @@ import { useMobileWorkbench } from '../../src/features/mobile-workbench/useMobil
 import { AgentPanel } from '../../src/features/chat-panel/AgentPanel.jsx';
 import { WORKBENCH_UI_TEXT } from '../../src/features/workbench-shell/workbenchText.js';
 import { getChatExperienceText } from '../../src/features/chat-mode/chatExperienceText.js';
+import { composerDraftKey, readComposerDraft } from '../../src/features/chat-panel/composerDraftPolicy.js';
 import '../../src/design-system/tokens.generated.css';
 import '../../src/design-system/theme-tokens.css';
 import '../../src/design-system/components.generated.css';
@@ -16,7 +17,8 @@ import '../../src/design-system/patterns/adaptive-workbench.css';
 // Real mobile chat surface with the real composer stylesheet, so composer
 // geometry (padding slots, textarea height) is the shipped one.
 const agent = { id: 'ime-fixture', name: 'IME fixture', online: true };
-window.fixture = { ready: false, sends: [] };
+const connectionId = 'ime-fixture-local';
+window.fixture = { ready: false, sends: [], readDraft: () => readComposerDraft(composerDraftKey(connectionId, agent.id)) };
 
 function Fixture() {
   const layout = useMobileWorkbench();
@@ -25,7 +27,7 @@ function Fixture() {
   return <div ref={rootRef}
     className={'app theme-light is-' + layout.layoutMode + (layout.mobile ? ' is-mobile' : '')}>
     <main className="workbench-screen mobile-page-chat">
-      <AgentPanel agent={agent}
+      <AgentPanel agent={agent} connectionId={connectionId}
         ui={{ ...WORKBENCH_UI_TEXT.en, ...getChatExperienceText('en') }}
         backendCatalogue={{}} commands={[]} mobileComposer={layout.mobile} composerPlaceholder="Draft"
         state={{ sessionId: 'session-ime', contextGeneration: 1, messages: [] }}

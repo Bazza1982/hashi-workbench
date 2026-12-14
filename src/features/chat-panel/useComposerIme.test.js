@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import React, { act, useLayoutEffect } from 'react';
+import { createRoot } from 'react-dom/client';
+import { JSDOM } from 'jsdom';
+import { useComposerIme } from './useComposerIme.js';
+
+async function mountGuard(t) {
+  const dom = new JSDOM('<main></main><textarea></textarea>');
+  const previous = { window: globalThis.window, document: globalThis.document, act: globalThis.IS_REACT_ACT_ENVIRONMENT };
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const root = createRoot(document.querySelector('main'));
+  const field = document.querySelector('textarea');
+  const commits = [];
+  let guard;
+  function Fixture() {
+    const { guard: current } = useComposerIme(null, null);
+    guard = current;
+    current.commit = (node, confirmed) => { if (node) commits.push([node.value, confirmed]); };
+    useLayoutEffect(() => { current.attach(field); return () => current.attach(null); }, [current]);
+    return null;
+  }
+  t.after(async () => {
+    await act(() => root.unmount());
+    dom.window.close();
+    globalThis.window = previous.window;
+    globalThis.document = previous.document;
+    globalThis.IS_REACT_ACT_ENVIRONMENT = previous.act;
+  });
+  await act(() => root.render(React.createElement(Fixture)));
+  const event = { currentTarget: field };
+  field.focus();
+  field.value = 'abc';
+  guard.start(event);
+  const input = (value, data, inputType, isComposing) => {
+    field.value = value;
+    guard.change({ ...event, nativeEvent: { data, inputType, isComposing } });
+  };
+  input('abcpin', 'pin', 'insertCompositionText', true);
+  return {
+    guard, field, commits, input,
+    end: data => guard.end({ ...event, data }),
+    blur() { field.blur(); guard.blur(event); },
+  };
+}
+
+const nextTask = () => new Promise(resolve => setTimeout(resolve, 0));
+
+test('final input before compositionend survives an immediate blur', async t => {
+  const { guard, commits, input, end, blur } = await mountGuard(t);
+  await act(async () => {
+    input('abc拼', '拼', 'insertText', false);
+    blur();
+    end('拼');
+    assert.equal(guard.active, true);
+    assert.deepEqual(commits, []);
+    await nextTask();
+  });
+  assert.deepEqual(commits, [['abc拼', true]]);
+  assert.equal(guard.active || guard.unconfirmed, false);
+});
+
+test('compositionend keeps the draft protected through blur until final input', async t => {
+  const { guard, commits, input, end, blur } = await mountGuard(t);
+  await act(async () => {
+    end('拼');
+    blur();
+    assert.equal(guard.active, true);
+    assert.deepEqual(commits, []);
+    input('abc拼', '拼', 'insertCompositionText', false);
+    await nextTask();
+  });
+  assert.deepEqual(commits, [['abc拼', true]]);
+  assert.equal(guard.active || guard.unconfirmed, false);
+});
+
+test('an end without its native replacement never promotes the marked value', async t => {
+  const { guard, commits, end, blur } = await mountGuard(t);
+  await act(async () => {
+    end('拼');
+    blur();
+    await nextTask();
+  });
+  assert.deepEqual(commits, [['abcpin', false]]);
+  assert.equal(guard.unconfirmed, true);
+});
+
+test('a blur released before selection rejects its trailing compositionend and input', async t => {
+  const { guard, commits, input, end, blur } = await mountGuard(t);
+  await act(async () => {
+    blur();
+    end('pin');
+    input('abcpin', 'pin', 'insertText', false);
+    await nextTask();
+  });
+  assert.deepEqual(commits, [['abcpin', false]]);
+  assert.equal(guard.unconfirmed, true);
+});
+
+test('read-only blur still discards a pending composition', async t => {
+  const { guard, field, commits, end, blur } = await mountGuard(t);
+  await act(async () => {
+    end('拼');
+    field.readOnly = true;
+    blur();
+    await nextTask();
+  });
+  assert.deepEqual(commits, [['abcpin', false]]);
+  assert.equal(guard.unconfirmed, true);
+});

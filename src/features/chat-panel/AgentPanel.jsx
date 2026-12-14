@@ -1521,6 +1521,7 @@ export function AgentPanel({
   const [composerExpanded, setComposerExpanded] = useState(false);
   const [scrollToLatestRequest, setScrollToLatestRequest] = useState(0);
   const { guard: composerIme, epoch: compositionEpoch } = useComposerIme(draftScope, draftKey);
+  const placeDraftCaretRef = useRef(false);
   // Only application edits (restore, clear, send) need a DOM write. The IME
   // owns both value and selection for the entire native composition.
   useLayoutEffect(() => {
@@ -1530,8 +1531,24 @@ export function AgentPanel({
       diagnoseIme(node, 'field_write', 'applied', composerIme.describe(node));
       node.value = input;
     }
-  }, [input, composerIme, compositionEpoch]);
+    if (placeDraftCaretRef.current && node) {
+      placeDraftCaretRef.current = false;
+      if (!mobileComposer || node.ownerDocument.activeElement === node) {
+        if (node.selectionStart !== input.length || node.selectionEnd !== input.length) {
+          node.setSelectionRange(input.length, input.length);
+        }
+        if (!mobileComposer) node.focus({ preventScroll: true });
+      }
+    }
+  }, [input, composerIme, compositionEpoch, mobileComposer]);
   const composerRef = composerIme.ref;
+  // Keep a running mobile keyboard session through explicit draft actions.
+  // When the field has already lost focus, the action must leave it that way.
+  const keepMobileComposerFocus = (event) => {
+    const node = composerRef.current;
+    if (mobileComposer && event.button === 0 && node?.ownerDocument.activeElement === node
+        && !composerIme.active && !composerIme.unconfirmed) event.preventDefault();
+  };
   const [localQuotedReply, setLocalQuotedReply] = useState(null);
   const activeQuotedReply = quotedReply || localQuotedReply;
   const selectQuotedReply = useCallback((quote) => {
@@ -1605,6 +1622,7 @@ export function AgentPanel({
   // gone. A press released off the button never sends, so it lets go and the
   // held draft lands the way an ordinary blur would have landed it.
   const sendPressRef = useRef(false);
+  const pendingImeSendRef = useRef(null);
   // Closing the saved-draft suggestion only hides it. An untouched, empty
   // composer must still stay off the wire: publishing it would delete the very
   // draft the suggestion is offering. Typing resumes ordinary autosave.
@@ -2398,9 +2416,18 @@ export function AgentPanel({
 
   const send = async () => {
     if (!onSend || historyReadOnly) return;
-    // A button click can follow compositionend before its settling task runs.
-    // Flush that committed native value; never submit active candidate text.
-    if ((composerIme.active || composerIme.unconfirmed) && composerIme.ending) composerIme.finish();
+    // The Send click can arrive before WebKit's final input. Keep one send
+    // intent through the existing settling task, scoped to this composer.
+    if (composerIme.ending && (composerIme.active || composerIme.unconfirmed)) {
+      if (pendingImeSendRef.current === composerIme) return;
+      pendingImeSendRef.current = composerIme;
+      const field = composerRef.current;
+      await new Promise(resolve => setTimeout(resolve, 0));
+      if (pendingImeSendRef.current !== composerIme) return;
+      pendingImeSendRef.current = null;
+      if (!mountedRef.current || runtimeScopeRef.current !== runtimeScope
+          || composerRef.current !== field || field?.readOnly || offlineReadOnlyRef.current) return;
+    }
     if (composerIme.active || composerIme.unconfirmed) return;
     sendPressRef.current = false;
     const text = composerSubmissionText(inputRef.current);
@@ -3259,13 +3286,14 @@ export function AgentPanel({
         blocked={commandSubmissionBlocked || selectCommandText(input, 'help', attachments.length) === null}
         blockedReason={commandSubmissionBlocked ? 'busy' : 'draft'}
         onClose={() => { setCommandPickerOpen(false); setDismissedCommandInput(input); }}
+        onOptionMouseDown={keepMobileComposerFocus}
         onPick={(name) => {
           lastCommandPickTimeRef.current = Date.now();
           const text = selectCommandText(input, name, attachments.length);
           if (text === null) return;
+          placeDraftCaretRef.current = true;
           commitComposerSnapshot(text, attachmentsRef.current, { localEdit: true });
           setCommandPickerOpen(false); setDismissedCommandInput(text);
-          composerRef.current?.focus({ preventScroll: true });
         }}
       /> : null}
 
@@ -3348,20 +3376,21 @@ export function AgentPanel({
             type="button" className="composer-clear-toggle" data-ui-variant="quiet"
             disabled={draftReadOnly || requestCancelling}
             aria-label={draftText.draftClear} title={draftText.draftClear}
+            onMouseDown={keepMobileComposerFocus}
             onClick={() => {
               if (draftReadOnly) return;
-              const text = inputRef.current;
-              if (!text) return;
+              if (!inputRef.current) return;
+              const text = composerIme.unconfirmed ? composerIme.confirmedText : inputRef.current;
               const node = composerRef.current;
               if (node) node.value = '';
               if (composerIme.active || composerIme.unconfirmed) {
                 composerIme.finish(true, false, false);
                 composerIme.confirmEdit();
               }
-              setClearedDraft({ draftKey, text });
+              setClearedDraft(text ? { draftKey, text } : null);
               diagnoseIme(composerRef.current, 'explicit_clear_or_send', 'applied', composerIme.describe(composerRef.current));
+              placeDraftCaretRef.current = true;
               commitComposerSnapshot('', attachmentsRef.current, { localEdit: true, persist: true });
-              composerRef.current?.focus({ preventScroll: true });
             }}
           ><ComposerIcon name="clear" /></button>
         ) : canUndoClear ? (
@@ -3369,12 +3398,13 @@ export function AgentPanel({
             type="button" className="composer-clear-toggle" data-ui-variant="quiet"
             disabled={draftReadOnly || requestCancelling}
             aria-label={draftText.draftUndo} title={draftText.draftUndo}
+            onMouseDown={keepMobileComposerFocus}
             onClick={() => {
               if (draftReadOnly || inputRef.current || clearedDraft?.draftKey !== draftKey) return;
               diagnoseIme(composerRef.current, 'explicit_clear_or_send', 'applied', composerIme.describe(composerRef.current));
+              placeDraftCaretRef.current = true;
               commitComposerSnapshot(clearedDraft.text, attachmentsRef.current, { localEdit: true, persist: true });
               setClearedDraft(null);
-              composerRef.current?.focus({ preventScroll: true });
             }}
           ><ComposerIcon name="undo" /></button>
         ) : null}

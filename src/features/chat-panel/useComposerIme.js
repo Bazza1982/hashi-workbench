@@ -73,7 +73,7 @@ export function useComposerIme(scope, key) {
   const [epoch, setEpoch] = useState(0);
   const guard = useMemo(() => {
     const current = { ref: { current: null }, active: false, ending: false, unconfirmed: false, suspended: false,
-      released: false, endInFlight: false, blurDuringEnd: false,
+      released: false, endInFlight: false, markedInput: null, endData: null,
       confirmedText: '', readCommittedText: null, commit: null, timer: null, release: null };
     const describe = node => describeState(current, node);
     const finish = (recover = false, unmount = false, confirmNative = true) => {
@@ -83,6 +83,8 @@ export function useComposerIme(scope, key) {
       const wasActive = current.active;
       current.active = false;
       current.ending = false;
+      current.markedInput = null;
+      current.endData = null;
       current.suspended = false;
       current.unconfirmed = !confirmNative;
       // `released` marks that we gave up an in-flight composition without
@@ -106,15 +108,24 @@ export function useComposerIme(scope, key) {
       if (!unmount) setEpoch(value => value + 1);
     };
     const settle = (recover = false) => {
+      if (current.ending) return;
       current.ending = true;
       clearTimeout(current.timer);
       // WebKit can send its final input after compositionend. Read the native
       // value after that event train, without assigning it or restoring a caret.
-      current.timer = setTimeout(() => finish(recover), 0);
+      current.timer = setTimeout(() => {
+        const node = current.ref.current;
+        const marked = current.markedInput;
+        // If the end announced a replacement, the unchanged marked value is
+        // still tentative until the browser actually replaces it.
+        const stillMarked = marked && current.endData && marked.data !== current.endData
+          && node?.value === marked.value;
+        finish(recover, false, Boolean(node && !node.readOnly && !stillMarked));
+      }, 0);
     };
     const start = node => {
       current.ending = false;
-      current.blurDuringEnd = false;
+      current.endData = null;
       // A marked update that arrives after the field lost focus belongs to the
       // composition we already released; re-arming the fence must not also
       // re-arm confirmation for it.
@@ -164,6 +175,7 @@ export function useComposerIme(scope, key) {
       }
       if (native?.isComposing || marked) {
         start(node);
+        current.markedInput = { value: node.value, data: native?.data };
         return false;
       }
       // Inputs that trail a composition we already released (the field lost
@@ -184,39 +196,38 @@ export function useComposerIme(scope, key) {
     current.end = event => {
       const node = event.currentTarget;
       const focused = Boolean(node?.ownerDocument && node.ownerDocument.activeElement === node);
-      const sameEventTrain = current.blurDuringEnd;
-      current.blurDuringEnd = false;
       current.endInFlight = false;
-      if (current.released && !focused && !sameEventTrain) {
-        // WebKit emits compositionend as a consequence of losing focus. After we
-        // released the field, confirming here would journal unselected Pinyin.
-        // A blur raised *by this same compositionend* means the browser already
-        // committed the text, so that case keeps its normal confirmation.
+      if (current.released && !focused) {
+        // A standalone blur may cause WebKit to emit a late compositionend
+        // for unselected Pinyin. That event cannot reopen confirmation.
         diagnose(node, 'composition_end_late', 'observed', describe(node));
         // A late update may have re-opened the fence; close it again without
         // confirming anything so ordinary edits start from the confirmed draft.
         if (current.active) finish(true, false, false);
         return;
       }
+      if (!current.active && !current.unconfirmed) return;
       diagnose(node, 'composition_end', 'observed', describe(node));
-      // Hiding a read-only editor can end composition without selecting a candidate.
-      if (node.readOnly) finish(true, false, false);
-      else settle();
+      // A cancelled composition can end with empty data. Keep the confirmed
+      // draft unless the final input was already observed before this end.
+      if (node.readOnly || (!event.data && !current.ending)) {
+        finish(true, false, false);
+        return;
+      }
+      current.endData = event.data;
+      settle();
     };
     current.focus = event => {
-      current.blurDuringEnd = false;
       noteComposerFocus(event.currentTarget);
       diagnose(event.currentTarget, 'focus', 'observed', describe(event.currentTarget));
     };
     current.blur = event => {
-      // Record whether this blur is part of a compositionend that is being
-      // dispatched right now (browser commit) or a standalone focus loss.
-      current.blurDuringEnd = current.endInFlight === true;
-      current.endInFlight = false;
-      diagnose(event.currentTarget, 'blur', 'observed', describe(event.currentTarget));
+      const node = event.currentTarget;
+      diagnose(node, 'blur', 'observed', describe(node));
       if (!current.active) return;
-      // Browsers can emit compositionend as a consequence of losing focus.
-      // Cancel that pending commit and leave the last confirmed draft in place.
+      // A final input or an end already in flight still owns this edit.
+      // Let its settling task read the textarea even after Send moves focus.
+      if (!node.readOnly && (current.ending || current.endInFlight)) return;
       finish(true, false, false);
     };
     current.finish = finish;
@@ -239,7 +250,9 @@ export function useComposerIme(scope, key) {
     const pagehide = () => guard.finish(true, false, false);
     // Capture runs before any element-level listener, so a blur raised by this
     // very compositionend can be told apart from a standalone focus loss.
-    const compositionCaptured = () => { guard.endInFlight = true; };
+    const compositionCaptured = event => {
+      if (event.target === guard.ref.current) guard.endInFlight = true;
+    };
     doc?.addEventListener('visibilitychange', visibility);
     doc?.addEventListener('compositionend', compositionCaptured, true);
     doc?.defaultView?.addEventListener('pagehide', pagehide);
