@@ -1623,9 +1623,7 @@ export function AgentPanel({
   const slashQuery = slashMenuQuery(input);
   const commandPickerVisible = commandPickerOpen || (slashQuery !== null && dismissedCommandInput !== input);
   const [attachments, setAttachments] = useState(() => readRecoverableComposerDraftAttachments(draftKey));
-  // The full-screen toggle is a first-class control on both ends: it stays
-  // reachable on an empty draft, so the collapsed bar always offers it.
-  const composerExpansionVisible = true;
+  const cornerExpand = mobileComposer && !simpleMode && globalThis.CSS?.supports?.('field-sizing: content');
   const canUndoClear = clearedDraft?.draftKey === draftKey && !input;
   const [draftSyncState, setDraftSyncState] = useState({ syncStatus: 'idle', conflict: null });
   const [draftPersistenceError, setDraftPersistenceError] = useState(false);
@@ -2995,6 +2993,27 @@ export function AgentPanel({
     }
   };
 
+  const expandButton = (
+    <button
+      type="button"
+      className="composer-expand-toggle"
+      data-ui-variant="quiet"
+      aria-label={composerExpansionLabel}
+      title={composerExpansionLabel}
+      aria-pressed={composerExpanded}
+      hidden={composerExpanded}
+      disabled={draftReadOnly}
+      onClick={() => {
+        if (draftReadOnly) return;
+        diagnoseIme(composerRef.current, 'expand_toggle', 'applied', composerIme.describe(composerRef.current));
+        setComposerExpanded((expanded) => !expanded);
+        composerRef.current?.focus({ preventScroll: true });
+      }}
+    >
+      <ComposerIcon name={composerExpanded ? 'collapse' : 'expand'} />
+    </button>
+  );
+
   return (
     <section data-chat-agent-id={agent.id} className={`panel${simpleMode ? ` simple-panel${hasSimpleConversation ? '' : ' simple-empty'}` : ''}${composerExpanded && !draftReadOnly ? ' composer-expanded' : ''}`} onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       {draggingFiles ? (
@@ -3428,26 +3447,9 @@ export function AgentPanel({
               }}
             />
           )}
-          <div hidden={draftReadOnly} className={`composer-field${composerExpansionVisible ? ' has-expand-toggle' : ''}${input || canUndoClear ? ' has-clear-toggle' : ''}`}>
+          <div hidden={draftReadOnly} className={`composer-field${cornerExpand ? '' : ' has-expand-toggle'}${input || canUndoClear ? ' has-clear-toggle' : ''}`}>
             <CallEntryNote text={callEntryNote} />
-            <button
-              type="button"
-              className="composer-expand-toggle"
-              data-ui-variant="quiet"
-              aria-label={composerExpansionLabel}
-              title={composerExpansionLabel}
-              aria-pressed={composerExpanded}
-              hidden={!composerExpansionVisible || composerExpanded}
-              disabled={draftReadOnly}
-              onClick={() => {
-                if (draftReadOnly) return;
-                diagnoseIme(composerRef.current, 'expand_toggle', 'applied', composerIme.describe(composerRef.current));
-                setComposerExpanded((expanded) => !expanded);
-                composerRef.current?.focus({ preventScroll: true });
-              }}
-            >
-              <ComposerIcon name={composerExpanded ? 'collapse' : 'expand'} />
-            </button>
+            {!cornerExpand && expandButton}
             <textarea
               data-testid="composer-input"
               ref={composerIme.attach}
@@ -3494,6 +3496,7 @@ export function AgentPanel({
           </div>
         </div>
         {!draftReadOnly ? <div className="controls-row">
+          {cornerExpand && <span className="composer-expand-corner" hidden={composerExpanded}>{expandButton}</span>}
           <input
             ref={fileInputRef}
             type="file"

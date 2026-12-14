@@ -88,16 +88,16 @@ test('chromium: desktop keeps four controls collapsed and opens every tool', asy
   assert.deepEqual(errors, []);
 });
 
-test('chromium: phone keeps the same four controls and never overflows', async t => {
+test('chromium: phone shows expand above send only after wrapping and never overflows', async t => {
   const { page, errors } = await open(t, { width: 390, height: 844 });
 
-  await expect(toggle(page)).toBeVisible();
+  await expect(toggle(page)).toBeHidden();
   assert.equal(await page.locator('.composer-clear-toggle').count(), 0);
   const collapsedOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.ok(collapsedOverflow <= 1, `collapsed page overflows by ${collapsedOverflow}px`);
   await page.screenshot({ path: previewPath + 'phone_collapsed.png' });
 
-  await page.locator('#root textarea').first().fill('手机上也能写长句');
+  await page.locator('#root textarea').first().fill('手机上也能写长句'.repeat(5));
   await toggle(page).click();
   await expect(page.locator('.panel.composer-expanded')).toHaveCount(1);
   await expect(page.locator('.composer-expanded-head')).toBeVisible();
@@ -105,7 +105,7 @@ test('chromium: phone keeps the same four controls and never overflows', async t
   assert.ok(expandedOverflow <= 1, `expanded page overflows by ${expandedOverflow}px`);
   await page.screenshot({ path: previewPath + 'phone_expanded.png' });
 
-  await expect(page.locator('#root textarea').first()).toHaveValue('手机上也能写长句');
+  await expect(page.locator('#root textarea').first()).toHaveValue('手机上也能写长句'.repeat(5));
   assert.deepEqual(errors, []);
 });
 
@@ -218,10 +218,14 @@ test('chromium: the collapsed editor stays one line and no action sits on the he
     const left = await toggle(page).boundingBox();
     const text = await page.locator('.composer-field textarea').boundingBox();
     const send = await page.locator('.controls-row .send').boundingBox();
-    assert.ok(left.x + left.width <= text.x && send.x >= text.x + text.width - 1);
-    assert.ok(Math.abs(left.y - send.y) <= 1 && Math.abs(left.y - text.y) <= 1);
+    assert.ok(send.x >= text.x + text.width - 1 && Math.abs(send.y - text.y) <= 1);
+    if (name === 'desktop') {
+      assert.ok(left.x + left.width <= text.x && Math.abs(left.y - text.y) <= 1);
+    } else {
+      assert.equal(left, null);
+    }
 
-    await page.locator('.composer-field textarea').first().fill('草稿');
+    await page.locator('.composer-field textarea').first().fill('草稿\n第二行');
     await toggle(page).click();
     await expect(page.locator('.composer-expanded-head')).toBeVisible();
     await expect(page.locator('.composer-expanded-saved')).toBeVisible();
@@ -295,6 +299,8 @@ test('composer keeps the draft, preview and removal available across layouts', a
     ]);
     const tray = page.getByTestId('attachment-tray');
     await expect(tray).toBeVisible();
+    if (width < 500) await expect(toggle(page)).toBeHidden();
+    await input.fill('周六去海边看电影。\n晚上见。');
     await toggle(page).click();
     await expect(tray).toBeVisible();
     await expect(tray).toContainText('brief.pdf');
@@ -317,7 +323,7 @@ test('composer keeps the draft, preview and removal available across layouts', a
     await expect(page.getByTestId('attachment-tile')).toHaveCount(1);
     await page.locator('.composer-expanded-collapse').click();
     await expect(tray).toBeVisible();
-    await expect(input).toHaveValue('周六去海边看电影。');
+    await expect(input).toHaveValue('周六去海边看电影。\n晚上见。');
     assert.deepEqual(errors, []);
   }
 });
@@ -333,8 +339,9 @@ test('phone: draft PDF renders in the editor and returns focus on close', async 
   await sample.setContent('<h1>Film night</h1><p>Meet by the sea at sunset.</p>');
   const buffer = await sample.pdf();
   await sample.close();
-  await toggle(page).click();
   const input = page.getByTestId('composer-input');
+  await input.fill('Film\nnight');
+  await toggle(page).click();
   await input.fill('Check the invitation');
   await page.locator('input[type=file]').setInputFiles({ name: 'brief.pdf', mimeType: 'application/pdf', buffer });
   const opener = page.getByTestId('attachment-open');
