@@ -137,7 +137,7 @@ export default function ProgressiveAudioPlayer({stream,name,ui,autoPlay=true,com
         intent.current=true;setState('playing');report('playing');
       }}
       onPause={()=>{if(!player.current?.ended&&!stream.stopped){intent.current=false;setState('paused');report('paused');}}}
-      onLoadedMetadata={syncMedia} onDurationChange={syncMedia} onRateChange={syncMedia}
+      onEmptied={syncMedia} onLoadedMetadata={syncMedia} onDurationChange={syncMedia} onRateChange={syncMedia}
       onTimeUpdate={event=>{syncMedia(event);setPosition(elapsed.current+event.currentTarget.currentTime);}}
       onEnded={ended}
       onError={()=>{if(!stream.stopped){setError(new Error(ui.attachmentViewerLoadFailed));setState('media-failed');}}} />;
@@ -152,13 +152,16 @@ export default function ProgressiveAudioPlayer({stream,name,ui,autoPlay=true,com
       else void play();
     };
     const waiting = state==='waiting';
+    const finished = state==='ended';
+    const completedDuration = Math.round(position);
+    const partNumber = !finished && stream.total!==1 ? current.current + 1 : undefined;
     return <div className="voice-bubble-attachment" data-speech-state={state}>
       <VoiceBubble ui={ui} transcript={transcript} playing={state==='playing'}
         busy={waiting || state==='stopped' || (state==='failed' && stream.persistent && !stream.canRetry)}
-        onToggle={toggle} {...media} elapsed={waiting ? position : state==='ended' ? 0 : elapsed.current}
-        position={waiting ? 0 : state==='ended' ? position : media.position}
-        duration={waiting ? 0 : state==='ended' ? position : media.duration}
-        onSeek={state==='ended' || waiting ? undefined : seconds=>{
+        onToggle={toggle} {...media} partNumber={partNumber} partCount={stream.total}
+        position={waiting ? 0 : finished ? completedDuration : media.position}
+        duration={waiting ? 0 : finished ? completedDuration : media.duration}
+        onSeek={finished || waiting ? undefined : seconds=>{
           if (!player.current) return;
           player.current.currentTime=seconds;
           setMedia(readVoiceMedia(player.current));

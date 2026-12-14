@@ -95,7 +95,7 @@ import {
   transferSendErrorText,
 } from './chatSendError.js';
 import { AttachmentViewer } from './AttachmentViewer.jsx';
-import { attachmentPreviewKind, attachmentSourceUrl } from './attachmentViewerPolicy.js';
+import { attachmentDownloadUrl, attachmentPreviewKind, attachmentSourceUrl } from './attachmentViewerPolicy.js';
 import { ConversationImage, ConversationMediaScope } from './ConversationMedia.jsx';
 import { writeMessageClipboard, writePlainClipboard } from './messageClipboardPolicy.js';
 import { MessageResourceScope, ResourceCopy } from './MessageResource.jsx';
@@ -486,10 +486,13 @@ const MessageAttachments = memo(function MessageAttachments({ agentId, attachmen
         const kind = attachment.modality || attachment.kind || 'file';
         const name = attachment.filename || attachment.caption || kind;
         const stream = attachment.localAudioStream;
-        const sourceUrl = stream?.cache.get(0)?.url || attachmentSourceUrl(agentId, attachment);
+        const recorded = (attachment.semantic_role || attachment.semanticRole) === 'voice_message';
+        // Recordings can exceed the inline attachment limit. The download route
+        // serves the same authorized bytes to the media element.
+        const sourceUrl = stream?.cache.get(0)?.url || (recorded
+          ? attachmentDownloadUrl(agentId, attachment) : attachmentSourceUrl(agentId, attachment));
         const previewUrl = attachmentPreviewKind(attachment) === 'image' ? sourceUrl : null;
         const canOpen = Boolean(sourceUrl);
-        const recorded = (attachment.semantic_role || attachment.semanticRole) === 'voice_message';
         const voice = recorded || attachmentPreviewKind(attachment) === 'audio';
         const key = `${kind}:${attachment.attachment_id || name}:${index}`;
         if (voice) return <div className="voice-bubble-attachment" key={key}>

@@ -20,11 +20,16 @@ export function readVoiceMedia(audio) {
 }
 
 export default function VoiceBubble({ ui, transcript, busy = false, playing = false, onToggle,
-  duration = 0, position = 0, elapsed = 0, rate = 1, onSeek, onRate, onDetails, status, children }) {
+  duration = 0, position = 0, partNumber, partCount, rate = 1, onSeek, onRate, onDetails, status, children }) {
   const labels = getChatMessageText(ui.chatMessageLocale);
   const transcriptId = useId();
   const [expanded, setExpanded] = useState(false);
   const progress = duration ? Math.min(1, position / duration) : 0;
+  const partLabel = partNumber
+    ? (partCount ? labels.chatAudioPartOf : labels.chatAudioPart)
+      .replace('{part}', partNumber).replace('{count}', partCount)
+    : '';
+  const seekLabel = partLabel ? labels.chatAudioPosition + ' · ' + partLabel : labels.chatAudioPosition;
 
   return <div className="voice-bubble">
     <button className="voice-bubble-toggle" type="button" onClick={onToggle} disabled={busy || !onToggle}
@@ -40,11 +45,11 @@ export default function VoiceBubble({ ui, transcript, busy = false, playing = fa
             style={{ '--voice-bar-height': level + '%' }} />)}
         </div>
         {onSeek && duration > 0 ? <input type="range" min="0" max={duration} step="0.01"
-          value={Math.min(position, duration)} aria-label={labels.chatAudioPosition}
-          aria-valuetext={clock(position + elapsed)} onInput={event => onSeek(event.currentTarget.valueAsNumber)} /> : null}
+          value={Math.min(position, duration)} aria-label={seekLabel}
+          aria-valuetext={clock(position)} onInput={event => onSeek(event.currentTarget.valueAsNumber)} /> : null}
       </div>
       <div className="voice-bubble-meta">
-        <span className="voice-bubble-time">{clock(position + elapsed)}{duration > 0 ? ' / ' + clock(Math.round(duration + elapsed)) : ''}</span>
+        <span className="voice-bubble-time">{partLabel ? partLabel + ' · ' : ''}{clock(position)}{duration > 0 ? ' / ' + clock(Math.round(duration)) : ''}</span>
         <button className="voice-bubble-rate" type="button" disabled={!onRate}
           aria-label={labels.chatAudioSpeed + ' ' + rate + '×'}
           onClick={() => onRate(rates[(rates.indexOf(rate) + 1) % rates.length])}>{rate}×</button>

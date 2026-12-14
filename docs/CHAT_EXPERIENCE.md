@@ -654,13 +654,15 @@ The confirmation card sizes itself from its transcript, status, and actions;
 short text does not reserve an empty flex row. Pending recording attachments
 stay in the Safe Voice confirmation flow. Once the canonical transcript contains
 the sent user message and an addressable recording, the conversation presents
-the recording with expandable text through the authenticated attachment route.
+the recording with expandable text. The media element uses the authorized
+attachment download route so long recordings can exceed the inline size limit.
 Confirm and send refreshes the scoped transcript, so the message appears without
 a reload. Ordinary audio attachments and automatic Agent voice replies use the
 same in-chat controls. A saved automatic reply references the final answer when
 its message reference is available. Audio pauses when its live chat is left.
 Manual reading continues in the bottom dock. The waveform is a progress display
-and segmented speech exposes seeking within the current part.
+and segmented speech labels the current part. Its time display and seek control
+use that part's range while progressively generated audio plays.
 
 The browser sends no transcript, authority, owner or Session choice in a
 decision. The Node service uses the selected authenticated HASHI connection and
