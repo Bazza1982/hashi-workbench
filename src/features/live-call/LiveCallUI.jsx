@@ -108,7 +108,6 @@ export function LiveCallCard({ projection, displayName, agent = null, connection
   const t = interpreting ? translateText(language) : liveCallText(language);
   const transcriptId = useId();
   const titleId = useId();
-  const moveHelpId = useId();
   const [captionRefresh, setCaptionRefresh] = useState(0);
   const rows = useMemo(() => projectTranscriptRows(projection), [projection, captionRefresh]);
   useEffect(() => {
@@ -160,8 +159,7 @@ export function LiveCallCard({ projection, displayName, agent = null, connection
     <header className="live-call-heading">
       <button type="button" className="live-call-drag-handle" data-ui-variant="quiet"
         aria-label={callWindow?.mobile ? t.callTitle : t.moveWindow}
-        aria-describedby={callWindow?.mobile ? undefined : moveHelpId}
-        title={callWindow?.mobile ? undefined : t.moveHelp} {...callWindow?.dragHandle}>
+        {...callWindow?.dragHandle}>
         {interpreting?<TranslationIcon/>:<PhoneIcon />}
         <span className="live-call-heading-label">
           <span className="live-call-heading-expanded" dir="auto">{displayName}</span>
@@ -169,7 +167,6 @@ export function LiveCallCard({ projection, displayName, agent = null, connection
           <span className="live-call-compact-status">{status} · {elapsedLabel(elapsedMs)}{voiceCost?` · ${voiceCost.label}`:''}</span>
         </span>
       </button>
-      <span id={moveHelpId} className="live-call-visually-hidden">{t.moveHelp}</span>
       {callWindow ? <button type="button" className="live-call-window-toggle" data-ui-variant="quiet"
         aria-label={callWindow.collapsed ? t.expand : t.minimize}
         aria-expanded={!callWindow.collapsed} title={callWindow.collapsed ? t.expand : t.minimize}
@@ -191,12 +188,13 @@ export function LiveCallCard({ projection, displayName, agent = null, connection
       <time className="live-call-duration">{elapsedLabel(elapsedMs)}</time>
     </div>
 
-    {finalizing ? <p className="live-call-finalizing live-call-expanded-content" role="status">{hangupRetryAvailable ? t.hangupRetry : t.finalizing}</p> : null}
+    {finalizing && !terminal ? <p className="live-call-finalizing live-call-expanded-content" role="status">{hangupRetryAvailable ? t.hangupRetry : t.finalizing}</p> : null}
     {!interpreting && actions.length ? <section className="live-call-actions live-call-expanded-content" aria-label={t.requests}>
       <ul>{actions.map(action => <li key={action.id} data-action-state={action.status}>
         <span className="live-call-action-status">{liveCallActionStatusText(action.status, language)}</span>
         {action.summary ? <span dir="auto">{String(action.summary)}</span> : null}
       </li>)}</ul>
+      {actions.some(a => a.status === 'accepted' || a.status === 'running' || a.status === 'unknown') ? <p className="live-call-background">{t.background}</p> : null}
     </section> : null}
     <div id={transcriptId} className="live-call-transcript-shell live-call-expanded-content">
       <div className="live-call-transcript-heading">
@@ -214,10 +212,9 @@ export function LiveCallCard({ projection, displayName, agent = null, connection
                 : <b>{row.speaker === 'user' ? t.me : displayName}</b>}
               <time>{elapsedLabel(row.start_ms)}</time>
             </div>
-            <p dir="auto">{row.text}</p>{!row.durable ? <small>{row.unconfirmed ? t.unconfirmed : t.pending}</small> : null}
+            <p dir="auto">{row.text}</p>{!row.durable && !row.unconfirmed && !terminal ? <small>{t.pending}</small> : null}
           </div>)}
       </div>
-      {visibleRows.length ? <p className="live-call-note">{t.note}</p> : null}
     </div>
 
     {!terminal ? <LiveCallControls text={t} hideCamera={interpreting} {...{ language, muted, ending, callPhase: projection.phase,

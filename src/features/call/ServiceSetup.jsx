@@ -217,7 +217,7 @@ export default function ServiceSetup({scope,entrypoint,language='en',busy=false,
         <button type="submit" disabled={pending || locked || !binding.node_id || !binding.base_url || !binding.service_id}>{t.saveService}</button>
       </form>:null}
     </section>
-    <section><p>{t.scope}</p>
+    <section>
       <button type="button" disabled={pending || locked || !status} onClick={()=>void run({operation:'test'})}>{t.test}</button>
       {result?.results?.map(item=><p key={item.id} role={item.ok?'status':'alert'}>{item.label || item.id}: {item.ok?t.passed:serviceSetupError(item.error_code || '',language)}</p>)}
     </section>

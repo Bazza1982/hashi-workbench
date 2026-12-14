@@ -177,7 +177,7 @@ export default function CallDock({call,language='en',connectionScope='',onOpenSe
           {cameraOverlay?<div className="call-video-overlay" role="status">{cameraOverlay}</div>:null}
           {call.cameraCanSwitch?<button type="button" className="call-camera-switch" aria-label={t.switchCamera} title={t.switchCamera}
             disabled={call.cameraSwitching} onClick={()=>void call.switchCamera?.()}><SwitchCameraIcon/></button>:null}
-          <small className="call-video-badge" role="status"><CameraIcon/>{cameraLabel}</small></div></div>
+          {cameraLabel?<small className="call-video-badge" role="status"><CameraIcon/>{cameraLabel}</small>:null}</div></div>
           :null}
         {!call.video?<div className="call-identity">
           <span className="call-avatar" aria-hidden="true">

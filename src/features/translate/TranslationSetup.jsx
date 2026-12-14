@@ -8,7 +8,7 @@ import './translate.css';
 
 /** Direction choices and writes come from the existing /translate command owner. */
 export default function TranslationSetup({scope,language='en',canStart=false,onStart,onClose,onOpenSetup=null}) {
-  const t=translateText(language),titleId=useId(),descriptionId=useId();
+  const t=translateText(language),titleId=useId();
   const dialog=useRef(null),inFlight=useRef(null),lifetime=useRef(null);
   const [menu,setMenu]=useState(null),[pending,setPending]=useState(false),[failed,setFailed]=useState(false);
   const [expired,setExpired]=useState(false),[starting,setStarting]=useState(false),[startFailed,setStartFailed]=useState(false);
@@ -56,13 +56,11 @@ export default function TranslationSetup({scope,language='en',canStart=false,onS
     } catch {if(!lifetime.current?.signal.aborted)setStartFailed(true);}
     finally {if(inFlight.current===owner)inFlight.current=null;if(!owner?.signal.aborted)setStarting(false);}
   };
-  return <dialog ref={dialog} className="translation-setup" aria-labelledby={titleId} aria-describedby={descriptionId}
+  return <dialog ref={dialog} className="translation-setup" aria-labelledby={titleId}
     onCancel={event=>{event.preventDefault();onClose?.();}}>
     <header><TranslationIcon/><h2 id={titleId}>{t.title}</h2></header>
-    <p id={descriptionId}>{t.privacy}</p>
     <section aria-label={t.direction} aria-busy={pending}>
       <h3>{t.direction}</h3>
-      <p className="translation-direction-hint">{t.directionHint}</p>
       {pending?<p role="status">{t.loading}</p>:null}
       {menu?<CommandMenuRows rows={menu.rows} blocked={blocked} disabledLabel={t.unavailable} onAction={button=>send({
         op:'act',menu_id:menu.menu_id,revision:menu.revision,connection_key:menu.connection_key,button_id:button.button_id,ephemeral:true,
