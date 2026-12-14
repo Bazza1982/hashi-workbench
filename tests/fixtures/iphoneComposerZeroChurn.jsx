@@ -21,6 +21,10 @@ const connectionId = 'ime-fixture-local';
 window.fixture = { ready: false, sends: [], readDraft: () => readComposerDraft(composerDraftKey(connectionId, agent.id)) };
 
 function Fixture() {
+  // ``?replying=1`` renders the same panel with a reply in flight so the
+  // screenshot suite can capture the single stop button. Default stays false,
+  // which is what every IME and draft test relies on.
+  const replying = new URLSearchParams(globalThis.location?.search || '').get('replying') === '1';
   const layout = useMobileWorkbench();
   const rootRef = useRef(null);
   window.fixture.layout = layout.layoutMode;
@@ -30,7 +34,7 @@ function Fixture() {
       <AgentPanel agent={agent} connectionId={connectionId}
         ui={{ ...WORKBENCH_UI_TEXT.en, ...getChatExperienceText('en') }}
         backendCatalogue={{}} commands={[]} mobileComposer={layout.mobile} composerPlaceholder="Draft"
-        state={{ sessionId: 'session-ime', contextGeneration: 1, messages: [] }}
+        state={{ sessionId: 'session-ime', contextGeneration: 1, messages: [], isTyping: replying }}
         onSend={async (source, text) => { window.fixture.sends.push({ agent: source.id, text }); }} />
     </main>
   </div>;

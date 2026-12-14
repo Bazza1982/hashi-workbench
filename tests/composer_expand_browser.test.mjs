@@ -42,7 +42,7 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
 test.after(() => new Promise(resolve => server.close(resolve)));
 
-async function open(t, viewport) {
+async function open(t, viewport, query = '') {
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
@@ -50,7 +50,7 @@ async function open(t, viewport) {
   page.setDefaultTimeout(5000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto(origin + '/');
+  await page.goto(origin + '/' + query);
   await page.waitForFunction(() => window.fixture?.ready === true);
   return { page, errors };
 }
@@ -132,5 +132,43 @@ test('chromium: expanding really grows the editor without overlapping chrome', a
   assert.ok(fieldBox.height >= expanded.height,
     'the expanded field must contain the editor');
 
+  assert.deepEqual(errors, []);
+});
+test('chromium: typing and replying keep exactly one action and are captured', async t => {
+  for (const [name, viewport] of [
+    ['desktop', { width: 1280, height: 900 }],
+    ['phone', { width: 390, height: 844 }],
+  ]) {
+    const typing = await open(t, viewport);
+    await typing.page.locator('.composer-field textarea').fill('Message in progress');
+    await typing.page.screenshot({ path: previewPath + name + '_typing.png' });
+    assert.equal(await typing.page.locator('button.send').count(), 1,
+      name + ': typing keeps the send arrow');
+    assert.equal(await typing.page.locator('.stop-chat-request').count(), 0,
+      name + ': typing shows no stop button');
+    assert.deepEqual(typing.errors, []);
+    await typing.page.close();
+
+    const replying = await open(t, viewport, '?replying=1');
+    await replying.page.screenshot({ path: previewPath + name + '_replying.png' });
+    assert.equal(await replying.page.locator('.stop-chat-request').count(), 1,
+      name + ': a reply in flight keeps the stop button');
+    assert.equal(await replying.page.locator('button.send').count(), 0,
+      name + ': a reply in flight hides the send arrow');
+    assert.deepEqual(replying.errors, []);
+    await replying.page.close();
+  }
+});
+
+test('chromium: a reply in flight leaves one action circle, never two', async t => {
+  const { page, errors } = await open(t, { width: 390, height: 844 }, '?replying=1');
+  // The attach and expand controls stay; the rule is that exactly ONE action
+  // circle (send or stop) may sit on the right while a reply runs.
+  const circles = await page.locator('.controls-row button').evaluateAll(buttons => buttons
+    .filter(button => !/attach-btn|composer-expand-toggle/.test(button.className))
+    .map(button => button.getBoundingClientRect())
+    .filter(box => box.width >= 36 && box.height >= 36 && box.width <= 72 && box.height <= 72)
+    .length);
+  assert.equal(circles, 1, 'the phone must not show a microphone beside a stop button');
   assert.deepEqual(errors, []);
 });

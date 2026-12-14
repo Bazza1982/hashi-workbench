@@ -1852,7 +1852,10 @@ export function AgentPanel({
   // A running request is not a reason to block voice input: the chat endpoint
   // queues another turn while the Agent works, exactly like the text composer.
   // Only an in-flight cancel still makes a new capture unsafe to submit.
-  const voiceInputBlocked = Boolean(requestCancelling);
+  // One action on the right, never two: while a reply is in flight the stop
+  // button is the only action, so the microphone and the send arrow retreat.
+  const replyInFlight = Boolean(activeRequestId || state.isTyping);
+  const voiceInputBlocked = Boolean(requestCancelling || replyInFlight);
   const pathPolicyKey = `${connectionId || ''}:${connectionScope || ''}`;
   const [pathPolicy, setPathPolicy] = useState(null);
   const [pathPolicyRetryTick, setPathPolicyRetryTick] = useState(0);
@@ -3544,7 +3547,7 @@ export function AgentPanel({
           >
             <ComposerIcon name="send" />
           </button>
-        </> : !historyReadOnly && onSendVoice && !input.trim() && !attachments.length && !voiceInputBlocked ? (
+        </> : replyInFlight ? null : !historyReadOnly && onSendVoice && !input.trim() && !attachments.length && !voiceInputBlocked ? (
           <VoiceRecorderButton voice={voice} locale={ui.chatMessageLocale} disabled={!voiceEnabled} />
         ) : <button
           className={`send ${sendSuccess ? 'success' : ''}`}
