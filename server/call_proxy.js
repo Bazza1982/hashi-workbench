@@ -6,7 +6,7 @@ const EXTRA = {
   route: [],
   context: [],
   start: ['generation', 'revision', 'call_id', 'allow_cloud', 'locale', 'video_requested', 'output_protocol'],
-  turn: ['generation', 'call_id', 'turn_id', 'sequence', 'audio_b64', 'image_b64', 'captured_at'],
+  turn: ['generation', 'call_id', 'turn_id', 'sequence', 'audio_b64', 'image_b64', 'captured_at', 'input_source', 'echo_reference_text'],
   snapshot: ['generation', 'call_id'], speech: ['generation', 'call_id', 'turn_id', 'segment', 'retry'],
   speech_commit: ['generation', 'call_id', 'turn_id', 'segment', 'output_protocol'],
   speech_status: ['generation', 'call_id', 'turn_id', 'segment'],

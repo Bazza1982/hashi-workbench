@@ -478,8 +478,14 @@
   box-shadow: none;
 }
 
-.live-call-card.is-mobile-window .live-call-drag-handle {
+.live-call-card.is-mobile-window:not(.is-collapsed) .live-call-drag-handle {
   cursor: default;
+}
+/* A minimized phone window is draggable; touch-action keeps the page from
+   scrolling away while a finger drags the handle. */
+.live-call-card.is-mobile-window.is-collapsed .live-call-drag-handle {
+  cursor: move;
+  touch-action: none;
 }
 
 .live-call-visually-hidden {

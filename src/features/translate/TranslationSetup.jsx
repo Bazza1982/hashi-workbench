@@ -69,7 +69,7 @@ export default function TranslationSetup({scope,language='en',canStart=false,onS
       })}/>:null}
       {failed || expired && menu?<p role="alert">{t.settingsUnavailable}</p>:null}
     </section>
-    {!canStart?<p role="status">{t.busy}</p>:null}
+    {starting?<p role="status">{t.loading}</p>:!canStart?<p role="status">{t.busy}</p>:null}
     {startFailed?<p role="alert">{t.startFailed}</p>:null}
     <footer>
       {(failed || startFailed || (expired && menu)) && typeof onOpenSetup==='function'?<button type="button" data-ui-variant="secondary"

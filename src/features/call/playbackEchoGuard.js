@@ -52,7 +52,7 @@ function fitReference(frame, reference, start) {
   };
 }
 
-export function createPlaybackEchoGuard({ sampleRate = SAMPLE_RATE, maxDelayMs = 400, decisionDelayMs = 2_000 } = {}) {
+export function createPlaybackEchoGuard({ sampleRate = SAMPLE_RATE, maxDelayMs = 400, decisionDelayMs = 250 } = {}) {
   let reference = null;
   let playbackStartSeconds = 0;
   const maxDelaySamples = Math.round(sampleRate * maxDelayMs / 1_000);

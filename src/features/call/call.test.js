@@ -1106,3 +1106,83 @@ test('a mismatched filler receipt (filler_locale zh-CN on an en turn) is neither
   await controller.end();
 });
 
+test('controller archives each spoken segment independently without colliding with user transcript on the same turnId',async()=>{
+  let turn={sequence:1,turn_id:'t1',phase:'complete',text:'hello',speech_segments:['first','second']};
+  const r=rig(body=>{
+    if(body.operation==='speech')return{ok:true,ready:true,mime_type:'audio/wav',audio_b64:'QQ=='};
+    if(body.operation==='snapshot')return{ok:true,phase:'active',sequence:turn.sequence,turn,camera:{state:'off',enabled:false},rows:[],duration_seconds:1};
+  });
+  await r.controller.open(scope,{id:'lily'});await r.controller.start();
+  await r.poll();
+  for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(r.controller.state.playingIndex,-1);
+  assert.deepEqual(
+    r.controller.state.captionHistory.map(item=>({id:item.id,role:item.role,text:item.text,segmentIndex:item.segmentIndex})),
+    [
+      {id:'user-t1',role:'user',text:'hello',segmentIndex:null},
+      {id:'agent-t1-0',role:'agent',text:'first',segmentIndex:0},
+      {id:'agent-t1-1',role:'agent',text:'second',segmentIndex:1},
+    ],
+  );
+  // Entering turn 2 preserves both agent segments in captionHistory.
+  turn={sequence:2,turn_id:'t2',phase:'transcribing',text:'next',speech_segments:[]};
+  await r.poll();
+  assert.deepEqual(r.controller.state.captionHistory.map(item=>item.text),['hello','first','second','next']);
+  await r.controller.end();
+});
+
+test('controller stopSpeech archives only the currently playing segment, clears playingIndex and marks the turn interrupted',async()=>{
+  const firstAudio=deferred();
+  let turn={sequence:1,turn_id:'t1',phase:'complete',text:'hello',speech_segments:['first','second']};
+  const r=rig(body=>{
+    if(body.operation==='speech')return{ok:true,ready:true,mime_type:'audio/wav',audio_b64:'QQ=='};
+    if(body.operation==='snapshot')return{ok:true,phase:'active',sequence:turn.sequence,turn,camera:{state:'off',enabled:false},rows:[],duration_seconds:1};
+  });
+  r.media.play=async(_asset,onStart)=>{onStart?.();await firstAudio.promise;};
+  await r.controller.open(scope,{id:'lily'});await r.controller.start();
+  await r.poll();
+  for(let i=0;i<6;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(r.controller.state.playingIndex,0,'segment 0 is currently playing');
+  r.controller.stopSpeech();
+  assert.equal(r.controller.state.playingIndex,-1,'stopSpeech clears public playingIndex');
+  assert.equal(r.controller.state.interruptedTurnId,'t1','stopSpeech marks the turn interrupted');
+  assert.deepEqual(
+    r.controller.state.captionHistory.map(item=>({id:item.id,text:item.text})),
+    [{id:'user-t1',text:'hello'},{id:'agent-t1-0',text:'first'}],
+    'only the started segment is archived; the unplayed second segment is excluded',
+  );
+  firstAudio.resolve();
+  await r.controller.end();
+});
+
+test('controller stopSpeech during next-segment decode before onStarted does not archive the unstarted segment',async()=>{
+  const secondDecoding=deferred();
+  let playCalls=0;
+  let turn={sequence:1,turn_id:'t1',phase:'complete',text:'hello',speech_segments:['first','second']};
+  const r=rig(body=>{
+    if(body.operation==='speech')return{ok:true,ready:true,mime_type:'audio/wav',audio_b64:'QQ=='};
+    if(body.operation==='snapshot')return{ok:true,phase:'active',sequence:turn.sequence,turn,camera:{state:'off',enabled:false},rows:[],duration_seconds:1};
+  });
+  r.media.play=async(_asset,onStart)=>{
+    playCalls++;
+    if(playCalls===1){onStart?.();return;}
+    // Segment 2 is still decoding audio: onStart has NOT fired yet.
+    await secondDecoding.promise;
+  };
+  await r.controller.open(scope,{id:'lily'});await r.controller.start();
+  await r.poll();
+  for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(playCalls,2,'segment 2 has entered media.play() decode');
+  assert.equal(r.controller.state.playingIndex,-1,'playingIndex stays -1 until onStart actually fires');
+  r.controller.stopSpeech();
+  assert.equal(r.controller.state.playingIndex,-1);
+  assert.equal(r.controller.state.interruptedTurnId,'t1');
+  assert.deepEqual(
+    r.controller.state.captionHistory.map(item=>item.text),
+    ['hello','first'],
+    'unstarted segment 2 is never archived as spoken when interrupted during decode',
+  );
+  secondDecoding.resolve();
+  await r.controller.end();
+});
+

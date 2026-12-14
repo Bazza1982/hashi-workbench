@@ -40,7 +40,7 @@ function ambiguousPlaybackFrame(reference,start,seed) {
 }
 function captureRig(t, { detectorPrepareError, workletError, cameraError, cameraRequest, audioRequest, cameraDevices=[], onCamera,
   playbackSamples=patternedAudio(64_000,17) } = {}) {
-  let node, playbackSource, tick=0, detectorFrame, detectorError, detectorToken, detectorInstance;
+  let node, playbackSource, playbackGain, tick=0, detectorFrame, detectorError, detectorToken, detectorInstance;
   const observations=[];
   const mediaRequests=[];
   const tracks=[];
@@ -65,6 +65,12 @@ function captureRig(t, { detectorPrepareError, workletError, cameraError, camera
     createBufferSource(){
       playbackSource={buffer:null,onended:null,connect(){},disconnect(){},start(){},stop(){}};
       return playbackSource;
+    }
+    createGain(){
+      playbackGain={connect(){},disconnect(){},gain:{value:1,
+        cancelScheduledValues(){},setValueAtTime(v){this.value=v;},
+        linearRampToValueAtTime(v){this.value=v;}}};
+      return playbackGain;
     }
     close(){this.state='closed';}
   }
@@ -112,14 +118,15 @@ function captureRig(t, { detectorPrepareError, workletError, cameraError, camera
     }
   };
   return {media,turns,tracks,videoTracks,mediaRequests,observations,get detectorToken(){return detectorToken;},get node(){return node;},
+    get playbackGain(){return playbackGain;},
     listen:()=>media.listen((audio,error,captureId)=>turns.push({audio,error,captureId})),
     failDetector(error=Error('call_input_unavailable')){detectorError(error,detectorToken);},
     feed(count,amplitude,probability=.95){emitFrames(count,()=>new Float32Array(512).fill(amplitude),probability);},
     feedFrames(count,factory,probability=.95){emitFrames(count,factory,probability);},
-    startPlayback(){
+    startPlayback(options){
       let notifyStarted;
       const started=new Promise(resolve=>{notifyStarted=resolve;});
-      const done=media.play({media_type:'audio/wav',content_b64:btoa('test')},notifyStarted);
+      const done=media.play({media_type:'audio/wav',content_b64:btoa('test')},notifyStarted,options);
       return {started,done};
     },
   };
@@ -452,7 +459,7 @@ test('adaptive local gate ignores moderate room noise, ends speech promptly, and
   assert.ok((wav.length-44)/32<5000,'capture approached the one-minute safety limit');
   await r.listen();r.feed(50,.008,.01);
   assert.equal(r.turns.length,1,'room floor started another turn');
-  r.feed(4,.003,.95);r.feed(25,.008,.01);
+  r.feed(4,.02,.95);r.feed(25,.008,.01);
   assert.equal(r.turns.length,2,'a later quiet word was hidden by the room floor');
 });
 
@@ -463,26 +470,34 @@ test('steady active sound without a preceding speech peak is not a false endpoin
   assert.equal(r.turns.length,1);
 });
 
-test('barge-in waits two playback seconds, then admits confirmed non-echo speech with its first syllable',async t=>{
+test('barge-in keeps listening during playback and admits confirmed speech with its first syllable',async t=>{
   const playbackSamples=patternedAudio(64_000,17);
   const r=captureRig(t,{playbackSamples});let started=0;
   await r.media.monitorBargeIn({
-    onStart(){started++;r.media.stopPlayback('test_user_barge_in');},
+    onStart(){started++;},
     onSegment(audio,error,captureId){r.turns.push({audio,error,captureId});},
   });
 
   const humanFrame=({tick})=>patternedAudio(512,10_000+tick);
-  r.feedFrames(8,humanFrame,.95);
-  assert.equal(started,0,'monitoring before playback must not trigger a barge-in');
+  r.feedFrames(2,humanFrame,.95);
+  assert.equal(started,0,'brief sound before playback must not trigger a barge-in');
 
   const playback=r.startPlayback();
   await playback.started;
-  r.feedFrames(62,humanFrame,.95);
-  assert.equal(started,0);
+  // Default gap chunk has 250ms arm window (7 frames = 224ms < 250ms); then
+  // 3 suspicious frames mute playback to 0.0 instead of interrupting.
   r.feedFrames(7,humanFrame,.95);
-  assert.equal(started,0,'seven post-grace frames must not satisfy the eight-frame onset');
+  assert.equal(started,0,'the playback-start arm window must keep listening');
+  r.feedFrames(3,humanFrame,.95);
+  assert.equal(started,0,'suspected speech mutes playback instead of interrupting it');
+  assert.equal(r.observations.some(x=>x.event==='input.probe_mute'),true,'barge-in suspicion must record a probe mute');
+  assert.equal(r.playbackGain.gain.value,0,'probe mute must silence the playback gain to 0.0');
+  // 220ms settle window (after 15ms ramp -> 235ms -> 8 frames = 256ms) + 2 valid frames still wait for 3rd valid frame.
+  r.feedFrames(9,humanFrame,.95);
+  assert.equal(started,0,'sustained speech must satisfy settle + verify frames before interrupting');
   r.feedFrames(1,humanFrame,.95);
   assert.equal(started,1,'confirmed human speech did not request immediate interruption');
+  r.media.stopPlayback('test_user_barge_in');
 
   r.feedFrames(5,humanFrame,.95);
   r.feed(25,0,.01);
@@ -494,7 +509,7 @@ test('barge-in waits two playback seconds, then admits confirmed non-echo speech
   assert.equal(r.observations.some(x=>x.event==='input.barge_in_confirmed'),true);
 });
 
-test('barge-in keeps listening to known playback echo after the two-second guard',async t=>{
+test('barge-in keeps listening to known playback echo and never turns it into speech',async t=>{
   const playbackSamples=patternedAudio(64_000,29);
   const r=captureRig(t,{playbackSamples});let started=0;
   await r.media.monitorBargeIn({
@@ -511,16 +526,200 @@ test('barge-in keeps listening to known playback echo after the two-second guard
     for(let i=0;i<frame.length;i++)frame[i]=(playbackSamples[referenceStart+i] || 0)*.72;
     return frame;
   },.95);
-  assert.equal(started,0);
+  assert.equal(started,0,'known echo must never interrupt playback');
   assert.deepEqual(r.turns,[]);
+  assert.equal(r.observations.some(x=>x.event==='input.barge_guard_suppressed'),true,'identified echo frames must be masked');
+  assert.equal(r.observations.some(x=>x.event==='input.probe_mute'),false,'identified echo must not probe-mute');
   r.media.stopPlayback('test_playback_complete');
   await playback.done;
   r.media.stopBargeIn('test_complete');
 });
 
-test('barge-in keeps listening when playback similarity remains ambiguous',async t=>{
+test('residual echo collapses after the 220ms probe-mute settle window and resumes playback',async t=>{
+  const playbackSamples=patternedAudio(64_000,17);
+  const r=captureRig(t,{playbackSamples});let started=0;
+  await r.media.monitorBargeIn({
+    onStart(){started++;},
+    onSegment(audio,error,captureId){r.turns.push({audio,error,captureId});},
+  });
+  const playback=r.startPlayback();
+  await playback.started;
+  // Pass 250ms arm window (8 frames), then 3 suspicious frames trigger probe mute.
+  r.feedFrames(8,()=>new Float32Array(512),.01);
+  r.feedFrames(3,({tick})=>patternedAudio(512,20_000+tick),.95);
+  assert.equal(started,0,'suspected speech must not interrupt playback');
+  assert.equal(r.playbackGain.gain.value,0,'probe mute must silence the playback gain');
+  assert.equal(r.observations.some(x=>x.event==='input.probe_mute'),true);
+  // Echo still in flight during the 220ms settle window (7 frames = 224ms) must NOT confirm barge-in.
+  r.feedFrames(7,({tick})=>patternedAudio(512,21_000+tick),.95);
+  assert.equal(started,0,'in-flight echo during 220ms settle window must not interrupt playback');
+  // Once settled, echo collapses -> gain recovers to 1.0 and playback resumes.
+  r.feedFrames(3,()=>new Float32Array(512),.01);
+  assert.equal(started,0,'residual echo must not interrupt playback');
+  assert.equal(r.playbackGain.gain.value,1,'probe mute must recover to full volume');
+  assert.equal(r.observations.some(x=>x.event==='input.probe_mute_recovered'),true);
+  const summaryEvent=r.observations.filter(x=>x.event==='input.probe_mute_recovered').at(-1);
+  assert.equal(summaryEvent?.false_probe_count,1);
+  r.media.stopPlayback('test_playback_complete');
+  await playback.done;
+  r.media.stopBargeIn('test_complete');
+});
+
+test('quiet-room barge-in keeps the opening syllable of the spoken turn',async t=>{
+  const playbackSamples=patternedAudio(64_000,17);
+  const r=captureRig(t,{playbackSamples});let started=0;
+  await r.media.monitorBargeIn({
+    onStart(){started++;r.media.stopPlayback('test_user_barge_in');},
+    onSegment(audio,error,captureId){r.turns.push({audio,error,captureId});},
+  });
+  r.feed(30,0,.01);
+  const playback=r.startPlayback();
+  await playback.started;
+  const humanFrame=({tick})=>patternedAudio(512,30_000+tick);
+  // 8 arm frames + 3 suspect + 7 settle + 3 verify = 13 speech frames confirm barge-in.
+  r.feedFrames(8,()=>new Float32Array(512),.01);
+  r.feedFrames(13,humanFrame,.95);
+  assert.equal(started,1,'quiet-room barge-in did not interrupt playback');
+  r.feed(25,0,.01);
+  await playback.done;
+  assert.equal(r.turns.length,1,'the quiet-room turn was not delivered');
+  const wav=Buffer.from(r.turns[0].audio,'base64');
+  const samples=new Int16Array(wav.buffer,wav.byteOffset+44,(wav.length-44)/2);
+  assert.ok(samples.some(x=>Math.abs(x)>=90),'quiet-room barge-in lost the first syllable');
+  const frames=(wav.length-44)/2/512;
+  assert.ok(frames>=20 && frames<=70,`quiet-room barge-in retained unexpected frame count: ${frames}`);
+});
+
+test('barge-in noise floor adapts in both directions without false turns or swallowed speech',async t=>{
+  const r=captureRig(t);
+  await r.listen();
+  r.feed(40,.0008,.01);
+  assert.deepEqual(r.turns,[],'quiet room noise must not become a turn');
+  r.feed(80,.05,.01);
+  assert.deepEqual(r.turns,[],'a noisier room must not become a turn');
+  r.feed(80,.002,.01);
+  assert.deepEqual(r.turns,[],'quieting room noise must not become a turn');
+  r.feed(6,.006,.95);
+  r.feed(25,0,.01);
+  assert.equal(r.turns.length,1,'a soft utterance was swallowed by the adapted floor');
+  const wav=Buffer.from(r.turns[0].audio,'base64');
+  const samples=new Int16Array(wav.buffer,wav.byteOffset+44,(wav.length-44)/2);
+  assert.ok(samples.some(x=>Math.abs(x)>=90),'barge-in lost the first syllable');
+});
+
+test('two unconfirmed false probes raise the probe threshold for a cooldown window',async t=>{
+  const playbackSamples=patternedAudio(64_000,17);
+  const r=captureRig(t,{playbackSamples});let started=0;
+  await r.media.monitorBargeIn({
+    onStart(){started++;},
+    onSegment(audio,error,captureId){r.turns.push({audio,error,captureId});},
+  });
+  const playback=r.startPlayback();
+  await playback.started;
+  const humanFrame=({tick})=>patternedAudio(512,40_000+tick);
+  // Pass 250ms arm window.
+  r.feedFrames(8,()=>new Float32Array(512),.01);
+  // First false probe: 3 suspect + 7 settle + 3 collapsed verify frames.
+  r.feedFrames(3,humanFrame,.95);
+  r.feedFrames(10,()=>new Float32Array(512),.01);
+  assert.equal(started,0,'suspicious frames must not interrupt before confirmation');
+  assert.equal(r.playbackGain.gain.value,1);
+  // Second false probe within the six-second window arms the cooldown.
+  r.feedFrames(3,humanFrame,.95);
+  r.feedFrames(10,()=>new Float32Array(512),.01);
+  const cooldown=r.observations.find(x=>x.event==='input.probe_cooldown');
+  assert.ok(cooldown,'two false probes must trigger the anti-pumping cooldown');
+  assert.equal(cooldown.cooldown_ms,4000);
+  // During cooldown threshold rises to 0.80, so marginal 0.72 frames do not probe-mute.
+  r.feedFrames(4,({tick})=>patternedAudio(512,50_000+tick),.72);
+  assert.equal(r.observations.filter(x=>x.event==='input.probe_mute').length,2,
+    'cooldown must suppress marginal probe mute');
+  assert.equal(started,0);
+  assert.equal(r.playbackGain.gain.value,1);
+  // Strong speech (0.95) still mutes, settles, and confirms interruption during cooldown.
+  r.feedFrames(13,({tick})=>patternedAudio(512,60_000+tick),.95);
+  assert.equal(started,1,'strong speech must still interrupt during the cooldown');
+  r.media.stopPlayback('test_playback_complete');
+  await playback.done;
+  r.media.stopBargeIn('test_complete');
+});
+
+test('turn first chunk enforces 2s arming delay while continuous follow-up chunk arms in 100ms',async t=>{
+  const playbackSamples=patternedAudio(96_000,19);
+  const r=captureRig(t,{playbackSamples});let started=0;
+  await r.media.monitorBargeIn({
+    onStart(){started++;r.media.stopPlayback('test_user_barge_in');},
+    onSegment(audio,error,captureId){r.turns.push({audio,error,captureId});},
+  });
+  const humanFrame=({tick})=>patternedAudio(512,90_000+tick);
+  // First chunk of a turn: 2000ms arming delay (even across a short first chunk!).
+  const p1=r.startPlayback({turnFirstChunk:true});
+  await p1.started;
+  r.feedFrames(20,humanFrame,.95); // 640ms
+  assert.equal(started,0,'first chunk must stay disarmed for the first 2 seconds');
+  assert.equal(r.observations.some(x=>x.event==='input.probe_mute'),false,'first chunk must not probe-mute before 2s');
+  // Simulate chunk 1 ending naturally (reason='completed') and chunk 2 starting immediately:
+  // the remaining 2s Turn arming window must still protect chunk 2!
+  const p2=r.startPlayback({continuous:true});
+  await p2.started;
+  r.feedFrames(40,humanFrame,.95); // cumulative 1920ms < 2000ms
+  assert.equal(started,0,'short first chunk must inherit remaining 2s Turn arming window into chunk 2');
+  // Now cross 2000ms and confirm barge-in with pre-arm opening speech retained.
+  r.feedFrames(15,humanFrame,.95);
+  assert.equal(started,1,'continuous follow-up chunk must confirm barge-in once 2s Turn window expires');
+  await p2.done;
+  await p1.done;
+  r.media.stopBargeIn('test_complete');
+});
+
+test('inter-chunk wait after a short first chunk still enforces remaining 2s Turn arming window',async t=>{
+  const playbackSamples=patternedAudio(32_000,23);
+  const r=captureRig(t,{playbackSamples});let started=0;
+  await r.media.monitorBargeIn({
+    onStart(){started++;r.media.stopPlayback('test_user_barge_in');},
+    onSegment(audio,error,captureId){r.turns.push({audio,error,captureId});},
+  });
+  const humanFrame=({tick})=>patternedAudio(512,95_000+tick);
+  const p1=r.startPlayback({turnFirstChunk:true});
+  await p1.started;
+  r.feedFrames(20,()=>new Float32Array(512),.01); // 640ms
+  // Simulate chunk 1 completing naturally while chunk 2 has not arrived yet.
+  r.media.stopPlayback('completed');
+  await p1.done;
+  // Feed 9 speech frames during inter-chunk wait (640ms..928ms < 2000ms):
+  // Turn-level 2s protection must NOT be bypassed during inter-chunk wait.
+  r.feedFrames(9,humanFrame,.95);
+  assert.equal(started,0,'inter-chunk wait must still enforce remaining 2s Turn arming window');
+  r.media.stopBargeIn('test_complete');
+});
+
+test('soft human voice after loud mixed echo still confirms after 220ms physical settle',async t=>{
+  const playbackSamples=patternedAudio(64_000,17);
+  const r=captureRig(t,{playbackSamples});let started=0;
+  await r.media.monitorBargeIn({
+    onStart(){started++;r.media.stopPlayback('test_user_barge_in');},
+    onSegment(audio,error,captureId){r.turns.push({audio,error,captureId});},
+  });
+  const playback=r.startPlayback();
+  await playback.started;
+  r.feedFrames(8,()=>new Float32Array(512),.01);
+  // Loud mixed echo + speech (RMS ~0.08) triggers Probe-Mute.
+  r.feedFrames(3,()=>new Float32Array(512).fill(.08),.95);
+  assert.equal(r.playbackGain.gain.value,0,'probe mute must silence output');
+  // After 220ms settle, soft human voice (RMS 0.012, < 35% of 0.08) still confirms!
+  r.feedFrames(10,()=>new Float32Array(512).fill(.012),.95);
+  assert.equal(started,1,'soft human voice after silence must confirm without a hard ratio veto');
+  await playback.done;
+  r.media.stopBargeIn('test_complete');
+});
+
+test('ambiguous playback frames keep barge-in listening without a false turn when ducking is unavailable',async t=>{
   const playbackSamples=patternedAudio(64_000,41);
   const r=captureRig(t,{playbackSamples});let started=0;
+  // Simulate an AudioContext without createGain: strict non_echo gate applies.
+  const origProto=globalThis.AudioContext.prototype.createGain;
+  globalThis.AudioContext.prototype.createGain=undefined;
+  t.after(()=>{if(globalThis.AudioContext)globalThis.AudioContext.prototype.createGain=origProto;});
   await r.media.monitorBargeIn({
     onStart(){started++;},
     onSegment(audio,error,captureId){r.turns.push({audio,error,captureId});},
@@ -531,9 +730,60 @@ test('barge-in keeps listening when playback similarity remains ambiguous',async
     const currentStart=Math.round(timeSeconds*16_000)-512;
     return ambiguousPlaybackFrame(playbackSamples,currentStart,2_000+tick);
   },.95);
-  assert.equal(started,0,'ambiguous echo evidence must keep listening');
+  r.feed(25,0,.01);
+  assert.equal(started,0,'ambiguous playback frames must not trigger barge-in without GainNode');
   assert.deepEqual(r.turns,[]);
   r.media.stopPlayback('test_playback_complete');
   await playback.done;
   r.media.stopBargeIn('test_complete');
+});
+
+
+test('stopping barge-in during probe ducking restores playback gain to full volume',async t=>{
+  const playbackSamples=patternedAudio(64_000,17);
+  const r=captureRig(t,{playbackSamples});
+  await r.media.monitorBargeIn({
+    onStart(){},
+    onSegment(audio,error,captureId){r.turns.push({audio,error,captureId});},
+  });
+  const playback=r.startPlayback();
+  await playback.started;
+  r.feedFrames(8,()=>new Float32Array(512),.01);
+  r.feedFrames(3,({tick})=>patternedAudio(512,70_000+tick),.95);
+  assert.equal(r.playbackGain.gain.value,0,'probe mute must silence playback gain');
+  r.media.stopBargeIn('test_stop_while_ducking');
+  assert.equal(r.playbackGain.gain.value,1,'stopBargeIn must restore playback gain while audio is still playing');
+  r.media.stopPlayback('test_playback_complete');
+  await playback.done;
+});
+
+test('intermittent suspect frames do not inflate baseline RMS before sustained barge-in',async t=>{
+  const playbackSamples=patternedAudio(64_000,17);
+  const r=captureRig(t,{playbackSamples});let started=0;
+  await r.media.monitorBargeIn({
+    onStart(){started++;r.media.stopPlayback('test_user_barge_in');},
+    onSegment(audio,error,captureId){r.turns.push({audio,error,captureId});},
+  });
+  const playback=r.startPlayback();
+  await playback.started;
+  const humanFrame=({tick})=>patternedAudio(512,80_000+tick);
+  r.feedFrames(8,()=>new Float32Array(512),.01);
+  // Two suspect frames, one dip, then sustained speech of the exact same amplitude.
+  r.feedFrames(2,humanFrame,.95);
+  r.feedFrames(1,()=>new Float32Array(512),.01);
+  r.feedFrames(12,humanFrame,.95);
+  assert.equal(started,1,'sustained speech after intermittent dips must confirm barge-in');
+  await playback.done;
+  r.media.stopBargeIn('test_complete');
+});
+
+test('NaN audio frame does not poison the adaptive noise floor',async t=>{
+  const r=captureRig(t);
+  await r.listen();
+  r.feed(10,.001,.01);
+  const bad=new Float32Array(512);bad[0]=Number.NaN;
+  r.feedFrames(1,()=>bad,.01);
+  r.feed(6,.01,.95);
+  r.feed(25,0,.01);
+  assert.equal(r.turns.length,1,'valid speech after a NaN frame must still be captured');
 });

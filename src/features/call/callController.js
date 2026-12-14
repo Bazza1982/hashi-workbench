@@ -88,7 +88,27 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
   fillerSchedule=setTimeout, fillerCancel=clearTimeout } = {}) {
   let state = { visible: false, active: false, minimized: false, stage: 'idle', rows: [], muted: false,
     video: false, error: '', errorDetail:null, context: null, agent: null, billing:null, tts:null, cameraOffPending:false, endUnconfirmed:false,
-    cameraSwitching:false,cameraCanSwitch:false,cameraFacing:'',output:null };
+    cameraSwitching:false,cameraCanSwitch:false,cameraFacing:'',output:null,
+    // Scrolling caption timeline: playingIndex tracks the segment being spoken
+    // (-1 = none); captionHistory keeps the last 40 spoken/user captions so old
+    // lines fade upward instead of vanishing; interruptedTurnId drops unplayed
+    // segments of an interrupted turn even if later snapshots still carry them.
+    playingIndex:-1,captionHistory:[],interruptedTurnId:'' };
+  // A new call clears the caption timeline (start and close both call open()).
+  const resetCaptionHistory = () => publish({captionHistory:[],playingIndex:-1,interruptedTurnId:''});
+  // Each spoken agent segment is archived independently by (turnId, role, segmentIndex)
+  // so it never collides with the user's transcript for the same turnId and never
+  // reverts to `queued` once playback finishes.
+  const archiveCaptionSegment = (turnId, segmentIndex, textOverride = '') => {
+    if(!turnId || !Number.isInteger(segmentIndex) || segmentIndex<0)return;
+    const raw=textOverride || (state.turn?.turn_id===turnId ? state.turn?.speech_segments?.[segmentIndex] : '');
+    const text=String(raw || '').trim();
+    if(!text)return;
+    const id=`agent-${turnId}-${segmentIndex}`;
+    const history=state.captionHistory;
+    if(history.some(item=>item.id===id))return;
+    publish({captionHistory:[...history,{id,turnId,role:'agent',segmentIndex,text,state:'spoken'}].slice(-40)});
+  };
   let externalFence=null;
   const externalInterruptions=new Map();
   const externalOutput=()=>state.output?.mode==='external_av';
@@ -366,7 +386,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
       try{
         await media.play(asset,()=>{
           if(mine===epoch && playback===playbackEpoch && state.active)publish({stage:'speaking'});
-        });
+        },{turnFirstChunk:true});
       }finally{endPlaybackMonitor(monitor,'filler_completed');}
       if(mine===epoch && playback===playbackEpoch)fillerStage=stage+1;
     }catch(error){
@@ -397,6 +417,15 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
   };
   const observeTranscript = value => {
     const turn=value?.turn || {};
+    // The user's transcript enters the caption timeline the moment it arrives,
+    // deduped by stable (turnId, role) id so it never collides with agent segments.
+    const text=String(turn.text || '').trim();
+    const userCaptionId=turn.turn_id ? `user-${turn.turn_id}` : '';
+    if(text && userCaptionId && turn.phase!=='ignored'
+      && !state.captionHistory.some(item=>item.id===userCaptionId)){
+      publish({captionHistory:[...state.captionHistory,
+        {id:userCaptionId,turnId:turn.turn_id,role:'user',segmentIndex:null,text,state:'spoken'}].slice(-40)});
+    }
     const hasProgress=Boolean(turn.run_id || turn.request_id || turn.message_id
       || (turn.turn_id && ['complete','failed'].includes(turn.phase)));
     if(!hasProgress)return false;
@@ -420,7 +449,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
     suspended=true;binding=null;attempt=null;
     onDuration(null,{active:false,terminal:true});
     publish({active:false,stage:'ended',video:false,spokenText:'',spokenKind:'',canRetrySpeech:false,
-      cameraOffPending:false,cameraSwitching:false,cameraCanSwitch:false,cameraFacing:'',
+      playingIndex:-1,cameraOffPending:false,cameraSwitching:false,cameraCanSwitch:false,cameraFacing:'',
       endUnconfirmed:false,error,terminalReason:reason});
     if(endedCue && !disposed)feedback.ended();
     if(notify)flushTranscript('call_terminal',true);
@@ -488,7 +517,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
         media.stopMic('snapshot_failed');media.stopPlayback('snapshot_failed');media.stopCamera('snapshot_failed');
         feedback.stopConnecting();feedback.failed(error);stopCameraTimer();playbackEpoch++;
         speechRun=null;speechPrefetch=null;playingIndex=-1;stopFiller(true);fillerPlaying=false;speechBridgePlaying=false;
-        suspended=true;publish({stage:'paused'});fail(error);
+        suspended=true;publish({stage:'paused',playingIndex:-1});fail(error);
         if(state.video || cameraChanging || state.cameraOffPending)void cameraOff();
       }
       return false;
@@ -559,6 +588,10 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
       return;
     }
     if(turn.turn_id && turn.turn_id!==speechTurn){
+      // The previous turn ends here: archive any currently playing segment as
+      // spoken and drop its remaining queued (unspoken) segments.
+      if(speechTurn && state.turn?.turn_id===speechTurn && playingIndex>=0)
+        archiveCaptionSegment(speechTurn,playingIndex,state.spokenText);
       playbackEpoch++;
       media.stopPlayback('turn_changed');
       if(bargeMonitor && !bargeMonitor.confirmed)media.stopBargeIn?.('turn_changed');
@@ -566,7 +599,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
       stopFiller(true);
       speechRun=null;speechTurn=turn.turn_id;speechIndex=0;speechPrefetch=null;playingIndex=-1;
       speechSkipTurn='';fillerSkipTurn='';fillerLocale='';fillerPlaying=false;speechBridgePlaying=false;
-      Object.assign(patch,{spokenText:'',spokenKind:'',canRetrySpeech:false});
+      Object.assign(patch,{spokenText:'',spokenKind:'',canRetrySpeech:false,playingIndex:-1,interruptedTurnId:''});
     }
     // Reset the turn first, then apply this turn's filler locale, so the first
     // prefetch after a mid-call language switch keys on the new locale instead
@@ -586,6 +619,9 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
       }
       prefetchBridgeFillers(turn.turn_id);armFiller(turn.turn_id);
     }
+    // Text seconds, voice later: the moment segments arrive they join the
+    // caption stream, so the UI can show the not-yet-spoken ones as queued.
+    if(parts.length)publish({playingIndex:Math.max(-1,playingIndex)});
     if(parts.length>speechIndex && speechSkipTurn!==turn.turn_id){
       stopFiller();
       if(fillerPlaying){
@@ -619,7 +655,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
       publish({stage:'paused',error:''});void listen('turn_not_observed');
     }
   }
-  async function submitCapturedInput(audio,inputError,captureId,{source='listen',captureEpoch=epoch}={}) {
+  async function submitCapturedInput(audio,inputError,captureId,{source='listen',captureEpoch=epoch,echoReferenceText=''}={}) {
     if(captureEpoch!==epoch || !state.active)return;
     if(!audio){
       log('input.unavailable',{source,...callErrorFacts(inputError),reason:inputError?'capture_error':'no_audio'});
@@ -639,7 +675,13 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
     inputSubmission={turnId,sequence:next};
     publish({stage:'transcribing',error:''});
     try{
-      const value=await request('turn',{turn_id:turnId,sequence:next,audio_b64:audio});
+      const turnBody={turn_id:turnId,sequence:next,audio_b64:audio};
+      if(source==='barge_in'){
+        turnBody.input_source='barge_in';
+        const refText=String(echoReferenceText || '').trim().slice(0,1000);
+        if(refText)turnBody.echo_reference_text=refText;
+      }
+      const value=await request('turn',turnBody);
       if(captureEpoch===epoch){
         uncertainInput=null;
         if(inputSubmission?.turnId===turnId)inputSubmission=null;
@@ -664,23 +706,31 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
       return null;
     }
     if(bargeMonitor && !bargeMonitor.confirmed)media.stopBargeIn?.('barge_in_replaced');
-    const session={sequence:++bargeMonitorSequence,turnId,spokenKind,confirmed:false,captureEpoch:epoch};
+    const session={sequence:++bargeMonitorSequence,turnId,spokenKind,confirmed:false,captureEpoch:epoch,echoReferenceText:''};
     bargeMonitor=session;
     try{
       await media.monitorBargeIn({
         onStart(){
           if(bargeMonitor!==session || session.captureEpoch!==epoch || !state.active)return;
           session.confirmed=true;
+          // Capture the Agent's spoken text BEFORE clearing state.spokenText so
+          // the backend Layer-3 self-echo guard has the exact reference snapshot.
+          session.echoReferenceText=String(state.spokenText || '').trim().slice(0,1000);
+          // Clean interruption: archive the segment currently being spoken (earlier
+          // segments were already archived on completion), clear playingIndex, and
+          // mark this turn interrupted so unplayed queued segments drop out.
+          if(playingIndex>=0)archiveCaptionSegment(turnId,playingIndex,state.spokenText);
           speechSkipTurn=turnId;fillerSkipTurn=turnId;stopFiller(true);
           fillerPlaying=false;speechBridgePlaying=false;
           playbackEpoch++;speechRun=null;speechPrefetch=null;playingIndex=-1;
           media.stopPlayback('user_barge_in');
           log('input.barge_in_started',{turn_id:turnId,spoken_kind:spokenKind,queue_priority:'user_input'});
-          publish({stage:'listening',spokenText:'',spokenKind:'',canRetrySpeech:false,error:''});
+          publish({stage:'listening',spokenText:'',spokenKind:'',canRetrySpeech:false,playingIndex:-1,
+            interruptedTurnId:turnId || state.interruptedTurnId,error:''});
         },
         onSegment(audio,error,captureId){
           if(bargeMonitor===session)bargeMonitor=null;
-          void submitCapturedInput(audio,error,captureId,{source:'barge_in',captureEpoch:session.captureEpoch});
+          void submitCapturedInput(audio,error,captureId,{source:'barge_in',captureEpoch:session.captureEpoch,echoReferenceText:session.echoReferenceText});
         },
       });
       if(bargeMonitor!==session || session.captureEpoch!==epoch || !state.active)return null;
@@ -869,7 +919,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
       || (!parts.length && turn.phase!=='complete'))return speechRun;
     const run=speak(retry);
     speechRun=run;
-    void run.finally(()=>{if(speechRun===run){speechRun=null;playingIndex=-1;}});
+    void run.finally(()=>{if(speechRun===run){speechRun=null;playingIndex=-1;publish({playingIndex:-1});}});
     return run;
   }
   async function speak(retry=false) {
@@ -881,13 +931,15 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
       segment_count:(state.turn?.speech_segments || []).length,
       speech_segment_sequence:speechIndex});
     publish({stage:'preparing',error:'',canRetrySpeech:false});
+    let answerMonitor=null;
     try{
       while(mine===epoch && playback===playbackEpoch && state.active){
         const turn=state.turn || {},parts=turn.speech_segments || [];
         if(turn.turn_id!==turnId || speechSkipTurn===turnId)return;
         if(speechIndex>=parts.length){
           if(turn.phase==='complete'){
-            publish({stage:'paused',spokenText:'',spokenKind:''});
+            endPlaybackMonitor(answerMonitor,'answer_turn_completed');answerMonitor=null;
+            publish({stage:'paused',spokenText:'',spokenKind:'',playingIndex:-1});
             await listen('speech_complete');
             return;
           }
@@ -925,29 +977,39 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
         });
         const currentParts=state.turn?.speech_segments || parts;
         const text=currentParts[speechIndex] || parts[speechIndex] || '';
-        playingIndex=speechIndex;
         const external=(asset?.output || state.output)?.mode==='external_av';
         if(!external)publish({spokenText:text,spokenKind:'answer'});
         prefetchBridgeFillers(turnId);
         if(speechIndex+1<currentParts.length)startSpeechPrefetch(turnId,speechIndex+1);
         if(external){
+          endPlaybackMonitor(answerMonitor,'external_output_started');answerMonitor=null;
           const valid=()=>mine===epoch && playback===playbackEpoch && state.active && !suspended;
-          const complete=await presentExternal(asset,turnId,speechIndex,valid,()=>
-            publish({stage:'speaking',spokenText:text,spokenKind:'answer'}));
+          const complete=await presentExternal(asset,turnId,speechIndex,valid,()=>{
+            if(mine===epoch && playback===playbackEpoch){
+              playingIndex=speechIndex;
+              publish({stage:'speaking',playingIndex:speechIndex,spokenText:text,spokenKind:'answer'});
+            }
+          });
           if(!complete)return;
         }else{
-          const monitor=await beginPlaybackMonitor(turnId,'answer');
-          if(mine!==epoch || playback!==playbackEpoch || !state.active)return;
-          try{
-            await media.play(asset,()=>{
-              if(mine===epoch && playback===playbackEpoch)publish({stage:'speaking'});
-            });
-          }finally{endPlaybackMonitor(monitor,'answer_segment_completed');}
+          if(!answerMonitor || bargeMonitor!==answerMonitor){
+            answerMonitor=await beginPlaybackMonitor(turnId,'answer');
+            if(mine!==epoch || playback!==playbackEpoch || !state.active)return;
+          }
+          await media.play(asset,()=>{
+            if(mine===epoch && playback===playbackEpoch){
+              playingIndex=speechIndex;
+              publish({stage:'speaking',playingIndex:speechIndex});
+            }
+          },{turnFirstChunk:speechIndex===0,continuous:speechIndex>0});
         }
         if(playback!==playbackEpoch)return;
+        archiveCaptionSegment(turnId,speechIndex,text);
         speechIndex++;playingIndex=-1;
+        publish({playingIndex:-1});
       }
     }catch(error){
+      endPlaybackMonitor(answerMonitor,'answer_failed');answerMonitor=null;
       speechPrefetch=null;
       if(mine===epoch && playback===playbackEpoch){
         const externalFailure=externalOutput();
@@ -964,6 +1026,8 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
             await listen('speech_failed');
         })();
       }
+    }finally{
+      if(answerMonitor){endPlaybackMonitor(answerMonitor,'answer_loop_exit');answerMonitor=null;}
     }
   }  async function end(reason='user_hangup') {
     if(endingRequest)return endingRequest;
@@ -1187,6 +1251,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
       externalFence=null;externalInterruptions.clear();
       foregroundResumePending=false;foregroundSnapshotReady=false;foregroundResumeReason='';attemptId=makeId();correlate();
       onDuration(0,{active:false,terminal:false,reset:true});
+      resetCaptionHistory(); // A new call starts with an empty caption timeline.
       stopFiller(true);fillerPlaying=false;speechBridgePlaying=false;fillerSkipTurn='';fillerLocale='';fillerAssets.clear();fillerRequests.clear();
       speechRun=null;speechTurn='';speechIndex=0;speechPrefetch=null;playingIndex=-1;speechSkipTurn='';
       log('opened');
@@ -1306,10 +1371,15 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
         publish({stage:turn.phase || 'paused',spokenText:'',spokenKind:'',canRetrySpeech:false});
         return;
       }
+      // Stop-speaking is a clean interruption: archive the on-screen segment
+      // (earlier segments were already archived on completion), clear playingIndex,
+      // and mark this turn interrupted so unplayed queued segments drop out.
+      if(playingIndex>=0)archiveCaptionSegment(turn?.turn_id,playingIndex,state.spokenText);
       speechSkipTurn=turn?.turn_id || speechSkipTurn;
       playbackEpoch++;speechRun=null;speechPrefetch=null;playingIndex=-1;stopFiller(true);
       media.stopPlayback('user_stopped');
-      publish({stage:'paused',spokenText:'',spokenKind:'',canRetrySpeech:false});
+      publish({stage:'paused',spokenText:'',spokenKind:'',canRetrySpeech:false,playingIndex:-1,
+        interruptedTurnId:turn?.turn_id || state.interruptedTurnId});
       if(externalOutput()){
         void interruptExternal(turn?.turn_id,'user_stopped').then(()=>{
           if(mine===epoch && state.active && turn?.phase==='complete')void listen('speech_stopped');
@@ -1319,6 +1389,7 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
     retrySpeech:()=>{
       media.prepare();
       speechSkipTurn='';
+      if(state.interruptedTurnId && state.interruptedTurnId===state.turn?.turn_id)publish({interruptedTurnId:''});
       return ensureSpeech(true);
     },
     video:changeVideo,
@@ -1338,12 +1409,13 @@ export function createCallController({ api, media, onChange = () => {}, onTransc
           if(mine===epoch && state.active){await end('external_interrupt_failed');fail(error);}
         });
       }
+      if(playingIndex>=0)archiveCaptionSegment(state.turn?.turn_id,playingIndex,state.spokenText);
       suspended=true;playbackEpoch++;bargeMonitorSequence++;bargeMonitor=null;speechRun=null;speechPrefetch=null;playingIndex=-1;
       stopFiller(true);fillerPlaying=false;speechBridgePlaying=false;
       feedback.stopConnecting();media.stopMic('page_background');media.stopPlayback('page_background');
       stopCameraTimer();media.stopCamera('page_background');
       if(state.video || cameraChanging || state.cameraOffPending)void cameraOff();
-      publish({...(['listening','openingMic','speaking','preparing'].includes(state.stage)?{stage:'paused'}:{})});
+      publish({playingIndex:-1,...(['listening','openingMic','speaking','preparing'].includes(state.stage)?{stage:'paused'}:{})});
       pollSoon(10000);
     },
     async resumeFromBackground(reason='visibility_visible'){
