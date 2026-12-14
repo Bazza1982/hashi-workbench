@@ -375,3 +375,55 @@ for (const touch of [false, true]) {
     await expect(bubble).toHaveCount(0);
   });
 }
+
+for (const mobile of [false, true]) {
+  test('rich reply survives automatic playback, end and replay on ' + (mobile ? 'mobile' : 'desktop'), async t => {
+    const fixture = await createVoiceStatusBrowserFixture({ entryPoint, configure });
+    t.after(() => fixture.close());
+    const browser = await chromium.launch({ executablePath: process.env.WORKBENCH_TEST_CHROMIUM_PATH || undefined,
+      args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: mobile ? 390 : 1280, height: 844 },
+      isMobile: mobile, hasTouch: mobile });
+    page.setDefaultTimeout(3500);
+    // Capture the browser's clipboard payload without touching the host clipboard.
+    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: {
+      async write(items) { window.copied = await (await items[0].getType('text/plain')).text(); },
+      async writeText(text) { window.copied = text; },
+    } }));
+    await page.goto(fixture.base + '?rich');
+    const reply = page.locator('[data-message-key="answer"]');
+    const bubble = reply.locator('.voice-bubble');
+    const audio = bubble.locator('audio.msg-voice-player');
+    async function checkRichText(parent) {
+      await expect(parent.locator('strong')).toHaveText('Meeting');
+      await expect(parent.locator(mobile ? 'button[data-resource-copy]' : 'a[href="https://example.org/notes"]'))
+        .toContainText('Notes');
+      await expect(parent.locator('pre code')).toHaveText('const day = 2;');
+      await page.evaluate(() => { window.copied = ''; });
+      await parent.locator('.chat-code-toolbar button').click();
+      await expect.poll(() => page.evaluate(() => window.copied?.trim())).toBe('const day = 2;');
+      if (mobile) {
+        await parent.locator('button[data-resource-copy]').click();
+        await expect.poll(() => page.evaluate(() => window.copied)).toBe('https://example.org/notes');
+      }
+      await expect(reply.locator('pre')).toHaveCount(1);
+    }
+    await checkRichText(reply);
+    await page.evaluate(() => window.voiceFixture.generate('voice_reply').then(() => null));
+    await expect.poll(() => audio.evaluate(a => !a.paused && a.currentTime > 0)).toBe(true);
+    await checkRichText(bubble);
+    await bubble.locator('.voice-bubble-text-toggle').click();
+    await expect(reply.locator('strong')).toBeHidden();
+    await bubble.locator('.voice-bubble-text-toggle').click();
+    await expect(reply.locator('strong')).toBeVisible();
+    await audio.evaluate(a => { a.currentTime = a.duration - .15; });
+    await expect(bubble.locator('..')).toHaveAttribute('data-speech-state', 'ended');
+    await checkRichText(bubble);
+    await page.reload();
+    await checkRichText(bubble);
+    await bubble.locator('.voice-bubble-toggle').click();
+    await expect.poll(() => audio.evaluate(a => !a.paused && a.currentTime > 0)).toBe(true);
+    await checkRichText(bubble);
+  });
+}

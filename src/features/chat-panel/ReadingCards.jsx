@@ -64,6 +64,7 @@ export function ReadingCard({ reading, language='en', transcript, timestamp, por
   const state = useSyncExternalStore(subscribeReadings, readingSnapshot, readingSnapshot);
   const text=readingText(language), [error,setError]=useState('');
   const slotRef = useRef(null);
+  const [bodyTarget, setBodyTarget] = useState(null);
   const playerSlot = useCallback(node => {
     const doc = node?.ownerDocument || slotRef.current?.ownerDocument;
     if (!node && slotRef.current) {
@@ -78,6 +79,21 @@ export function ReadingCard({ reading, language='en', transcript, timestamp, por
   // The shared player only owns a slot while it has audio to show; a failed or
   // not-yet-started reading keeps its own playable entry instead of an empty bar.
   const playerReady=active && Boolean(state.active?.asset) && state.phase!=='stopped';
+  // Keep rich text in the message's React tree (including mobile resource
+  // actions) even when the shared player moves into or out of this slot.
+  const showBody = playerReady && Boolean(transcript) && reading.reason === 'voice_reply';
+  useLayoutEffect(() => {
+    const slot = slotRef.current;
+    if (!showBody || !slot) {
+      setBodyTarget(null);
+      return;
+    }
+    const locate = () => setBodyTarget(slot.querySelector('[data-voice-body]'));
+    const observer = new slot.ownerDocument.defaultView.MutationObserver(locate);
+    observer.observe(slot, { childList: true, subtree: true });
+    locate();
+    return () => observer.disconnect();
+  }, [showBody]);
   // The active player is a portal owned by ReadingDock. Its React events
   // bypass the transcript, so receive them at the physical message slot.
   useLayoutEffect(() => {
@@ -98,11 +114,13 @@ export function ReadingCard({ reading, language='en', transcript, timestamp, por
     fallbackReason:first.fallback_reason,fallbackReasonCode:first.fallback_reason_code},getChatMessageText(language));
   if (reading.reason === 'voice_reply') return <div className="reading-card is-voice-line"
     data-reading-id={reading.id} data-reading-state={reading.state} data-reading-line="voice_reply">
-    <div className="reading-player-slot" ref={playerSlot} data-voice-time={timestamp?.props.children}>
+    <div className="reading-player-slot" ref={playerSlot} data-voice-time={timestamp?.props.children}
+      data-has-body={transcript ? 'true' : undefined}>
+    {showBody && bodyTarget ? createPortal(transcript, bodyTarget) : null}
     {playerReady ? null : <VoiceBubble ui={{chatMessageLocale:language}} transcript={transcript} expandedInitially timestamp={timestamp}
       reading={reading} duration={first.duration_ms / 1000 || 0}
       partNumber={count > 1 ? 1 : undefined} partCount={count}
-      onToggle={count ? () => void action(() => playSavedReading(reading, undefined, transcript)) : undefined}
+      onToggle={count ? () => void action(() => playSavedReading(reading)) : undefined}
       busy={active && phase==='preparing'} status={error || (active && phase==='failed' ? text.failed : busy ? text.preparing : null)} />}
     </div>
   </div>;
@@ -147,6 +165,7 @@ export default function ReadingDock({ connectionId, ui, language='en', activeAge
   const [host]=useState(()=>typeof document==='undefined'?null:document.createElement('div'));
   const [presentedVoiceId,setPresentedVoiceId]=useState(null);
   const [voiceTime,setVoiceTime]=useState('');
+  const [hasBody,setHasBody]=useState(false);
   const voiced=active?.reason==='voice_reply';
   useEffect(()=>{configureReadingConnection(connectionId);return()=>configureReadingConnection('');},[connectionId]);
   const phase=useCallback(value=>{if(active?.id)readingPhase(active.id,value);},[active?.id]);
@@ -166,6 +185,7 @@ export default function ReadingDock({ connectionId, ui, language='en', activeAge
       if (target) {
         placeHost(host,target);
         setVoiceTime(target.dataset.voiceTime);
+        setHasBody(target.dataset.hasBody === 'true');
         setPresentedVoiceId(active.id);
       } else {
         host.querySelector('audio.msg-voice-player')?.pause();
@@ -174,7 +194,7 @@ export default function ReadingDock({ connectionId, ui, language='en', activeAge
     };
     locate();
     const observer=new host.ownerDocument.defaultView.MutationObserver(locate);
-    observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','style','class','data-voice-transcript','data-voice-time']});
+    observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','style','class','data-voice-transcript','data-voice-time','data-has-body']});
     document.addEventListener('hashi-reading-slots',locate);
     return()=>{observer.disconnect();document.removeEventListener('hashi-reading-slots',locate);};
   },[host,active?.id,active?.agent,active?.connectionId,activeAgentId,state.connectionId,voiced]);
@@ -184,7 +204,8 @@ export default function ReadingDock({ connectionId, ui, language='en', activeAge
   if (voiced) return <><div ref={fallback} data-reading-fallback className="reading-fallback" />
     {host && presentedVoiceId===active.id && active.asset && state.phase!=='stopped' ? createPortal(<>
       <DeferredAudioPlayer key={active.id} sourceUrl={active.asset.dataUrl} stream={active.asset.stream}
-        name={ui.speechReply} ui={ui} voice autoPlay command={state.command} onPlayback={phase} timestamp={voiceTime ? <time>{voiceTime}</time> : null} transcript={active.transcript}/>
+        name={ui.speechReply} ui={ui} voice autoPlay command={state.command} onPlayback={phase} timestamp={voiceTime ? <time>{voiceTime}</time> : null}
+        transcript={hasBody ? <div data-voice-body="" /> : null}/>
       {active.storageDegraded ? <p className="reading-notice" role="status">{text.notSaved}</p> : null}
     </>,host) : null}
   </>;

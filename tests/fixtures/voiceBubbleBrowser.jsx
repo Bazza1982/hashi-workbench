@@ -31,7 +31,10 @@ const recording = {
   filename: 'internal-202612140042.ogg', mime_type: 'audio/ogg', semantic_role: 'voice_message', duration_ms: 8000,
 };
 const prompt = 'Could you summarize today’s design decisions and share the next step?';
-const answer = 'We agreed to keep playback inside the conversation. The next step is checking the same controls on a phone.';
+const rich = location.search === '?rich';
+const answer = rich
+  ? '**Meeting** [Notes](https://example.org/notes)\n\n~~~js\nconst day = 2;\n~~~'
+  : 'We agreed to keep playback inside the conversation. The next step is checking the same controls on a phone.';
 const state = {
   sessionId, contextGeneration, historyStatus: 'ready', hasTranscriptSnapshot: true,
   messages: [
@@ -58,7 +61,7 @@ function Fixture() {
     append: () => setExtra([{ role: 'user', messageRef: 'next', content: 'Next turn', sessionId,
       timestamp: '2026-12-14T01:12:00Z' }]),
     list: () => setPane('list'),
-    generate: reason => requestSavedSpeech('alpha', answer, reason, 'en', fetch, { connectionId, source }),
+    generate: reason => requestSavedSpeech('alpha', rich ? 'Meeting notes' : answer, reason, 'en', fetch, { connectionId, source }),
   };
   return <div ref={layout.rootRef} className={'app theme-' + theme + ' ' + (layout.mobile ? 'is-mobile' : 'is-' + layout.layoutMode)}>
     <div className="workbench-screen">

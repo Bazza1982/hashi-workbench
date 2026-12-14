@@ -1190,6 +1190,12 @@ export const ChatTranscript = memo(function ChatTranscript({
             <UserMessageContent content={message.content} contentFormat={message.contentFormat}
               ui={ui} quoteUi={quoteUi} replyReference={message.replyReference} />
           ) : null;
+        const formattedBody = message.content && message.role !== 'user' ? (
+          <div className="message-copy-content" data-message-copy-content="true">
+            <FormattedMessage content={message.content} contentFormat={message.contentFormat} ui={ui}
+              quoteUi={quoteUi} channelPrefix={channelPrefix} />
+          </div>
+        ) : null;
         const compactVoice = (reply || voiceTranscript) && !message.commandUI && !message.bodyTruncated
           && !archivedReceiptCollapsed && !deliveryFailed && !showIngressConfirmation
           && (message.attachments?.length || 0) === (voiceTranscript ? 1 : 0);
@@ -1268,12 +1274,7 @@ export const ChatTranscript = memo(function ChatTranscript({
                 ? (message.role === 'user' ? (
                     <UserMessageContent content={message.content} contentFormat={message.contentFormat}
                       ui={ui} quoteUi={quoteUi} replyReference={message.replyReference} />
-                  ) : (
-                    <div className="message-copy-content" data-message-copy-content="true">
-                      <FormattedMessage content={message.content} contentFormat={message.contentFormat} ui={ui}
-                        quoteUi={quoteUi} channelPrefix={channelPrefix} />
-                    </div>
-                  ))
+                  ) : formattedBody)
                 : null}
             {message.offlineContentTruncated ? <p className="chat-runtime-notice" role="status">
               {ui.chatOfflineMessageTruncated || 'This offline copy is shortened. Reconnect to view the full message.'}
@@ -1290,8 +1291,7 @@ export const ChatTranscript = memo(function ChatTranscript({
                 pointerdown: event => beginLongPress(event, actionDetails),
                 pointermove: moveLongPress, pointerup: cancelLongPressForPointer, pointercancel: cancelLongPressForPointer,
               } : null}
-              transcript={compactVoice ? <FormattedMessage content={message.content} contentFormat={message.contentFormat}
-                ui={ui} quoteUi={quoteUi} channelPrefix={channelPrefix} /> : null} /> : null}
+              transcript={compactVoice ? formattedBody : null} /> : null}
             {readings.filter(record => record.reason !== 'voice_reply' && record.source.message_key === messageKey
               && record.source.session_id === (message.sessionId || sessionId || '')).map(record => (
               <ReadingCard key={record.id} reading={record} language={language} transcript={message.plainContent || message.content} />

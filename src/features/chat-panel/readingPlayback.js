@@ -63,7 +63,7 @@ export async function requestSavedSpeech(agent, text, reason, language = '', fet
   controller = new AbortController();
   const voice = reason === 'voice_reply';
   const active = { agent, id: voice ? 'voice-' + attempt : null, asset: null, connectionId: selected,
-    reason, source: options.source, transcript: voice ? text : undefined };
+    reason, source: options.source };
   emit({ active, phase: 'preparing', command: null, error: null });
   try {
     const asset = await requestProgressiveSpeech(agent, text, reason, language, fetchImpl, {
@@ -98,7 +98,7 @@ export function stopReading() {
   sequence += 1; controller?.abort(); snapshot.active?.asset?.stream?.dispose();
   emit({ phase: 'stopped', command:{action:'stop',sequence:(snapshot.command?.sequence||0)+1} });
 }
-export async function playSavedReading(record, fetchImpl = fetch, transcript) {
+export async function playSavedReading(record, fetchImpl = fetch) {
   // F38: a saved reading belongs to the HASHI connection that produced it. Use
   // that connection instead of the current selection, so switching instances
   // does not make existing audio unplayable.
@@ -112,7 +112,7 @@ export async function playSavedReading(record, fetchImpl = fetch, transcript) {
   controller?.abort(); snapshot.active?.asset?.stream?.dispose();
   controller = new AbortController();
   const active = { agent: record.agent, id: record.id, asset: null, connectionId: selected,
-    reason:record.reason, source:record.source, record, transcript };
+    reason:record.reason, source:record.source, record };
   emit({ active, phase: 'preparing', command: null, error: null });
   const stream = new ProgressiveSpeechStream(base(record.agent) + '/' + record.id, fetchImpl, {
     persistent: true, connectionId: selected, signal: controller.signal,
