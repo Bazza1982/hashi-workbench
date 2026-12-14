@@ -10,6 +10,8 @@ export const VOICE_LIMITS = Object.freeze({
   cancelDistancePx: 80,
 });
 
+export const HUB_VOICE_LIMITS = Object.freeze({ ...VOICE_LIMITS, maxDurationMs: 600_000 });
+
 export function recordingExtension(mimeType) {
   const type = String(mimeType || '').split(';')[0].trim().toLowerCase();
   const extension = { 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg' }[type];

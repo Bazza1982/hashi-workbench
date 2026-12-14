@@ -1338,8 +1338,8 @@ test('offline Safe Voice keeps a local draft once and finishes the pending choic
     await act(async () => picker[pickerProps].onChange({
       target: { files: [new File(['existing attachment'], 'keep-existing.txt', { type: 'text/plain' })], value: '' },
     }));
-    for (let i = 0; i < 20 && !page.container.querySelector('.attachment-name'); i += 1) await settle();
-    assert.equal(page.container.querySelector('.attachment-name')?.textContent, 'keep-existing.txt');
+    for (let i = 0; i < 20 && !page.container.querySelector('[data-testid="attachment-open"]'); i += 1) await settle();
+    assert.equal(page.container.querySelector('[data-testid="attachment-open"]')?.getAttribute('aria-label'), 'keep-existing.txt');
     agents[0].online = false;
     await page.refresh();
     await page.setReadOnly(true);
@@ -1357,7 +1357,7 @@ test('offline Safe Voice keeps a local draft once and finishes the pending choic
     assert.equal(page.uploads.length, 0, 'keeping must not send text or audio');
     await page.reload();
     assert.equal(page.container.querySelector('textarea').value, 'Existing draft\nBlue River 7');
-    assert.equal(page.container.querySelector('.attachment-name')?.textContent, 'keep-existing.txt');
+    assert.equal(page.container.querySelector('[data-testid="attachment-open"]')?.getAttribute('aria-label'), 'keep-existing.txt');
     agents[0].online = true;
     await page.setReadOnly(false);
     await page.refresh();
@@ -1365,7 +1365,7 @@ test('offline Safe Voice keeps a local draft once and finishes the pending choic
     assert.equal(page.decisions.length, 1);
     assert.equal(page.decisions[0].decision, 'keep');
     assert.equal(page.container.querySelector('textarea').value, 'Existing draft\nBlue River 7');
-    assert.equal(page.container.querySelector('.attachment-name')?.textContent, 'keep-existing.txt');
+    assert.equal(page.container.querySelector('[data-testid="attachment-open"]')?.getAttribute('aria-label'), 'keep-existing.txt');
     await page.click(page.container.querySelector('button.send'));
     assert.equal(page.uploads.length, 1, 'only explicit Send creates a text submission');
     assert.equal(page.uploads[0].get('text'), 'Existing draft\nBlue River 7');

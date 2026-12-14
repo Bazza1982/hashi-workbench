@@ -67,6 +67,7 @@ export default function SimpleLayout({
               connectionScope={connectionScope}
               language={language}
               simpleTheme={simpleTheme}
+              hubManaged={Boolean(controller.hubManaged || controller.system?.hub_managed)}
               onSendVoice={sendVoiceMessage}
               onIngressConfirmationDecision={decideIngressConfirmation}
               captureRendered={captureRendered}

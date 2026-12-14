@@ -1528,7 +1528,7 @@ export function AgentPanel({
   liveCall = null,
   call = null,
   refreshMode = 'normal',
-  internetReachable = true,
+  hubManaged = false, internetReachable = true,
 }) {
   const displayName = agent.displayName || agent.name;
   const agentStatus = agentRegistryStatus(agent, { internetReachable });
@@ -1943,7 +1943,7 @@ export function AgentPanel({
     // A slow transcription answers before its message row exists, so the row check
     // cannot see it yet: the Run itself reports it is still transcribing.
     || requestAwaitsVoiceTranscript(state, state.messages, voiceGateRequestId);
-  const voice = useVoiceRecorder({ scopeKey: voiceScope, agentId: agent.id, sessionId: state.sessionId,
+  const voice = useVoiceRecorder({ hubManaged, scopeKey: voiceScope, agentId: agent.id, sessionId: state.sessionId,
     contextGeneration: state.contextGeneration, connectionId, enabled: voiceEnabled,
     confirmationEnabled: voiceConfirmationEnabled, onSend: sendVoiceWithDraft });
   const voiceBusy = ['permission_pending', 'recording', 'stopping', 'uploading', 'confirming', 'discarding'].includes(voice.state.phase);

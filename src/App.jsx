@@ -356,7 +356,7 @@ export default function App() {
         onMobilePageChange={(pane) => navigate({ tab: 'chats', agentId: route.agentId, pane })}
         liveCall={liveCall} call={call}
         renderAgentPanel={(agent, pinnedMessageProps) => <ScopedAgentPanel
-          key={`${agent.id}:${displayScope}`} agent={agent} internetReachable={internetReachable} onPinForAgent={pinMessage} backendCatalogue={backendCatalogue} session={displaySessions[agent.id]}
+          key={`${agent.id}:${displayScope}`} agent={agent} hubManaged={isHubManaged} internetReachable={internetReachable} onPinForAgent={pinMessage} backendCatalogue={backendCatalogue} session={displaySessions[agent.id]}
           state={displayStateMap[agent.id] || { messages: [] }} onCancel={cancel} onSend={send} onSendStarted={sendStarted} onSendFailed={sendFailed} connectionId={displayConnectionId}
           connectionScope={displayScope} language={language} onSendVoice={sendVoice} captureRendered={captureRendered}
           onIngressConfirmationDecision={decideIngressConfirmation}
