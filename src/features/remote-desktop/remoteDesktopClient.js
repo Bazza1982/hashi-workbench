@@ -308,7 +308,9 @@ export class RemoteDesktopClient {
     }
     if (this.disposed || epoch !== this.epoch || this.state.session?.session_id !== sessionId) return null;
     this.engineDecoders = decoders;
-    this.engineSupport = { turboTiles, gpuVideo: decoders.length > 0 };
+    // The standalone capture worker advertises GPU video but encodes H.264 only.
+    const gpuVideo = decoders.some(codec => !this.local || codec.startsWith('avc1.'));
+    this.engineSupport = { turboTiles, gpuVideo };
     this.update({ engineSupport: this.engineSupport });
     const next = normalizeEngine(this.preferredEngine, this.engineSupport);
     const unavailable = next !== this.preferredEngine;

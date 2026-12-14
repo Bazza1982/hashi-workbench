@@ -76,8 +76,8 @@ installation storage have different availability. Cached content is not
 a complete backup of server state.
 
 The Remote Desktop engine picker remembers the browser's selection and restores it
-when the capture supports that engine. GPU video also needs a supported browser
-decoder. The HUD shows the transport and engine of the latest received picture.
+when the capture supports that engine. GPU video also needs a matching browser
+decoder. The local Windows capture requires an H.264 decoder. The HUD shows the transport and engine of the latest received picture.
 If capture has to use another engine, the viewer states why and keeps the saved preference.
 
 ## Agent groups
