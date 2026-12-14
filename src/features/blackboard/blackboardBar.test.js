@@ -21,7 +21,7 @@ test('the bar returns as soon as it carries a document or an error', () => {
   assert.equal(blackboardBarVisible({ status: 'error' }), true, 'the error names the instance');
 });
 
-test('the phone and standalone surfaces keep their exit even when the board is empty', () => {
+test('desktop and mobile keep their exit even when the board is empty', () => {
   assert.equal(
     blackboardBarVisible({ standalone: true, onExit: () => {} }),
     true,
@@ -29,8 +29,8 @@ test('the phone and standalone surfaces keep their exit even when the board is e
   );
   assert.equal(
     blackboardBarVisible({ standalone: false, onExit: () => {} }),
-    false,
-    'desktop shell hands no exit, so nothing is drawn',
+    true,
+    'desktop also keeps its way back to chat',
   );
   assert.equal(
     blackboardBarVisible({ standalone: true, onExit: null }),

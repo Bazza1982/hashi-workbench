@@ -338,11 +338,11 @@ export function createStateCoalescer({ intervalMs = 2000, now = Date.now, onSend
 // The bar above the board used to render for every status, so an empty board
 // spent a full strip of height on a title and nothing else. It now appears only
 // when it can carry something: a loaded document (title plus actions), an error
-// that names the instance, or the exit the phone and standalone surfaces rely on.
-export function blackboardBarVisible({ doc = null, status = 'loading', standalone = false, onExit = null } = {}) {
+// that names the instance, or a way back to chat.
+export function blackboardBarVisible({ doc = null, status = 'loading', onExit = null } = {}) {
   if (doc) return true;
   if (status === 'error') return true;
-  return Boolean(standalone && onExit);
+  return Boolean(onExit);
 }
 
 export function narrationSegments(narration) {

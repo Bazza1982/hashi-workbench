@@ -395,8 +395,7 @@ export default function App() {
               instance={blackboardEntry?.instance || displayConnectionId || ''}
               blackboardId={blackboardEntry?.blackboardId || ''}
               language={language}
-              standalone={adaptive}
-              onExit={adaptive ? closeBlackboard : undefined}
+              onExit={closeBlackboard}
             />
           </BlackboardBoundary>
         </Suspense>
