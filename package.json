@@ -64,6 +64,7 @@
     "test:e2e:file-library": "node scripts/run_node_tests.mjs --test --test-reporter=tap --test-concurrency=1 src/features/fileshare/fileLibrary.browser.test.js src/features/fileshare/fileSharePdfUrl.browser.test.js tests/fileshare_ui_browser.test.mjs",
     "test:e2e:file-library-scope": "node scripts/run_node_tests.mjs --test --test-reporter=tap --test-concurrency=1 src/features/fileshare/fileLibraryScope.browser.test.js",
     "test:fileshare-compact": "node scripts/run_node_tests.mjs --test tests/fileshare_compact_layout_browser.test.mjs",
+    "test:voice-bubbles": "node scripts/run_node_tests.mjs --test tests/voice_bubbles_browser.test.mjs",
     "test:guards": "node scripts/run_node_tests.mjs --test tests/guards/i18n_integrity.test.mjs tests/guards/test_suite_hygiene.test.mjs tests/guards/test_memory_ceiling.test.mjs tests/invariants/no_artificial_limits.test.mjs scripts/build_identity_recovery.test.mjs",
     "test:diag-logs-browser": "node scripts/run_node_tests.mjs --test src/features/workbench-shell/diagLogGate.browser.test.js",
     "test:e2e:overlay-containment": "node scripts/run_node_tests.mjs --test tests/overlay_containment_browser.test.mjs",

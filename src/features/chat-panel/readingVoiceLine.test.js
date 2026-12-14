@@ -59,12 +59,12 @@ test('a saved voice reply loaded after a refresh stays playable on its own line'
     const host = await render({ ...base, reason: 'voice_reply', connection_id: 'conn-1' });
     const card = host.querySelector('.reading-card');
     assert.equal(card.children.length, 1, 'still exactly one row');
-    const entry = card.querySelector('[data-reading-line-play]');
+    const entry = card.querySelector('.voice-bubble-toggle');
     assert.ok(entry, 'a completed voice reply keeps a playable entry without an active player');
-    assert.ok(entry.textContent.trim().length > 0, 'the entry is labelled');
+    assert.ok(entry.getAttribute('aria-label') === 'Play audio', 'the entry is labelled');
     await act(async () => { entry.dispatchEvent(new window.MouseEvent('click', { bubbles: true })); });
     assert.ok(asked.some(url => url.includes('reading-1')), 'clicking asks for the saved audio');
-    assert.ok(host.querySelector('[data-reading-line-play]'),
+    assert.ok(host.querySelector('.voice-bubble-toggle'),
       'a failed attempt leaves the entry in place instead of an empty bar');
   } finally { globalThis.fetch = original; }
 });
@@ -87,7 +87,7 @@ test('non-running readings with zero audio parts are hidden for both voice repli
   }
 });
 
-test('inline failed reading dock exposes a close control that dismisses the failure', async () => {
+test('bottom reading dock exposes a close control that dismisses the failure', async () => {
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -106,10 +106,10 @@ test('inline failed reading dock exposes a close control that dismisses the fail
     await act(async () => {
       await playSavedReading(record, async () => new Response('', { status: 404 })).catch(() => {});
     });
-    const closeBtn = host.querySelector('.reading-dock.is-inline button[aria-label="Close player"]');
-    assert.ok(closeBtn, 'inline failed dock renders a close button');
+    const closeBtn = host.querySelector('.reading-dock.is-compact button[aria-label="Close player"]');
+    assert.ok(closeBtn, 'bottom dock renders a close button');
     await act(async () => { closeBtn.dispatchEvent(new window.MouseEvent('click', { bubbles: true })); });
-    assert.equal(readingSnapshot().active, null, 'clicking close dismisses the failed inline dock');
+    assert.equal(readingSnapshot().active, null, 'clicking close dismisses the failed dock');
     assert.deepEqual(readingSnapshot().entries, [], 'closing a 404 failed reading also evicts the expired entry');
   } finally {
     window.HTMLElement.prototype.getClientRects = origRects;

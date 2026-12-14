@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { build } from 'esbuild';
 
-export async function createVoiceStatusBrowserFixture({ entryPoint } = {}) {
+export async function createVoiceStatusBrowserFixture({ entryPoint, configure } = {}) {
   const built = await build({
     entryPoints: [entryPoint || fileURLToPath(new URL('../fixtures/voiceStatusMobileBrowser.jsx', import.meta.url))],
     bundle: true, write: false, format: 'esm', target: 'es2022', jsx: 'automatic',
@@ -25,6 +25,7 @@ export async function createVoiceStatusBrowserFixture({ entryPoint } = {}) {
   let transcriptionPending = true;
   const app = express();
   app.use(express.json());
+  configure?.(app);
   app.get('/api/chat/voice-context', (req, res) => res.json({
     ok: true, connection_id: req.query.connection_id || '', connection_key: 'fixture-connection-key',
     audio_supported: true,

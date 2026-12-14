@@ -17,7 +17,7 @@ export function rememberReading(record) {
 export function configureReadingConnection(id) {
   id = String(id || '');
   if (id === connectionId) return;
-  const continuing = Boolean(snapshot.active?.asset?.stream && !snapshot.active.asset.stream.stopped);
+  const continuing = Boolean(snapshot.active?.reason !== 'voice_reply' && snapshot.active?.asset?.stream && !snapshot.active.asset.stream.stopped);
   if (!continuing) {
     sequence += 1; controller?.abort(); snapshot.active?.asset?.stream?.dispose();
   }
@@ -61,7 +61,10 @@ export async function requestSavedSpeech(agent, text, reason, language = '', fet
   sequence += 1; const attempt = sequence;
   controller?.abort(); snapshot.active?.asset?.stream?.dispose();
   controller = new AbortController();
-  emit({ active: { agent, id: null, asset: null, connectionId: selected }, phase: 'preparing', command: null, error: null });
+  const voice = reason === 'voice_reply';
+  const active = { agent, id: voice ? 'voice-' + attempt : null, asset: null, connectionId: selected,
+    reason, source: options.source, transcript: voice ? text : undefined };
+  emit({ active, phase: 'preparing', command: null, error: null });
   try {
     const asset = await requestProgressiveSpeech(agent, text, reason, language, fetchImpl, {
       ...options, persistent: true, connectionId: selected,
@@ -69,7 +72,7 @@ export async function requestSavedSpeech(agent, text, reason, language = '', fet
       onCreated: record => {
         if (attempt !== sequence || selected !== connectionId) return;
         rememberReading(record);
-        emit({ active: { agent, id: record?.id, asset: null, connectionId: selected, record } });
+        emit({ active: { ...active, id: record?.id || active.id, record } });
       },
       onStatus: record => { if (attempt === sequence) rememberReading(record); },
     });
@@ -77,7 +80,7 @@ export async function requestSavedSpeech(agent, text, reason, language = '', fet
     // the user it was not saved, instead of failing the read.
     if (attempt !== sequence || selected !== connectionId) { asset?.stream?.dispose(); return null; }
     if (!asset) { emit({ active: null, phase: 'idle' }); return null; }
-    emit({ active: { agent, id: asset.readingId, asset, connectionId: selected,
+    emit({ active: { ...active, id: asset.readingId || active.id, asset,
       record: snapshot.active?.record, storageDegraded: asset.storageDegraded === true }, phase: 'ready' });
     return asset;
   } catch (error) {
@@ -95,7 +98,7 @@ export function stopReading() {
   sequence += 1; controller?.abort(); snapshot.active?.asset?.stream?.dispose();
   emit({ phase: 'stopped', command:{action:'stop',sequence:(snapshot.command?.sequence||0)+1} });
 }
-export async function playSavedReading(record, fetchImpl = fetch) {
+export async function playSavedReading(record, fetchImpl = fetch, transcript) {
   // F38: a saved reading belongs to the HASHI connection that produced it. Use
   // that connection instead of the current selection, so switching instances
   // does not make existing audio unplayable.
@@ -108,7 +111,9 @@ export async function playSavedReading(record, fetchImpl = fetch) {
   sequence += 1; const attempt = sequence;
   controller?.abort(); snapshot.active?.asset?.stream?.dispose();
   controller = new AbortController();
-  emit({ active: { agent: record.agent, id: record.id, asset: null, connectionId: record.connection_id, record }, phase: 'preparing', command: null, error: null });
+  const active = { agent: record.agent, id: record.id, asset: null, connectionId: selected,
+    reason:record.reason, source:record.source, record, transcript };
+  emit({ active, phase: 'preparing', command: null, error: null });
   const stream = new ProgressiveSpeechStream(base(record.agent) + '/' + record.id, fetchImpl, {
     persistent: true, connectionId: selected, signal: controller.signal,
     onStatus:record=>{if(attempt===sequence)rememberReading(record);},
@@ -118,7 +123,7 @@ export async function playSavedReading(record, fetchImpl = fetch) {
     if (!first) throw new Error('speech_not_ready');
     if (attempt !== sequence) { stream.dispose(); return; }
     const asset = { stream, dataUrl: first.url, readingId: record.id };
-    emit({ active: { agent: record.agent, id: record.id, asset, connectionId: record.connection_id, record }, phase: 'ready', error: null });
+    emit({ active: { ...active, asset }, phase: 'ready', error: null });
     return;
   } catch (error) {
     stream.dispose();

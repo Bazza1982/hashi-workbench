@@ -40,12 +40,17 @@ function speakableText(message) {
   return String(message.plainContent || message.content || '').trim();
 }
 
-export function lastSpeakableAssistantText(messages = []) {
+export function lastSpeakableAssistantReply(messages = []) {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const text = speakableText(messages[index]);
-    if (text) return text;
+    const message = messages[index];
+    const text = speakableText(message);
+    if (text) return { text, messageRef: message.messageRef };
   }
-  return '';
+  return null;
+}
+
+export function lastSpeakableAssistantText(messages) {
+  return lastSpeakableAssistantReply(messages)?.text || '';
 }
 
 export function selectSayTexts(messages = [], selection = { start: 1, end: 1 }) {
@@ -66,7 +71,7 @@ export function selectSayTexts(messages = [], selection = { start: 1, end: 1 }) 
   };
 }
 
-export function finalVoiceReplyText(messages = [], requestId, runId = null) {
+export function finalVoiceReply(messages = [], requestId, runId = null) {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
     const requestMatch = message?.requestId === requestId;
@@ -76,9 +81,13 @@ export function finalVoiceReplyText(messages = [], requestId, runId = null) {
         || (message.kind && message.kind !== 'final')
         || (message.channel && message.channel !== 'final')) continue;
     const text = speakableText(message);
-    if (text) return text;
+    if (text) return { text, messageRef: message.messageRef };
   }
-  return '';
+  return null;
+}
+
+export function finalVoiceReplyText(messages, requestId, runId) {
+  return finalVoiceReply(messages, requestId, runId)?.text || '';
 }
 
 export function decodeSpeechPayload(payload) {

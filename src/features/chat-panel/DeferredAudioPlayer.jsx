@@ -1,4 +1,5 @@
 import ProgressiveAudioPlayer from './ProgressiveAudioPlayer.jsx';
+import VoiceBubble, { readVoiceMedia } from './VoiceBubble.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 // Ordinary attachments keep their URL deferred until a user gesture. A caller
@@ -16,6 +17,7 @@ function automaticPlaybackFailure(error, ui) {
 
 export default function DeferredAudioPlayer(props) {
   if (props.stream) return <ProgressiveAudioPlayer {...props} />;
+  if (props.voice) return <VoiceAttachmentPlayer {...props} />;
   return <CompleteAudioPlayer {...props} />;
 }
 
@@ -82,4 +84,62 @@ function CompleteAudioPlayer({ sourceUrl, name, ui, autoPlay = false }) {
       {automaticPlaybackFailure(playbackError, ui)}
     </span> : null}
   </div>;
+}
+
+function VoiceAttachmentPlayer({ sourceUrl, durationMs, transcript, ui, autoPlay, onDetails, visible = true }) {
+  const player = useRef(null);
+  const [media, setMedia] = useState({ duration: 0, position: 0, rate: 1 });
+  const [playing, setPlaying] = useState(false);
+  const [error, setError] = useState(null);
+  const sync = event => setMedia(readVoiceMedia(event.currentTarget));
+  useEffect(() => {
+    const audio = player.current;
+    const view = audio.ownerDocument.defaultView;
+    const pause = event => { if (event.detail !== audio) audio.pause(); };
+    view.addEventListener('hashi-speech-start', pause);
+    return () => {
+      view.removeEventListener('hashi-speech-start', pause);
+      if (!audio.paused) audio.pause();
+      if (audio.hasAttribute('src')) {
+        audio.removeAttribute('src');
+        audio.load();
+      }
+    };
+  }, [sourceUrl]);
+
+  useEffect(() => {
+    if (!visible && player.current && !player.current.paused) player.current.pause();
+  }, [visible]);
+  const toggle = useCallback(async () => {
+    const audio = player.current;
+    if (!audio?.isConnected) return;
+    if (!audio.paused) {
+      audio.pause();
+      return;
+    }
+    setError(null);
+    if (!audio.hasAttribute('src') || audio.error) audio.src = sourceUrl;
+    const view = audio.ownerDocument.defaultView;
+    view.dispatchEvent(new view.CustomEvent('hashi-speech-start', { detail: audio }));
+    try {
+      await audio.play();
+    } catch (failure) {
+      if (failure.name !== 'AbortError') setError(failure);
+    }
+  }, [sourceUrl]);
+  useEffect(() => { if (autoPlay && sourceUrl) void toggle(); }, [autoPlay, sourceUrl, toggle]);
+  return <VoiceBubble ui={ui} transcript={transcript} onDetails={onDetails} {...media} playing={playing}
+    duration={media.duration || (Number(durationMs) > 0 ? Number(durationMs) / 1000 : 0)}
+    onToggle={sourceUrl ? toggle : undefined}
+    onSeek={media.duration > 0 ? seconds => {
+      player.current.currentTime = seconds;
+      setMedia(readVoiceMedia(player.current));
+    } : undefined}
+    onRate={rate => { player.current.defaultPlaybackRate = rate; player.current.playbackRate = rate; }}
+    status={(!sourceUrl || error) ? ui.attachmentViewerLoadFailed : null}>
+    <audio ref={player} className="msg-voice-player" hidden preload="none"
+      onLoadedMetadata={sync} onDurationChange={sync} onTimeUpdate={sync} onRateChange={sync}
+      onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
+      onError={() => setError(player.current?.error)} />
+  </VoiceBubble>;
 }

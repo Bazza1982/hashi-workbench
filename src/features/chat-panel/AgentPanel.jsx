@@ -76,6 +76,7 @@ import {
   requestAwaitsVoiceTranscript,
   shouldDispatchCommandMenu,
   visibleMessageAttachments,
+  isConfirmedVoiceRecording,
 } from './messagePolicy.js';
 import { parseTelegramHtml, telegramNodesText } from './telegramHtmlPolicy.js';
 import { CodeBlock } from './CodeBlock.jsx';
@@ -94,7 +95,7 @@ import {
   transferSendErrorText,
 } from './chatSendError.js';
 import { AttachmentViewer } from './AttachmentViewer.jsx';
-import { attachmentPreviewKind, attachmentSourceUrl } from './attachmentViewerPolicy.js';
+import { attachmentDownloadUrl, attachmentPreviewKind, attachmentSourceUrl } from './attachmentViewerPolicy.js';
 import { ConversationImage, ConversationMediaScope } from './ConversationMedia.jsx';
 import { writeMessageClipboard, writePlainClipboard } from './messageClipboardPolicy.js';
 import { MessageResourceScope, ResourceCopy } from './MessageResource.jsx';
@@ -476,8 +477,8 @@ const UserMessageContent = memo(function UserMessageContent({
   );
 });
 
-const MessageAttachments = memo(function MessageAttachments({ agentId, attachments = [], onOpenAttachment, ui }) {
-  const presentedAttachments = visibleMessageAttachments(attachments);
+const MessageAttachments = memo(function MessageAttachments({ agentId, attachments = [], onOpenAttachment, ui, visible, voiceTranscript }) {
+  const presentedAttachments = visibleMessageAttachments(attachments, { confirmedVoice: Boolean(voiceTranscript) });
   if (!presentedAttachments.length) return null;
   return (
     <div className="msg-attachment-list">
@@ -485,13 +486,23 @@ const MessageAttachments = memo(function MessageAttachments({ agentId, attachmen
         const kind = attachment.modality || attachment.kind || 'file';
         const name = attachment.filename || attachment.caption || kind;
         const stream = attachment.localAudioStream;
-        const sourceUrl = stream?.cache.get(0)?.url || attachmentSourceUrl(agentId, attachment);
+        const recorded = (attachment.semantic_role || attachment.semanticRole) === 'voice_message';
+        // Recordings can exceed the inline attachment limit. The download route
+        // serves the same authorized bytes to the media element.
+        const sourceUrl = stream?.cache.get(0)?.url || (recorded
+          ? attachmentDownloadUrl(agentId, attachment) : attachmentSourceUrl(agentId, attachment));
         const previewUrl = attachmentPreviewKind(attachment) === 'image' ? sourceUrl : null;
         const canOpen = Boolean(sourceUrl);
-        const voice = attachmentPreviewKind(attachment) === 'audio';
+        const voice = recorded || attachmentPreviewKind(attachment) === 'audio';
+        const key = `${kind}:${attachment.attachment_id || name}:${index}`;
+        if (voice) return <div className="voice-bubble-attachment" key={key}>
+          <DeferredAudioPlayer sourceUrl={sourceUrl} stream={stream} voice ui={ui} name={ui.speechReply}
+            visible={visible} durationMs={attachment.duration_ms} autoPlay={Boolean(stream)}
+            onDetails={!recorded && !stream && canOpen ? () => onOpenAttachment?.(presentedAttachments, index) : undefined}
+            transcript={recorded ? voiceTranscript : attachment.caption !== attachment.filename ? attachment.caption : null} />
+        </div>;
         return (
-          <div className={`msg-attachment${voice ? ' msg-voice-attachment' : ''}`}
-            key={`${kind}:${name}:${index}`}>
+          <div className="msg-attachment" key={key}>
             {previewUrl ? (
               <button
                 type="button"
@@ -518,15 +529,8 @@ const MessageAttachments = memo(function MessageAttachments({ agentId, attachmen
                 {name}
               </button>
             )}
-            {/* A voice reply shows only the compact player: the spoken script stays
-                in the message text, so the bubble never grows to half a screen. */}
-            {voice || !attachment.caption || attachment.caption === name
-              ? null
-              : <span className="msg-attachment-caption">{attachment.caption}</span>}
-            {voice && sourceUrl ? (
-              <DeferredAudioPlayer key={sourceUrl} sourceUrl={sourceUrl} stream={stream}
-                name={name} ui={ui} autoPlay={Boolean(stream)} />
-            ) : null}
+            {attachment.caption && attachment.caption !== name
+              ? <span className="msg-attachment-caption">{attachment.caption}</span> : null}
           </div>
         );
       })}
@@ -779,7 +783,19 @@ export const ChatTranscript = memo(function ChatTranscript({
   const [textSelectionMode, setTextSelectionMode] = useState(false);
   const textSelectionTimerRef = useRef(null);
   const savedReadings = useSavedReadings(agentId, { readOnly });
-  const readings = savedReadings.records;
+  const activeReading = savedReadings.state.active;
+  const readings = savedReadings.records.filter(record => record.reason !== 'voice_reply'
+    || record.source?.context_generation == null || record.source.context_generation === ''
+    || String(record.source.context_generation) === String(contextGeneration));
+  if (activeReading?.reason === 'voice_reply' && activeReading.agent === agentId
+      && activeReading.connectionId === connectionId
+      && (!activeReading.source?.session_id || activeReading.source.session_id === sessionId)
+      && (activeReading.source?.context_generation == null || activeReading.source.context_generation === ''
+        || String(activeReading.source.context_generation) === String(contextGeneration))
+      && !readings.some(record => record.id === activeReading.id)) {
+    readings.push({ id: activeReading.id, reason: activeReading.reason, state: 'running',
+      source: activeReading.source || {} });
+  }
   const visibleReadingKeys = new Set(visibleMessages.map((message,index)=>message.messageRef||message.optimisticId||`${message.role}-${message.timestamp||index}`));
   const readingUi = readingText(language);
   const [readError, setReadError] = useState(null);
@@ -1027,7 +1043,7 @@ export const ChatTranscript = memo(function ChatTranscript({
         {ui.exitTextSelectionMode || 'Exit'}
       </button>
     </div> : null}
-    <div className="chat" ref={chatRef} onScroll={onScroll} tabIndex={0} aria-label={ui.chatTranscriptLabel}>
+    <div className="chat" data-voice-transcript={visible && !historyNavigation ? 'active' : 'inactive'} ref={chatRef} onScroll={onScroll} tabIndex={0} aria-label={ui.chatTranscriptLabel}>
       <div ref={contentRef}>
       {!historyNavigation && (visibleMessages.length > 0 || olderHistoryStatus === 'incomplete') && (olderHistoryComplete || olderHistoryStatus === 'incomplete' || olderHistoryStatus === 'loading' || olderHistoryStatus === 'error' || olderHistoryStatus === 'unavailable' || (Boolean(onLoadOlder) && hasTranscriptSnapshot)) ? (
         <div className="chat-history-header">
@@ -1142,6 +1158,11 @@ export const ChatTranscript = memo(function ChatTranscript({
           && ingressConfirmation.state !== 'confirmed'
           && !hiddenIngressConfirmationIds.has(ingressConfirmation.id),
         );
+        const voiceTranscript = isConfirmedVoiceRecording(message,
+          Boolean(ingressConfirmation && ingressConfirmation.state !== 'confirmed')) ? (
+            <UserMessageContent content={message.content} contentFormat={message.contentFormat}
+              ui={ui} quoteUi={quoteUi} replyReference={message.replyReference} />
+          ) : null;
         return (
         <Fragment key={messageKey}>
         {dateLabel ? <div className="chat-day-separator" role="separator" aria-label={dateLabel}>
@@ -1212,7 +1233,7 @@ export const ChatTranscript = memo(function ChatTranscript({
                   <RequestActivityDigest presentation={activityPresentation} />
                 </div>
               )
-              : message.content
+              : message.content && !voiceTranscript
                 ? (message.role === 'user' ? (
                     <UserMessageContent content={message.content} contentFormat={message.contentFormat}
                       ui={ui} quoteUi={quoteUi} replyReference={message.replyReference} />
@@ -1226,11 +1247,13 @@ export const ChatTranscript = memo(function ChatTranscript({
             {message.offlineContentTruncated ? <p className="chat-runtime-notice" role="status">
               {ui.chatOfflineMessageTruncated || 'This offline copy is shortened. Reconnect to view the full message.'}
             </p> : null}
-            <MessageAttachments agentId={agentId} attachments={message.attachments}
+            <MessageAttachments key={JSON.stringify([connectionId, agentId, sessionId, contextGeneration])}
+              agentId={agentId} attachments={message.attachments} voiceTranscript={voiceTranscript}
+              visible={visible && !viewer && !historyNavigation && !archivedReceiptCollapsed}
               onOpenAttachment={openAttachmentViewer} ui={ui} />
             {readings.filter(record => record.source.message_key === messageKey
               && record.source.session_id === (message.sessionId || sessionId || '')).map(record => (
-              <ReadingCard key={record.id} reading={record} language={language} />
+              <ReadingCard key={record.id} reading={record} language={language} transcript={message.plainContent || message.content} />
             ))}
             {readError?.key === messageKey ? <span className="msg-read-aloud-status is-failed" role="status">
               {formatSpeechFailure(readError.error, ui)}

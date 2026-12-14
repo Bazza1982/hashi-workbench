@@ -1016,12 +1016,38 @@ test('one temporary failure during a recovery check retries by itself and enable
   } finally { await page.close(); }
 });
 
-const page_container_has = (page, selector) => page.container.querySelector(selector) !== null;
+function exposeVoiceReplyLayout(page) {
+  const view = page.document.defaultView;
+  const prototype = view.HTMLElement.prototype;
+  const original = prototype.getClientRects;
+  // JSDOM has no layout. Give the connected voice slot a box so the actual
+  // ReadingDock can place its portal in the same message as a browser.
+  prototype.getClientRects = function () {
+    if (this.matches('[data-reading-line="voice_reply"]') && this.isConnected && !this.closest('[hidden]')) {
+      return [new view.DOMRect(0, 0, 200, 44)];
+    }
+    return original.call(this);
+  };
+}
+
+function assertInlineVoiceReply(page) {
+  const players = page.container.querySelectorAll('audio.msg-voice-player');
+  assert.equal(players.length, 1, 'one player owns the reply');
+  const [audio] = players;
+  assert.equal(audio.closest('.msg.assistant')?.dataset.messageKey, 'voice-final');
+  const bubble = audio.closest('[data-reading-line="voice_reply"] .voice-bubble');
+  assert.ok(bubble, 'the matching final reply contains the voice bubble');
+  assert.match(audio.getAttribute('src'), /^blob:/u);
+  assert.equal(audio.controls, false, 'the bubble has one set of playback controls');
+  assert.equal(bubble.querySelector('.voice-bubble-transcript')?.hidden, true);
+  assert.equal(bubble.querySelector('.reading-actions'), null);
+}
 
 test('a Workbench voice request presents its matching final reply as local audio', async () => {
   const page = await environment();
   try {
-        await page.start();
+    exposeVoiceReplyLayout(page);
+    await page.start();
     page.advance(700);
     await page.pointer('pointerup');
     page.transcripts['agent-a'] = {
@@ -1037,15 +1063,13 @@ test('a Workbench voice request presents its matching final reply as local audio
     assert.deepEqual(page.speechCalls, [{
       agentId: 'agent-a', text: 'Voice-origin answer', reason: 'voice_reply', source_language: 'en',
       delivery: 'job', progressive: true,persist:true,connection_id:'connection-a',
-      source:{session_id:'session-agent-a',context_generation:1,message_key:''},
+      source:{session_id:'session-agent-a',context_generation:1,message_key:'voice-final'},
     }]);
-    assert.ok(page.container.querySelector('audio.msg-voice-player'));
-    // The reply plays through the single-line bar: no spoken-text preview and none
-    // of the archive controls appear with it. (Boolean checks: a failed deepEqual
-    // would make Node format the whole DOM node.)
-    assert.ok(!page_container_has(page, '.reading-preview'), 'no spoken-text preview on the reply');
-    const bubble = page.container.textContent;
-    assert.ok(!bubble.includes('Delete recording'), 'no delete control on the reply');
+    assertInlineVoiceReply(page);
+    await page.refresh();
+    await settle();
+    assert.equal(page.speechCalls.length, 1, 'refreshing the same final reply does not synthesize it again');
+    assertInlineVoiceReply(page);
   } finally { await page.close(); }
 });
 
@@ -1053,7 +1077,8 @@ test('a reply delivered as MP3 plays through the same single-line bar', async ()
   const mp3 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(4800, 0x20)]);
   const page = await environment({ speechAudio: mp3, speechMetadata: { media_type: 'audio/mpeg' } });
   try {
-        await page.start();
+    exposeVoiceReplyLayout(page);
+    await page.start();
     page.advance(700);
     await page.pointer('pointerup');
     page.transcripts['agent-a'] = {
@@ -1069,15 +1094,9 @@ test('a reply delivered as MP3 plays through the same single-line bar', async ()
     assert.deepEqual(page.speechCalls, [{
       agentId: 'agent-a', text: 'Voice-origin answer', reason: 'voice_reply', source_language: 'en',
       delivery: 'job', progressive: true,persist:true,connection_id:'connection-a',
-      source:{session_id:'session-agent-a',context_generation:1,message_key:''},
+      source:{session_id:'session-agent-a',context_generation:1,message_key:'voice-final'},
     }]);
-    assert.ok(page.container.querySelector('audio.msg-voice-player'));
-    // The reply plays through the single-line bar: no spoken-text preview and none
-    // of the archive controls appear with it. (Boolean checks: a failed deepEqual
-    // would make Node format the whole DOM node.)
-    assert.ok(!page_container_has(page, '.reading-preview'), 'no spoken-text preview on the reply');
-    const bubble = page.container.textContent;
-    assert.ok(!bubble.includes('Delete recording'), 'no delete control on the reply');
+    assertInlineVoiceReply(page);
     assert.equal(page.speechCalls.at(-1).persist, true);
   } finally { await page.close(); }
 });
