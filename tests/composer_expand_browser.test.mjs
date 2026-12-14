@@ -142,6 +142,10 @@ test('chromium: expanding really grows the editor without overlapping chrome', a
   assert.equal(clearPosition, 'static',
     'the clear button must be a flow child of the header, never absolutely placed');
   const clearBox = await clearToggle.boundingBox();
+  const collapseBox = await page.locator('#root .composer-expanded-collapse').boundingBox();
+  assert.ok(Math.abs(collapseBox.y - clearBox.y) <= 4,
+    'clear and collapse share one header line, delta '
+      + Math.round(Math.abs(collapseBox.y - clearBox.y)) + 'px');
   const savedBox = await page.locator('#root .composer-expanded-saved').boundingBox();
   const overlaps = clearBox.x < savedBox.x + savedBox.width - 1
     && savedBox.x < clearBox.x + clearBox.width - 1
