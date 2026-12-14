@@ -1,13 +1,13 @@
 // The microphone is a click-to-record toggle: one click starts the recording,
 // the status bar offers Send and Cancel, and the second click (or Send) finishes
 // through the real SafeVoice chain. A real Chromium with a fake capture device
-// paints the two states that are also saved to lane1/_mic_click_preview.png.
+// checks the controls and the absence of stale feedback after completion.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
 import { createVoiceStatusBrowserFixture } from './helpers/voiceStatusBrowserFixture.mjs';
 
-const PREVIEW = 'D:\\Projects\\.nonproduction\\lane1\\_mic_click_preview.png';
+const PREVIEW = process.env.WORKBENCH_MIC_PREVIEW;
 const DESKTOP = { viewport: { width: 1280, height: 900 }, permissions: ['microphone'] };
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
   deviceScaleFactor: 3, permissions: ['microphone'] };
@@ -50,12 +50,12 @@ test('desktop: one click records, the status offers Send and Cancel, the second 
   assert.ok(buttons.includes('Send recording'), 'the status offers Send: ' + buttons.join('|'));
   assert.ok(buttons.includes('Cancel recording'), 'the status offers Cancel: ' + buttons.join('|'));
   await page.waitForTimeout(900);
-  await page.screenshot({ path: PREVIEW });
+  if (PREVIEW) await page.screenshot({ path: PREVIEW });
 
   await mic.click();
   await page.waitForFunction(() => window.fixture.sends > 0, null, { timeout: 20000 });
   assert.equal(await mic.getAttribute('aria-pressed'), 'false');
-  await page.waitForFunction(() => /sent/i.test(document.querySelector('.voice-recorder-status')?.textContent || ''), null, { timeout: 15000 });
+  await page.locator('.voice-recorder-status').waitFor({ state: 'detached', timeout: 2500 });
   assert.deepEqual(errors, []);
 });
 
@@ -71,7 +71,7 @@ test('desktop: Cancel discards the recording instead of sending it', async t => 
   await page.waitForTimeout(600);
   const cancel = page.locator('.voice-recorder-status button', { hasText: 'Cancel recording' });
   await cancel.click();
-  await page.waitForFunction(() => /discarded/i.test(document.querySelector('.voice-recorder-status')?.textContent || ''), null, { timeout: 15000 });
+  await page.locator('.voice-recorder-status').waitFor({ state: 'detached', timeout: 2500 });
   assert.equal(await page.evaluate(() => window.fixture.sends), 0, 'Cancel never sends');
   assert.doesNotMatch(await statusText(page), /Recording sent/);
   assert.deepEqual(errors, []);
@@ -92,4 +92,18 @@ test('phone: the same click works on a 390x844 screen without overflowing', asyn
   assert.ok(buttons.includes('Send recording') && buttons.includes('Cancel recording'), buttons.join('|'));
   await page.locator('.voice-recorder-status button', { hasText: 'Cancel recording' }).click();
   assert.deepEqual(errors, []);
+});
+
+test('queue hints expire without ending the request on desktop and phone', async t => {
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  for (const options of [DESKTOP, PHONE]) {
+    const { context, page, errors } = await open(browser, '?queued', options);
+    t.after(() => context.close());
+    const hint = page.locator('.chat-queue-notice');
+    await hint.waitFor({ state: 'visible', timeout: 2000 });
+    await hint.waitFor({ state: 'detached', timeout: 4500 });
+    assert.equal(await page.locator('.chat-runtime-notice').isVisible(), true);
+    assert.deepEqual(errors, []);
+  }
 });

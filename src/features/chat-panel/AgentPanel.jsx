@@ -9,6 +9,7 @@ import { operationFailureMessage } from '../../../shared/operation_failure_contr
 import { getVoiceText } from './voiceText.js';
 import { attachmentTargetText } from './attachmentTargetText.js';
 import { VoiceRecorderButton, VoiceRecorderStatus } from './VoiceRecorder.jsx';
+import { useComposerNotice } from './useComposerNotice.js';
 import PendingVoiceConfirmation, { pendingVoiceRequest } from './PendingVoiceConfirmation.jsx';
 import { saveVoiceTranscriptDraft, clearVoiceTranscriptDraftMarker } from './voiceDraft.js';
 import RunQuestionCards from './RunQuestionCards.jsx';
@@ -169,7 +170,6 @@ import {
 
 const EMPTY_QUOTE_UI = Object.freeze({});
 const EMPTY_INGRESS_CONFIRMATIONS = Object.freeze([]);
-const QUEUE_NOTICE_AUTO_DISMISS_MS = 4000;
 
 // Matches the header's busy hint so both entrances read the same, and long
 // enough to be read after the menu that launched it has closed.
@@ -1840,25 +1840,10 @@ export function AgentPanel({
     state.sessionId || '',
     state.contextGeneration ?? '',
   ]);
-  const autoDismissQueueNotice = Boolean(mobileComposer && variant !== 'simple');
   const queueNoticeKey = (!historyReadOnly && activeRequestId && queueTextKey)
     ? JSON.stringify([sessionScope, activeRequestId, queueTextKey])
     : '';
-  const [dismissedQueueNoticeKey, setDismissedQueueNoticeKey] = useState('');
-  useEffect(() => {
-    setDismissedQueueNoticeKey('');
-  }, [sessionScope]);
-  useEffect(() => {
-    if (!queueNoticeKey) {
-      setDismissedQueueNoticeKey('');
-      return undefined;
-    }
-    if (!autoDismissQueueNotice || dismissedQueueNoticeKey === queueNoticeKey) return undefined;
-    const timer = setTimeout(() => {
-      setDismissedQueueNoticeKey(queueNoticeKey);
-    }, QUEUE_NOTICE_AUTO_DISMISS_MS);
-    return () => clearTimeout(timer);
-  }, [queueNoticeKey, dismissedQueueNoticeKey, autoDismissQueueNotice]);
+  const queueNotice = useComposerNotice(queueNoticeKey, true);
   const requestCancelling = Boolean(state.cancellingRequest);
   const commandSubmissionBlocked = requestCancelling;
   // A running request is not a reason to block voice input: the chat endpoint
@@ -1997,16 +1982,16 @@ export function AgentPanel({
       ? serviceSetupText(language).entryBusy : '');
     return result;
   };
-  // The same recording is reported twice once its transcription line appears:
-  // "Recording sent." only repeats the state its own transcription line already
-  // shows. The status area marks that superseded notice so a phone can keep one
-  // line per stage; desktop keeps both, and standalone recorder states (recording,
-  // failed, retained, confirmation) are never affected.
+  // Keep pending transcription visible independently of completed recorder actions.
   const pendingVoiceLine = Boolean(!draftReadOnly && transcriptVisible && onSendVoice && pendingVoice && !voice.state.confirmation);
-  const voiceSentNoticeSuperceded = pendingVoiceLine && voice.state.phase === 'idle' && voice.state.notice === 'sent';
   const phoneCallText = liveCallText(language);
   const directCallText = getCallText(language);
   const notice = voiceAwaitingConfirmation ? '' : presentationNotice(state, agent);
+  const requestFeedback = useComposerNotice(notice && JSON.stringify([sessionScope, voiceGateRequestId, notice]),
+    notice === 'chatRequestCancelled');
+  const requestError = ['chatProviderAuthenticationFailed', 'chatRequestFailed'].includes(notice);
+  const historyError = operationFailureMessage(state.historyFailure);
+  const historyFeedback = useComposerNotice(historyError && JSON.stringify([sessionScope, historyError]));
   // A reboot answers before its Remote catches up. That is instance-level state,
   // so App renders it once in the bottom status bar and the conversation stays
   // free of it.
@@ -3249,12 +3234,17 @@ export function AgentPanel({
         working={state.isTyping || agent.is_generating === true}
         refreshMode={refreshMode} />
       </div> : null}
-      {!historyNavigation && operationFailureMessage(state.historyFailure) ? <p className="chat-runtime-notice" role="status">{operationFailureMessage(state.historyFailure)}</p> : null}
-      {!historyNavigation && notice ? <p className="chat-runtime-notice" role="status">{ui[notice]}</p> : null}
+      {!historyNavigation && historyFeedback.visible ? <p className="chat-runtime-notice" role="status">
+        <span>{historyError}</span><NoticeDismiss label={draftText.dismissNotice} onDismiss={historyFeedback.dismiss} />
+      </p> : null}
+      {!historyNavigation && requestFeedback.visible ? <p className="chat-runtime-notice" role="status">
+        {ui[notice]}
+        {requestError ? <NoticeDismiss label={draftText.dismissNotice} onDismiss={requestFeedback.dismiss} /> : null}
+      </p> : null}
       {!historyNavigation && parkError ? <p className="chat-runtime-notice" role="alert"><span>{ui.parkChatFailed || 'Could not park this topic.'}</span><NoticeDismiss label={draftText.dismissNotice} onDismiss={() => setParkError(false)} /></p> : null}
       {/* One status area owns one grid row: the recorder's own line and the pending
           transcription line stack inside it instead of competing for the same row. */}
-      {!draftReadOnly ? <div className="voice-status-stack" data-superseded-sent={voiceSentNoticeSuperceded ? 'true' : undefined}>
+      {!draftReadOnly ? <div className="voice-status-stack">
         <VoiceRecorderStatus voice={voice} locale={ui.chatMessageLocale} />
         {pendingVoiceLine
           ? <PendingVoiceConfirmation key={voiceScope} request={pendingVoice}
@@ -3298,7 +3288,7 @@ export function AgentPanel({
         </div>
       ) : null}
 
-      {queueNoticeKey && (!autoDismissQueueNotice || dismissedQueueNoticeKey !== queueNoticeKey) ? <div className="runtime-apply-status chat-queue-notice" role="status">
+      {queueNotice.visible ? <div className="runtime-apply-status chat-queue-notice" role="status">
         {draftText[queueTextKey]}
       </div> : null}
       {!draftReadOnly && !!attachments.length && (

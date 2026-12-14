@@ -1,6 +1,9 @@
 import React from 'react';
 import { recordingExtension } from '../../../shared/voiceFormatPolicy.js';
 import { getVoiceText } from './voiceText.js';
+import { getChatRuntimeText } from './chatRuntimeText.js';
+import { NoticeDismiss } from '../shared/NoticeDismiss.jsx';
+import { useComposerNotice } from './useComposerNotice.js';
 import './voice-recorder.css';
 
 export function VoiceRecorderButton({ voice, locale, disabled = false }) {
@@ -21,7 +24,13 @@ export function VoiceRecorderButton({ voice, locale, disabled = false }) {
 export function VoiceRecorderStatus({ voice, locale }) {
   const ui = getVoiceText(locale);
   const { phase, notice, elapsedMs = 0, recording, confirmation, uncertain } = voice.state;
-  if (phase === 'idle' && !notice) return null;
+  const idle = phase === 'idle' && !recording && !confirmation;
+  const silent = !notice || ['sent', 'cancelled', 'confirmation_discarded'].includes(notice);
+  // A delayed message already has a persistent decision card in the transcript.
+  const temporary = ['too_short', 'scope_changed', 'message_confirmation_required'].includes(notice);
+  const feedback = useComposerNotice(idle && !silent ? voice.state : null, temporary);
+  if (idle && !feedback.visible) return null;
+  const runtime = getChatRuntimeText(locale);
   if (confirmation && ['confirmation', 'confirming', 'discarding'].includes(phase)) {
     const outcome = notice && notice !== 'voice_confirmation_required' ? ui[notice] || ui.voice_confirmation_outcome_unknown : '';
     return <div className="voice-recorder-status voice-confirmation" role="group" aria-label={ui.confirmationTitle}>
@@ -43,6 +52,7 @@ export function VoiceRecorderStatus({ voice, locale }) {
     .slice(seconds >= 3600 ? 0 : 1)
     .map((value, index) => String(value).padStart(index ? 2 : 1, '0')).join(':');
   const text = phase === 'recording' ? `${ui.recording} ${duration} · ${ui.toggleHint}`
+    : notice === 'message_confirmation_required' ? runtime.message_confirmation_required
     : phase === 'failed' && uncertain ? ui.voice_outcome_unknown
       : ui[notice] || ui[phase] || ui.voice_upload_failed;
   // F63: an oversized recording cannot be sent, so offer a plain Blob download
@@ -63,6 +73,8 @@ export function VoiceRecorderStatus({ voice, locale }) {
   };
   return <div className="voice-recorder-status">
     <span role="status" aria-live={phase === 'recording' ? 'off' : 'polite'}>{text}</span>
+    {idle && !temporary ?
+      <NoticeDismiss label={runtime.dismissNotice} onDismiss={feedback.dismiss} /> : null}
     {phase === 'recording' ? <button type="button" data-ui-variant="primary" onClick={voice.finish}>{ui.send}</button> : null}
     {['permission_pending', 'recording', 'stopping'].includes(phase)
       ? <button type="button" data-ui-variant="quiet" onClick={voice.cancel}>{ui.cancel}</button> : null}

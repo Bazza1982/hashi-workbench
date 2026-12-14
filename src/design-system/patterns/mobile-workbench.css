@@ -306,14 +306,6 @@
   min-width: 0;
 }
 .app.is-mobile .mobile-page-chat .panel > .voice-status-stack > * { min-width: 0; }
-/* The recorder's "sent" notice repeats what the transcription line below it
-   already says. A phone shows one line per stage, so it drops that superseded
-   notice only while a second voice status line is actually there to take over:
-   the selector requires that follow-up line, so when it exits (the transcription
-   finished while the Run is still going) the "sent" feedback comes back instead
-   of leaving an empty status area. A recording, failure, retained recording or
-   confirmation keeps its own line and never matches this rule. */
-.app.is-mobile .mobile-page-chat .panel > .voice-status-stack[data-superseded-sent='true']:has(> .voice-recorder-status + .voice-recorder-status) > .voice-recorder-status:first-child { display: none; }
 .app.is-mobile .mobile-page-chat .attachment-tray {
   grid-row: 7;
   grid-column: 1 / -1;

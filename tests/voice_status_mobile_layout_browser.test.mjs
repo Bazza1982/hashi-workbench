@@ -101,8 +101,8 @@ test('phone: every recorder phase stays on its own line while a transcription is
   await page.waitForTimeout(1200);
   await page.keyboard.press(' ');
   await page.waitForFunction(() => window.fixture.sends > 0, null, { timeout: 20000 });
-  await page.waitForFunction(() => /Recording sent/.test(document.querySelectorAll('.voice-recorder-status')[0]?.textContent || ''),
-    null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelectorAll('.voice-recorder-status').length === 1
+    && /transcribing/i.test(document.querySelector('.voice-recorder-status').textContent));
   await page.waitForTimeout(250);
   const frames = await page.evaluate(() => { cancelAnimationFrame(window.__sampleFrame); return window.__statusFrames; });
 
@@ -117,19 +117,16 @@ test('phone: every recorder phase stays on its own line while a transcription is
   assert.ok(frames.every(frame => frame.rects.filter(rect => rect.height > 0).every(rect => rect.top >= (frame.panel?.top ?? rect.top)
     && rect.bottom <= (frame.panel?.bottom ?? rect.bottom) + 0.5)), 'status lines stay inside the chat panel');
 
-  // A phone shows one line per stage: once the same recording is reported by its
-  // transcription line, the superseded "Recording sent." notice is not painted.
   const sent = await readStatuses(page);
   const painted = sent.filter(status => status.visible);
   assert.equal(painted.length, 1, 'the phone paints one line per stage: ' + JSON.stringify(sent));
   assert.match(painted[0].text, /transcribing/i);
   assert.equal(painted[0].row, '6');
   assert.ok(!painted[0].clipped, 'the surviving transcription line is readable');
-  assert.ok(sent.some(status => !status.visible && /Recording sent/.test(status.text)),
-    'the superseded notice stays in the page but takes no line');
+  assert.equal(sent.length, 1, 'no hidden sent notice');
 });
 
-test('phone: the sent notice returns once the transcription ends and the Run keeps going', async t => {
+test('phone: the sent notice stays absent once the transcription ends and the Run keeps going', async t => {
   const browser = await chromium.launch({ headless: true,
     args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   t.after(() => browser.close());
@@ -141,8 +138,8 @@ test('phone: the sent notice returns once the transcription ends and the Run kee
   await page.waitForTimeout(1200);
   await page.keyboard.press(' ');
   await page.waitForFunction(() => window.fixture.sends > 0, null, { timeout: 20000 });
-  await page.waitForFunction(() => /Recording sent/.test(document.querySelectorAll('.voice-recorder-status')[0]?.textContent || ''),
-    null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelectorAll('.voice-recorder-status').length === 1
+    && /transcribing/i.test(document.querySelector('.voice-recorder-status').textContent));
 
   const transcribing = (await readStatuses(page)).filter(status => status.visible);
   assert.equal(transcribing.length, 1, 'one line per stage while transcribing: ' + JSON.stringify(transcribing));
@@ -151,18 +148,9 @@ test('phone: the sent notice returns once the transcription ends and the Run kee
   // The very same recording and the very same in-flight Run: only the
   // transcription step finishes, so the follow-up line leaves the status area.
   fixture.setTranscriptionPending(false);
-  await page.waitForFunction(() => {
-    const painted = [...document.querySelectorAll('.voice-recorder-status')]
-      .filter(element => element.getBoundingClientRect().height > 0 && getComputedStyle(element).display !== 'none');
-    return painted.length === 1 && /Recording sent/.test(painted[0].textContent);
-  }, null, { timeout: 15000 });
-
-  const settled = await readStatuses(page);
-  assert.equal(settled.length, 1, 'the transcription line leaves with its step: ' + JSON.stringify(settled));
-  assert.match(settled[0].text, /Recording sent/);
-  assert.ok(settled[0].visible, 'the sent feedback is painted instead of an empty status area');
-  assert.equal(settled[0].row, '6');
-  assert.ok(!settled[0].clipped, 'the surviving sent line stays readable');
+  await page.locator('.voice-recorder-status').first().waitFor({ state: 'detached' });
+  assert.deepEqual(await readStatuses(page), []);
+  assert.equal(await page.locator('.voice-status-stack').isVisible(), false);
   assert.deepEqual(errors, []);
 });
 
@@ -180,6 +168,7 @@ test('phone: a failed send keeps its retry and delete actions reachable', async 
   await page.waitForFunction(() => /not confirmed|could not/i.test(document.querySelectorAll('.voice-recorder-status')[0]?.textContent || ''),
     null, { timeout: 10000 });
 
+  await page.waitForTimeout(3150);
   const statuses = await readStatuses(page);
   assert.equal(statuses.length, 2, 'failed send and pending transcription are both reported');
   assert.ok(statuses.every(status => status.inStack && !status.clipped) && errors.length === 0);
@@ -229,8 +218,8 @@ test('landscape phone: two status lines still fit the bounded status row', async
 
   await page.keyboard.press(' ');
   await page.waitForFunction(() => window.fixture.sends > 0, null, { timeout: 20000 });
-  await page.waitForFunction(() => /Recording sent/.test(document.querySelectorAll('.voice-recorder-status')[0]?.textContent || ''),
-    null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelectorAll('.voice-recorder-status').length === 1
+    && /transcribing/i.test(document.querySelector('.voice-recorder-status').textContent));
   const statuses = (await readStatuses(page)).filter(status => status.visible);
   assert.equal(statuses.length, 1, 'the transcription line alone reports the recording after it was sent');
   assert.match(statuses[0].text, /transcribing/i);
@@ -274,7 +263,7 @@ test('landscape phone: the single recorder status keeps its actions inside the r
   assert.deepEqual(errors, []);
 });
 
-test('desktop: the status area is unchanged and never overlaps', async t => {
+test('desktop: only the pending line remains after sending', async t => {
   const browser = await chromium.launch({ headless: true,
     args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   t.after(() => browser.close());
@@ -285,20 +274,17 @@ test('desktop: the status area is unchanged and never overlaps', async t => {
   await page.waitForTimeout(1200);
   await page.keyboard.press(' ');
   await page.waitForFunction(() => window.fixture.sends > 0, null, { timeout: 20000 });
-  await page.waitForFunction(() => /Recording sent/.test(document.querySelectorAll('.voice-recorder-status')[0]?.textContent || ''),
-    null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelectorAll('.voice-recorder-status').length === 1
+    && /transcribing/i.test(document.querySelector('.voice-recorder-status').textContent));
   await page.waitForTimeout(250);
   const statuses = await readStatuses(page);
-  assert.equal(statuses.length, 2);
-  assert.ok(statuses[0].bottom <= statuses[1].top + 0.5, 'desktop stacks the two lines: ' + JSON.stringify(statuses));
+  assert.equal(statuses.length, 1);
+  assert.match(statuses[0].text, /transcribing/i);
   assert.ok(statuses.every(status => status.row === 'auto'), 'desktop keeps automatic placement');
 
-  // Desktop never drops the sent notice; once the transcription line exits the
-  // recorder line simply stays alone.
+
   fixture.setTranscriptionPending(false);
   t.after(() => fixture.setTranscriptionPending(true));
-  await page.waitForFunction(() => document.querySelectorAll('.voice-recorder-status').length === 1
-    && /Recording sent/.test(document.querySelector('.voice-recorder-status')?.textContent || ''),
-  null, { timeout: 15000 });
+  await page.locator('.voice-recorder-status').first().waitFor({ state: 'detached' });
   assert.deepEqual(errors, []);
 });
