@@ -32,8 +32,13 @@ function geometry(view, position, collapsed, expandedHeight=360) {
   const maxX = Math.max(inset, view.width - width - inset);
   const composer = mobile && collapsed ? document.querySelector('.telegram-main:not([hidden]) .composer-field')?.getBoundingClientRect() : null;
   const maxY = Math.max(inset, Math.min(view.height - height - inset, composer?.top>0 ? composer.top-view.y-height-8 : Infinity));
-  const x = mobile ? (collapsed ? maxX : 0) : Math.min(maxX, Math.max(inset, position?.x ?? maxX));
-  const y = mobile ? (collapsed ? maxY : 0) : Math.min(maxY, Math.max(inset, position?.y ?? inset));
+  // A minimized phone window docks under the top app bar by default, so the
+  // chat composer below stays usable; once dragged it follows the user, clamped.
+  const defaultY = Math.min(maxY, 64);
+  const x = mobile ? (collapsed ? Math.min(maxX, Math.max(inset, position?.x ?? maxX)) : 0)
+    : Math.min(maxX, Math.max(inset, position?.x ?? maxX));
+  const y = mobile ? (collapsed ? Math.min(maxY, Math.max(inset, position?.y ?? defaultY)) : 0)
+    : Math.min(maxY, Math.max(inset, position?.y ?? inset));
   return { mobile, width, height, x: x + view.x, y: y + view.y, localX: x, localY: y };
 }
 
@@ -95,7 +100,10 @@ export function useLiveCallWindow(panelVisible, {expandedHeight=360}={}) {
   };
   const dragHandle = {
     onPointerDown(event) {
-      if (bounds.mobile || event.button !== 0) return;
+      // The expanded full-screen phone window fills the viewport and stays put;
+      // the minimized phone window is draggable. Touch pointers report button 0,
+      // so only mouse pointers are filtered on the primary button.
+      if ((bounds.mobile && !choice.collapsed) || (event.pointerType === 'mouse' && event.button !== 0)) return;
       event.preventDefault();
       event.currentTarget.focus({ preventScroll: true });
       drag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY,

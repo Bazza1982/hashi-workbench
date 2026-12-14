@@ -62,8 +62,96 @@ export function createCallMedia({ onLevel = () => {}, onCamera = () => {}, speec
   let token=0,segments,stopping=false;
   let speechStartCallback=null,noiseBaseline=.0005;
   let inputLog, inputStats, inputTimer;
-  let echoClassifications=[];
+  let frameMetaQueue=[];
+  let playbackGain=null,probe=null,playbackStartTime=0,playbackArmUntil=0,turnArmStartedAt=null,lastPlaybackEndedAt=null,playbackState=null;
   const playbackEchoGuard=createPlaybackEchoGuard();
+  // Probe mute: during barge-in playback, suspected speech mutes the output to
+  // 0.0 and pauses the source for a 220ms physical settle window. Real speech
+  // confirms with the full pre-roll; if the energy collapses the trigger was
+  // leftover speaker echo, so playback resumes from the paused offset instead
+  // of swallowing the Agent's words.
+  const PROBE_SUSPECT_WINDOW=4,PROBE_SUSPECT_MIN=3,PROBE_RETAIN_FRAMES=12,
+    PROBE_ARM_FIRST_CHUNK_SECONDS=2,PROBE_ARM_CONTINUOUS_SECONDS=.1,PROBE_ARM_GAP_SECONDS=.25,
+    PROBE_SUSPECT_PROBABILITY=.7,PROBE_SETTLE_SECONDS=.22,PROBE_SETTLE_RAMP=.015,
+    PROBE_VERIFY_FRAMES=5,PROBE_CONFIRM_FRAMES=3,PROBE_VALID_PROBABILITY=.5,
+    PROBE_RESUME_RAMP=.04,
+    FALSE_PROBE_WINDOW_MS=6_000,FALSE_PROBE_LIMIT=2,COOLDOWN_MS=4_000,COOLDOWN_PROBABILITY=.8;
+  const probeFacts=()=>({probe_state:!probe?'idle':probe.state==='settle'?'muted':probe.state==='confirmed'?'confirmed':'idle',
+    probe_suspect_frames:probe?.suspectFrames || 0,
+    false_probe_count:inputStats?.falseProbes || 0,
+    probe_cooldown:Boolean(inputStats?.probeCooldownUntil && callNow()<inputStats.probeCooldownUntil)});
+  const setPlaybackGain=(value,ramp=.03)=>{
+    if(!playbackGain)return;
+    const now=context?.currentTime || 0;
+    try{
+      playbackGain.gain.cancelScheduledValues(now);
+      playbackGain.gain.setValueAtTime(playbackGain.gain.value,now);
+      playbackGain.gain.linearRampToValueAtTime(value,now+ramp);
+    }catch{
+      try{playbackGain.gain.value=value;}catch{}
+    }
+  };
+  const pausePlaybackForProbe=()=>{
+    setPlaybackGain(0,PROBE_SETTLE_RAMP);
+    if(!playback || !playbackState)return 0;
+    const now=context?.currentTime || 0;
+    const elapsed=Math.max(0,now-playbackState.startedAt);
+    const offset=Math.min(playbackState.decoded.duration,playbackState.baseOffset+elapsed+PROBE_SETTLE_RAMP);
+    const active=playback;playback=null;
+    // Let the 15ms gain ramp finish before stopping/disconnecting the source
+    // so speakers never click or hard-cut; onended only disconnects cleanly
+    // without resolving play()'s done promise.
+    active.onended=()=>{try{active.disconnect();}catch{}};
+    try{active.stop(now+PROBE_SETTLE_RAMP);}catch{
+      try{active.stop();}catch{}
+      try{active.disconnect();}catch{}
+    }
+    return offset;
+  };
+  const resumeMutedPlayback=pausedOffset=>{
+    const state=playbackState;
+    if(!state || !context || context.state!=='running' || !playbackGain){
+      setPlaybackGain(1,PROBE_RESUME_RAMP);
+      return;
+    }
+    const offset=Math.max(0,Math.min(state.decoded.duration,Number(pausedOffset) || 0));
+    if(offset>=state.decoded.duration-0.02){
+      state.resolveDone?.();
+      return;
+    }
+    const nextSource=context.createBufferSource();
+    nextSource.buffer=state.decoded;
+    nextSource.connect(playbackGain);
+    nextSource.onended=()=>{if(playback===nextSource)state.resolveDone?.();};
+    playback=nextSource;
+    const now=context.currentTime;
+    state.baseOffset=offset;
+    state.startedAt=now;
+    const sampleOffset=Math.min(state.echoReference.length,Math.floor(offset*16_000));
+    playbackEchoGuard.start(state.echoReference.subarray(sampleOffset),now);
+    setPlaybackGain(1,PROBE_RESUME_RAMP);
+    try{nextSource.start(0,offset);}catch{nextSource.start();}
+  };
+  const resetProbe=()=>{probe=null;};
+  const clearPlaybackGain=()=>{try{playbackGain?.disconnect?.();}catch{}playbackGain=null;playbackStartTime=0;playbackArmUntil=0;};
+  const recordFalseProbe=()=>{
+    if(!inputStats)return;
+    inputStats.falseProbes++;
+    const now=callNow();
+    inputStats.falseProbeTimes=(inputStats.falseProbeTimes || []).filter(at=>now-at<FALSE_PROBE_WINDOW_MS);
+    inputStats.falseProbeTimes.push(now);
+    const facts={...deviceFacts(),...summary(),...probeFacts()};
+    const pausedOffset=Number.isFinite(probe?.pausedOffset)?probe.pausedOffset:0;
+    const wasPaused=Boolean(probe?.paused);
+    probe=null;
+    if(wasPaused && playbackState)resumeMutedPlayback(pausedOffset);
+    else if(playbackGain)setPlaybackGain(1,PROBE_RESUME_RAMP);
+    inputLog?.('input.probe_mute_recovered',facts);
+    if(inputStats.falseProbeTimes.length>=FALSE_PROBE_LIMIT){
+      inputStats.probeCooldownUntil=now+COOLDOWN_MS;
+      inputLog?.('input.probe_cooldown',{...deviceFacts(),...summary(),...probeFacts(),cooldown_ms:COOLDOWN_MS});
+    }
+  };
   const audioConstraints={channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true};
   const videoConstraints={width:{ideal:1024},facingMode:'user'};
   const liveVideoTrack = source => source?.getVideoTracks?.().find(track=>track.readyState!=='ended') || null;
@@ -101,25 +189,134 @@ export function createCallMedia({ onLevel = () => {}, onCamera = () => {}, speec
     echo_correlation_max:inputStats.echoCorrelationMax,echo_delay_ms:inputStats.echoDelayMs,
     pcm_gap_ms:callDuration(inputStats.lastFrame),duration_ms:callDuration(inputStats.started),
     mic_session_sequence:inputStats.session,
+    false_probe_count:inputStats.falseProbes,
+    probe_mute_count:inputStats.probeMutes,
   }:{};
   const detector=speechDetectorFactory({onFrame:({audio,probability,token:mine,inference_ms=0,roundtrip_ms=0})=>{
     if(mine!==token || !finishCallback)return;
-    const echo=echoClassifications.shift() || {decision:'unknown',echoOnly:false,correlation:0,delayMs:null};
+    const meta=frameMetaQueue.shift() || {
+      echo:{decision:'unknown',echoOnly:false,correlation:0,delayMs:null},
+      frameRms:0,capturedAt:context?.currentTime || 0,playbackToken:0,
+    };
+    const echo=meta.echo;
+    const frameRms=meta.frameRms;
     const needsBargeDecision=inputStats.mode==='barge_in' && !inputStats.bargeInConfirmed;
-    const suppressForBarge=needsBargeDecision && echo.decision!=='non_echo';
+    const playbackActive=Boolean(playback || playbackState);
+    const stalePlaybackFrame=needsBargeDecision && meta.playbackToken!==playbackToken;
+    const samePlayback=playbackActive && meta.playbackToken===playbackToken;
+    const inTurnArmWindow=needsBargeDecision && turnArmStartedAt!==null && (meta.capturedAt<turnArmStartedAt+PROBE_ARM_FIRST_CHUNK_SECONDS);
+    const inArmWindow=inTurnArmWindow || (needsBargeDecision && samePlayback && (meta.capturedAt<playbackArmUntil));
+    const probeMuted=Boolean(probe && probe.state==='settle');
+    const effectiveEcho=probeMuted?{decision:'unknown',echoOnly:false,correlation:0,delayMs:null}:echo;
+    // With GainNode available, only confirmed pure echo, stale frames from a
+    // prior playback generation, and the turn/chunk arming window are
+    // hard-masked while probe mute verifies ambiguous frames. Without
+    // GainNode, keep the strict non_echo gate.
+    const strictEchoGate=needsBargeDecision && samePlayback && !playbackGain && effectiveEcho.decision!=='non_echo';
+    const suppressForBarge=needsBargeDecision && (stalePlaybackFrame || inArmWindow || effectiveEcho.echoOnly || strictEchoGate);
     const admittedProbability=suppressForBarge?0:probability;
     inputStats.classified++;inputStats.sum+=probability;
     inputStats.min=Math.min(inputStats.min,probability);inputStats.max=Math.max(inputStats.max,probability);
     inputStats.inferenceMax=Math.max(inputStats.inferenceMax,inference_ms);inputStats.roundtripMax=Math.max(inputStats.roundtripMax,roundtrip_ms);
     if(admittedProbability>=.5)inputStats.speechFrames++;
-    if(echo.delayMs!==null){
+    if(effectiveEcho.delayMs!==null){
       inputStats.echoFrames++;
-      inputStats.echoCorrelationMax=Math.max(inputStats.echoCorrelationMax,echo.correlation || 0);
-      inputStats.echoDelayMs=echo.delayMs;
+      inputStats.echoCorrelationMax=Math.max(inputStats.echoCorrelationMax,effectiveEcho.correlation || 0);
+      inputStats.echoDelayMs=effectiveEcho.delayMs;
     }
     if(suppressForBarge)inputStats.bargeGuardSuppressedFrames++;
-    if(needsBargeDecision && echo.decision==='unknown')inputStats.bargeGuardUnknownFrames++;
-    if(suppressForBarge && echo.echoOnly)inputStats.echoSuppressedFrames++;
+    if(needsBargeDecision && effectiveEcho.decision==='unknown')inputStats.bargeGuardUnknownFrames++;
+    if(suppressForBarge && effectiveEcho.echoOnly){
+      inputStats.echoSuppressedFrames++;
+      if(inputStats.echoSuppressedFrames===1)inputLog?.('input.barge_guard_suppressed',{...deviceFacts(),...summary()});
+    }
+    if(needsBargeDecision && inTurnArmWindow && (!samePlayback || !playbackGain)){
+      const liveNoise=segments?.currentNoise?.() ?? noiseBaseline;
+      const floor=Math.max(.0015,Math.min(.15,liveNoise*2));
+      if(!stalePlaybackFrame && !effectiveEcho.echoOnly && probability>=PROBE_SUSPECT_PROBABILITY && frameRms>=floor){
+        inputStats.armSpeechFrames=(inputStats.armSpeechFrames || 0)+1;
+        inputStats.armSpeechGap=0;
+      }else{
+        inputStats.armSpeechGap=(inputStats.armSpeechGap || 0)+1;
+        if(inputStats.armSpeechGap>3)inputStats.armSpeechFrames=0;
+      }
+      const chunks=segments.feed(audio,0,{freezeNoiseForFrame:true});
+      if(chunks)finish(chunks);
+      return;
+    }
+    if(needsBargeDecision && samePlayback && playbackGain){
+      const allowSlowUpdate=!suppressForBarge && effectiveEcho.decision==='non_echo' && probability<.25;
+      const liveNoise=segments?.currentNoise?.() ?? noiseBaseline;
+      const floor=Math.max(.0015,Math.min(.15,liveNoise*2));
+      if(suppressForBarge){
+        inputStats.probeRecentWindow.length=0;
+        if(inArmWindow && !stalePlaybackFrame && !effectiveEcho.echoOnly){
+          // Track continuous suspected speech started before the 2s arm window
+          // expires so confirmFromPreRoll preserves the full opening utterance.
+          if(probability>=PROBE_SUSPECT_PROBABILITY && frameRms>=floor){
+            inputStats.armSpeechFrames=(inputStats.armSpeechFrames || 0)+1;
+            inputStats.armSpeechGap=0;
+          }else{
+            inputStats.armSpeechGap=(inputStats.armSpeechGap || 0)+1;
+            if(inputStats.armSpeechGap>3)inputStats.armSpeechFrames=0;
+          }
+        }else if(!inArmWindow){
+          inputStats.armSpeechFrames=0;inputStats.armSpeechGap=0;
+        }
+        if(probe && probe.state==='settle')recordFalseProbe();
+        const chunks=segments.feed(audio,0,{freezeNoiseForFrame:true});
+        if(chunks)finish(chunks);
+        return;
+      }
+      const cooled=Boolean(inputStats.probeCooldownUntil && callNow()<inputStats.probeCooldownUntil);
+      const suspectProb=cooled?COOLDOWN_PROBABILITY:PROBE_SUSPECT_PROBABILITY;
+      if(!probe){
+        const suspect=probability>=suspectProb && frameRms>=floor;
+        inputStats.probeRecentWindow.push({suspect,rms:frameRms});
+        if(inputStats.probeRecentWindow.length>PROBE_SUSPECT_WINDOW)inputStats.probeRecentWindow.shift();
+        const hits=inputStats.probeRecentWindow.filter(entry=>entry.suspect);
+        if(hits.length>=PROBE_SUSPECT_MIN){
+          const preArmFrames=inputStats.armSpeechFrames || 0;
+          const suspectFrames=inputStats.probeRecentWindow.length+preArmFrames;
+          const baselineRms=hits.reduce((sum,entry)=>sum+entry.rms,0)/hits.length;
+          const muteCompletedAt=(context?.currentTime || meta.capturedAt)+PROBE_SETTLE_RAMP;
+          const pausedOffset=pausePlaybackForProbe();
+          probe={state:'settle',suspectFrames,window:0,bufferedFrames:0,validFrames:0,
+            baselineRms,muteCompletedAt,paused:Boolean(playbackState),pausedOffset};
+          inputStats.probeRecentWindow.length=0;inputStats.armSpeechFrames=0;inputStats.armSpeechGap=0;inputStats.probeMutes++;
+          inputLog?.('input.probe_mute',{...deviceFacts(),...summary(),...probeFacts(),
+            muted_gain:0,settle_ms:Math.round(PROBE_SETTLE_SECONDS*1000),paused_offset_ms:Math.round(pausedOffset*1000)});
+        }
+        const chunks=segments.feed(audio,0,{freezeNoiseForFrame:true,allowSlowUpdate});
+        if(chunks)finish(chunks);
+        return;
+      }
+      if(probe.state==='settle'){
+        // Always buffer into preRoll so the opening syllable is preserved.
+        segments.feed(audio,0,{freezeNoiseForFrame:true});
+        probe.bufferedFrames++;
+        // Ignore acoustic frames captured before the 220ms physical settle
+        // window elapses (old speakerphone echo still in flight).
+        if(meta.capturedAt<probe.muteCompletedAt+PROBE_SETTLE_SECONDS)return;
+        probe.window++;
+        // Speaker is physically silent after settle: sustained VAD + dynamic
+        // noise floor is the primary confirmation gate (no hard ratio veto
+        // against pre-mute speakerphone echo energy).
+        if(probability>=PROBE_VALID_PROBABILITY && frameRms>=floor){
+          probe.validFrames++;
+        }
+        const remaining=PROBE_VERIFY_FRAMES-probe.window;
+        if(probe.validFrames>=PROBE_CONFIRM_FRAMES){
+          const keepFrames=PROBE_RETAIN_FRAMES+probe.suspectFrames+probe.bufferedFrames;
+          probe.state='confirmed';
+          inputLog?.('input.probe_mute_confirmed',{...deviceFacts(),...summary(),...probeFacts()});
+          segments.confirmFromPreRoll(keepFrames);
+        }else if(probe.validFrames+remaining<PROBE_CONFIRM_FRAMES || probe.window>=PROBE_VERIFY_FRAMES){
+          recordFalseProbe();
+        }
+        return;
+      }
+    }
     const chunks=segments.feed(audio,admittedProbability,{freezeNoiseForFrame:suppressForBarge});
     if(chunks)finish(chunks);
   },onError:(error,mine)=>{
@@ -131,7 +328,14 @@ export function createCallMedia({ onLevel = () => {}, onCamera = () => {}, speec
     if(activeAudioLease || finishCallback)inputLog?.('input.stopped',{reason,...deviceFacts(),...summary()});
     clearInterval(inputTimer);inputTimer=null;
     token++; node?.disconnect(); input?.disconnect(); node = input = null;
-    echoClassifications=[];
+    if(probe && probe.state==='settle'){
+      const pausedOffset=Number.isFinite(probe.pausedOffset)?probe.pausedOffset:0;
+      const wasPaused=Boolean(probe.paused);
+      probe=null;
+      if(wasPaused && playbackState)resumeMutedPlayback(pausedOffset);
+      else if(playbackGain)setPlaybackGain(1,PROBE_RESUME_RAMP);
+    }
+    frameMetaQueue=[];probe=null;turnArmStartedAt=null;
     const lease=activeAudioLease;activeAudioLease=null;
     const captured=lease?.stream;
     captured?.getAudioTracks().forEach(t=>{t.onended=t.onmute=t.onunmute=null;});
@@ -154,8 +358,17 @@ export function createCallMedia({ onLevel = () => {}, onCamera = () => {}, speec
   const stopPlayback = (reason='controller_stop',{preserveEchoTail=false}={}) => {
     playbackToken++;
     if(!preserveEchoTail)playbackEchoGuard.stop();
-    if(playback)diagnostics.capture()('playback.stopped',{reason,...deviceFacts()});
+    if(playback || playbackState){
+      diagnostics.capture()('playback.stopped',{reason,...deviceFacts()});
+      lastPlaybackEndedAt=context?.currentTime || 0;
+    }
+    if(reason!=='completed' && reason!=='playback_replace')turnArmStartedAt=null;
+    const resolvePending=playbackState?.resolveDone;
+    playbackState=null;
     if(playback){const ended=playback.onended;playback.onended=null;try{playback.stop();}catch{}playback.disconnect();playback=null;ended?.();}
+    resolvePending?.();
+    clearPlaybackGain();
+    resetProbe();
   };
   const stopCamera = (reason='controller_stop') => { if(camera)diagnostics.capture()('camera.stopped',{reason,...deviceFacts()});cameraToken++;cameraOpen=null;camera?.getTracks().forEach(t => t.stop()); camera=null; cameraFacing='user'; if(cameraVideo){cameraVideo.pause();cameraVideo.srcObject=null;cameraVideo=null;} onCamera(null); };
   const prepare = () => {
@@ -401,16 +614,20 @@ export function createCallMedia({ onLevel = () => {}, onCamera = () => {}, speec
         input=context.createMediaStreamSource(captured);
         node=new AudioWorkletNode(context, 'hashi-call-pcm');
         input.connect(node); node.connect(context.destination); // Processor emits silence.
-        inputStats={frames:0,samples:0,square:0,peak:0,frameRmsPeak:0,clipped:0,
+        inputStats={frames:0,samples:0,square:0,peak:0,frameRmsPeak:0,clipped:0,frameRms:0,
           speechFrames:0,classified:0,min:1,max:0,sum:0,inferenceMax:0,roundtripMax:0,
           echoFrames:0,echoSuppressedFrames:0,echoCorrelationMax:0,echoDelayMs:null,
           bargeGuardSuppressedFrames:0,bargeGuardUnknownFrames:0,
+          falseProbes:0,probeRecentWindow:[],probeMutes:0,armSpeechFrames:0,armSpeechGap:0,falseProbeTimes:[],
+          probeCooldownUntil:0,
           mode,bargeInConfirmed:false,started:callNow(),lastFrame:callNow(),session:lease.id};
         segments=createSpeechSegments({
           initialNoise:noiseBaseline,
+          // Frozen while playback runs; adaptive tracking resumes between turns
+          // and slowly during quiet playback pauses.
           freezeNoise:mode==='barge_in',
-          onNoise:value=>{if(mode==='listen')noiseBaseline=value;},
-          preRollFrames:mode==='barge_in'?12:8,
+          onNoise:value=>{noiseBaseline=value;},
+          preRollFrames:mode==='barge_in'?96:8,
           onsetFrames:mode==='barge_in'?8:3,
           startProbability:mode==='barge_in'?.72:.5,
           continueProbability:mode==='barge_in'?.45:.35,
@@ -419,7 +636,8 @@ export function createCallMedia({ onLevel = () => {}, onCamera = () => {}, speec
           onSpeechStart:()=>{
             if(mode!=='barge_in' || mine!==token || !speechStartCallback)return;
             inputStats.bargeInConfirmed=true;
-            log('input.barge_in_confirmed',{...deviceFacts(),...summary(),noise_baseline_ratio:noiseBaseline});
+            resetProbe();
+            log('input.barge_in_confirmed',{...deviceFacts(),...summary(),...probeFacts(),noise_baseline_ratio:noiseBaseline});
             const notify=speechStartCallback;speechStartCallback=null;notify();
           },
         });finishCallback=callback;detector.start(mine);
@@ -434,10 +652,16 @@ export function createCallMedia({ onLevel = () => {}, onCamera = () => {}, speec
           let square=0; for (const v of data) {square += v*v;inputStats.peak=Math.max(inputStats.peak,Math.abs(v));if(Math.abs(v)>=.99)inputStats.clipped++;}
           const frameRms=Math.sqrt(square/data.length);
           inputStats.frames++;inputStats.samples+=data.length;inputStats.square+=square;inputStats.lastFrame=callNow();
+          inputStats.frameRms=frameRms;
           inputStats.frameRmsPeak=Math.max(inputStats.frameRmsPeak,frameRms);
           if(inputStats.frames===1)log('input.pcm_started',{duration_ms:callDuration(started),...deviceFacts()});
           onLevel(frameRms);
-          echoClassifications.push(playbackEchoGuard.classify(data,context.currentTime));
+          // Classify against the reference and capture frame timing/RMS/playback
+          // generation at capture time so async detector callbacks never evaluate
+          // against stale state.
+          const capturedAt=context.currentTime;
+          const classification=playbackEchoGuard.classify(data,capturedAt);
+          frameMetaQueue.push({echo:classification,frameRms,capturedAt,playbackToken});
           detector.process(data,mine);
         };
         const trackFacts=t=>({track_type:t.kind || 'audio',track_state:t.readyState || 'unknown',
@@ -472,7 +696,7 @@ export function createCallMedia({ onLevel = () => {}, onCamera = () => {}, speec
       if (value.length > 699052) throw new Error('call_image_too_large');
       return { image_b64:value, captured_at:new Date().toISOString() };
     },
-    async play(asset,onStarted=()=>{}) {
+    async play(asset,onStarted=()=>{},{turnFirstChunk=false,continuous=false}={}) {
       const log=diagnostics.capture(),started=callNow();
       stopPlayback('playback_replace');
       const mine=playbackToken;
@@ -485,12 +709,30 @@ export function createCallMedia({ onLevel = () => {}, onCamera = () => {}, speec
       if(mine!==playbackToken)return;
       if(context.state!=='running' || !decoded.duration)throw new Error('call_playback_blocked');
       const echoReference=audioBufferToMono16k(decoded);
-      const source=context.createBufferSource();source.buffer=decoded;source.connect(context.destination);playback=source;
-      const done=new Promise(resolve=>{source.onended=resolve;});
+      const source=context.createBufferSource();source.buffer=decoded;
+      // Route playback through a gain node so probe mute can silence the
+      // output instead of stopping it. Older contexts without createGain keep
+      // the direct connection.
+      if(typeof context.createGain==='function'){
+        playbackGain=context.createGain();playbackGain.gain.value=1;
+        source.connect(playbackGain);playbackGain.connect(context.destination);
+      }else source.connect(context.destination);
+      let resolveDone;
+      const done=new Promise(resolve=>{resolveDone=resolve;});
+      source.onended=()=>{if(playback===source)resolveDone();};
+      playback=source;
       try {
-        playbackEchoGuard.start(echoReference,context.currentTime);
+        playbackStartTime=context.currentTime;
+        if(turnFirstChunk)turnArmStartedAt=playbackStartTime;
+        const isContinuous=Boolean(continuous) && lastPlaybackEndedAt!==null && (playbackStartTime-lastPlaybackEndedAt)<.25;
+        const chunkArmUntil=playbackStartTime+(isContinuous?PROBE_ARM_CONTINUOUS_SECONDS:PROBE_ARM_GAP_SECONDS);
+        const turnArmUntil=turnArmStartedAt!==null?turnArmStartedAt+PROBE_ARM_FIRST_CHUNK_SECONDS:0;
+        playbackArmUntil=Math.max(turnArmUntil,chunkArmUntil);
+        playbackState={decoded,echoReference,baseOffset:0,startedAt:playbackStartTime,resolveDone};
+        playbackEchoGuard.start(echoReference,playbackStartTime);
         source.start();
-        log('playback.started',{duration_ms:callDuration(started),audio_duration_ms:Math.round(decoded.duration*1000),...deviceFacts()});
+        log('playback.started',{duration_ms:callDuration(started),audio_duration_ms:Math.round(decoded.duration*1000),
+          arm_delay_ms:Math.round(Math.max(0,playbackArmUntil-playbackStartTime)*1000),...deviceFacts()});
         onStarted();await done;
       }
       finally {if(mine===playbackToken){log('playback.completed',{duration_ms:callDuration(started)});stopPlayback('completed',{preserveEchoTail:true});}}
