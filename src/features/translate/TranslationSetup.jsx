@@ -8,7 +8,7 @@ import './translate.css';
 
 /** Direction choices and writes come from the existing /translate command owner. */
 export default function TranslationSetup({scope,language='en',canStart=false,onStart,onClose,onOpenSetup=null}) {
-  const t=translateText(language),titleId=useId(),descriptionId=useId();
+  const t=translateText(language),titleId=useId();
   const dialog=useRef(null),inFlight=useRef(null),lifetime=useRef(null);
   const [menu,setMenu]=useState(null),[pending,setPending]=useState(false),[failed,setFailed]=useState(false);
   const [expired,setExpired]=useState(false),[starting,setStarting]=useState(false),[startFailed,setStartFailed]=useState(false);
@@ -56,7 +56,7 @@ export default function TranslationSetup({scope,language='en',canStart=false,onS
     } catch {if(!lifetime.current?.signal.aborted)setStartFailed(true);}
     finally {if(inFlight.current===owner)inFlight.current=null;if(!owner?.signal.aborted)setStarting(false);}
   };
-  return <dialog ref={dialog} className="translation-setup" aria-labelledby={titleId} aria-describedby={descriptionId}
+  return <dialog ref={dialog} className="translation-setup" aria-labelledby={titleId}
     onCancel={event=>{event.preventDefault();onClose?.();}}>
     <header><TranslationIcon/><h2 id={titleId}>{t.title}</h2></header>
     <section aria-label={t.direction} aria-busy={pending}>
