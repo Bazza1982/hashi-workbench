@@ -1465,10 +1465,6 @@
 }
 
 .composer-expand-toggle {
-  position: absolute;
-  z-index: 1;
-  inset-block-start: var(--ui-space-1);
-  inset-inline-end: var(--ui-space-1);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2415,4 +2411,91 @@
 
 .panel.composer-expanded .controls-row {
   flex-wrap: wrap;
+}
+
+
+/* --- Composer capsule + expanded editor (R2 visual pass) ---------------
+   The full-screen toggle is a real flex child, never an overlay: the
+   collapsed bar is one row, and the expanded editor is a vertical
+   three-section layout (head / field / tools). */
+.composer-expand-toggle {
+  position: static;
+  inset: auto;
+  flex: 0 0 auto;
+}
+
+.panel:not(.composer-expanded) .composer-field {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  min-height: 44px;
+  border-radius: 22px;
+}
+
+.panel:not(.composer-expanded) .composer-field textarea {
+  min-height: 0;
+  padding-block: 0;
+  align-self: stretch;
+}
+
+.panel:not(.composer-expanded) .controls-row {
+  flex-wrap: nowrap;
+}
+
+.panel.composer-expanded .composer-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.panel.composer-expanded .composer-expanded-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  width: 100%;
+}
+
+.panel.composer-expanded .composer-expanded-meta {
+  margin-inline-start: auto;
+}
+
+@media (max-width: 760px) {
+  .panel:not(.composer-expanded) .composer-field {
+    min-height: 40px;
+    border-radius: 20px;
+  }
+
+  .panel.composer-expanded .composer-field {
+    min-height: 0;
+  }
+
+  .panel.composer-expanded .composer-expanded-head {
+    flex-wrap: wrap;
+  }
+}
+
+@media (min-width: 761px) {
+  .panel.composer-expanded .composer-field {
+    min-height: 340px;
+  }
+}
+
+
+/* expanded editor really gets a height */
+.panel.composer-expanded .composer-field {
+  height: clamp(320px, 52vh, 480px);
+}
+
+.panel.composer-expanded .composer-field textarea {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+
+@media (max-width: 760px) {
+  .panel.composer-expanded .composer-field {
+    height: 68vh;
+  }
 }

@@ -3394,7 +3394,7 @@ export function AgentPanel({
         <textarea
           data-testid="composer-input"
           ref={composerIme.attach}
-          rows={mobileComposer ? 1 : undefined}
+          rows={1}
           enterKeyHint={mobileComposer ? 'enter' : undefined}
           autoCorrect="on"
           autoCapitalize="sentences"
@@ -3432,7 +3432,7 @@ export function AgentPanel({
           }}
           onPaste={onPaste}
           aria-busy={requestCancelling || undefined}
-          placeholder={mobileComposer ? composerPlaceholder : ui.placeholder.replace('{name}', displayName)}
+          placeholder={composerPlaceholder || ui.messageShort || ui.messagePlaceholder || 'Message…'}
         />
         {composerExpanded && input ? (
           <button
@@ -3478,7 +3478,7 @@ export function AgentPanel({
           aria-label={composerExpansionLabel}
           title={composerExpansionLabel}
           aria-pressed={composerExpanded}
-          hidden={!composerExpansionVisible}
+          hidden={!composerExpansionVisible || composerExpanded}
           disabled={draftReadOnly}
           onClick={() => {
             if (draftReadOnly) return;
@@ -3505,7 +3505,7 @@ export function AgentPanel({
           }}
         />
         <div className="spacer" />
-        {composerExpanded ? (
+        {!draftReadOnly ? (
         <AttachmentMenu
           disabled={draftReadOnly || requestCancelling || attachmentPending}
           nativePaths={nativePaths}

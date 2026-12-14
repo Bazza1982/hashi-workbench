@@ -105,3 +105,32 @@ test('chromium: phone keeps the same four controls and never overflows', async t
   await expect(page.locator('#root textarea').first()).toHaveValue('手机上也能写长句');
   assert.deepEqual(errors, []);
 });
+
+
+test('chromium: expanding really grows the editor without overlapping chrome', async t => {
+  const { page, errors } = await open(t, { width: 1280, height: 900 });
+  const field = page.locator('#root .composer-field').first();
+  const box = () => page.locator('#root textarea').first().boundingBox();
+
+  const collapsed = await box();
+  await toggle(page).click();
+  await expect(page.locator('#root .composer-expanded-head')).toBeVisible();
+  const expanded = await box();
+
+  assert.ok(expanded.height > collapsed.height * 2,
+    `expanded textarea ${expanded.height}px is not clearly taller than collapsed ${collapsed.height}px`);
+
+  const head = await page.locator('#root .composer-expanded-head').boundingBox();
+  assert.ok(head.y + head.height <= expanded.y + 1,
+    `head bottom ${head.y + head.height} overlaps the editor top ${expanded.y}`);
+
+  const tools = await page.locator('#root .controls-row').first().boundingBox();
+  assert.ok(tools.y >= expanded.y + expanded.height - 1,
+    `tool row top ${tools.y} overlaps the editor bottom ${expanded.y + expanded.height}`);
+
+  const fieldBox = await field.boundingBox();
+  assert.ok(fieldBox.height >= expanded.height,
+    'the expanded field must contain the editor');
+
+  assert.deepEqual(errors, []);
+});
