@@ -6,12 +6,16 @@ export default function ComposerIcon({ name }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2.5"
+      strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
       focusable="false"
     >
+      {name === 'check' ? <path d="m4 12 5 5L20 6" /> : null}
+      {name === 'clip' ? <path d="m21 11-9 9a6 6 0 0 1-8-9l8-8a4 4 0 0 1 6 6l-8 8a2 2 0 0 1-3-3l7-7" /> : null}
+      {name === 'image' ? <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="9" r="1.5" /><path d="m3 17 5-5 4 4 4-5 5 5" /></> : null}
+      {name === 'trash' ? <path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7" /> : null}
       {name === 'attach' ? <path d="M12 5v14M5 12h14" /> : null}
       {name === 'send' ? <path d="M12 19V5m-6 6 6-6 6 6" /> : null}
       {name === 'stop' ? <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none" /> : null}
