@@ -63,3 +63,26 @@ export function buildHashiAuthHeaders({
     'X-Hashi-From-Instance': sender,
   };
 }
+
+/** Verify Remote's nonce-bound JSON response and return its application payload. */
+export function readHashiSignedJson(text, { sharedToken, nonce }) {
+  // Python signs sorted, compact JSON. Preserve its numeric literals (for
+  // example 1.0 in a route timestamp), which a JS number would round-trip as 1.
+  const signed = JSON.parse(text, (_key, value, context) => (
+    typeof value === 'number' ? JSON.rawJSON(context.source) : value
+  ));
+  if (!signed || Array.isArray(signed) || typeof signed !== 'object') return null;
+  const { response_auth: proof, ...payload } = signed;
+  if (proof?.scheme !== 'hashi-shared-response-v1' || proof.request_nonce !== nonce
+      || typeof proof.digest !== 'string' || !/^[a-f0-9]{64}$/u.test(proof.digest)) return null;
+
+  function canonical(value) {
+    if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+    if (!value || typeof value !== 'object' || JSON.isRawJSON(value)) return JSON.stringify(value);
+    return '{' + Object.keys(value).sort()
+      .map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}';
+  }
+
+  const expected = crypto.createHmac('sha256', sharedToken).update(nonce + '\n' + canonical(payload)).digest();
+  return crypto.timingSafeEqual(expected, Buffer.from(proof.digest, 'hex')) ? JSON.parse(text) : null;
+}

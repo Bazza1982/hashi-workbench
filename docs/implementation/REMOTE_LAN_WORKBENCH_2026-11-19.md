@@ -123,3 +123,21 @@ If evidence unavailable, state “not verified” and keep Draft. There is **no*
 - Rollback consists of removing optional UI projection/buttons and leaving existing registry routes and old HASHI compatibility intact; do not delete manually saved peer entries as “cleanup”.
 
 **Success is a diagnostic panel that tells the truth at essentially the same idle power, background work and responsiveness as before.**
+## Cross-device status in the Remote diagnostics panel
+
+The existing desktop diagnostics entry and mobile Settings panel display
+authenticated phase 2-A observations for saved, monitored peers. Workbench
+reads the local Remote's signed `GET /exchange/connectivity/status` through a
+configured loopback connection. It uses the existing system refresh cadence
+while the panel is visible. The read neither runs the deep diagnostic nor
+requests remediation.
+
+A direct connection requires verified evidence in both directions. Workbench
+shows an Exchange relay only when the upstream peer route projection explicitly
+reports a healthy relay. A version 1 route of `none` or a degraded active route
+appears as disconnected or degraded, even if prior direct probes succeeded.
+A relay awaiting a stable direct route shows the switch-back stage. A one-way
+fault shows the failed direction and names
+a device only when Remote supplies that attribution. Recovery labels reflect
+Remote's own stages and its recheck result. Older or unavailable coordinators
+leave the existing diagnostics view in place.

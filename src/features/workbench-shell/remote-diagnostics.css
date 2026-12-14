@@ -206,3 +206,14 @@
     max-height: 60vh;
   }
 }
+
+.hashi-peer-detail {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.65rem;
+  border-inline-start: 2px solid var(--ui-border-normal);
+  background: var(--ui-surface-subtle);
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
