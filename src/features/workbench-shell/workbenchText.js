@@ -817,10 +817,26 @@ const CHAT_REQUEST_CONTROL_TEXT = Object.freeze({
 });
 
 const COMPOSER_EXPANSION_TEXT = Object.freeze({
-  en: { expandComposer: 'Expand editor', collapseComposer: 'Collapse editor' },
-  ja: { expandComposer: '入力欄を拡大', collapseComposer: '入力欄を戻す' },
-  zh: { expandComposer: '展开输入框', collapseComposer: '收起输入框' },
-  'zh-tw': { expandComposer: '展開輸入框', collapseComposer: '收起輸入框' },
+  en: {
+    composerPreviewFailed: 'Cannot preview this PDF.',
+    editMessage: 'Edit message', charactersShort: 'chars', addComposerImage: 'Add image',
+    expandComposer: 'Expand editor', collapseComposer: 'Collapse editor',
+  },
+  ja: {
+    composerPreviewFailed: 'この PDF をプレビューできません。',
+    editMessage: 'メッセージを編集', charactersShort: '文字', addComposerImage: '画像を追加',
+    expandComposer: '入力欄を拡大', collapseComposer: '入力欄を戻す',
+  },
+  zh: {
+    composerPreviewFailed: '无法预览此 PDF。',
+    editMessage: '编辑消息', charactersShort: '字', addComposerImage: '添加图片',
+    expandComposer: '展开输入框', collapseComposer: '收起输入框',
+  },
+  'zh-tw': {
+    composerPreviewFailed: '無法預覽此 PDF。',
+    editMessage: '編輯訊息', charactersShort: '字', addComposerImage: '新增圖片',
+    expandComposer: '展開輸入框', collapseComposer: '收起輸入框',
+  },
 });
 
 const USER_MESSAGE_COLLAPSE_TEXT = Object.freeze({

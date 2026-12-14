@@ -1955,6 +1955,8 @@ export function AgentPanel({
   // A typed turn (or attachment) queues while the Agent works; a take in progress
   // keeps its own control; only when there is nothing else to send does the stop
   // button take the single action slot.
+  const draftProblem = (draftPersistenceError || draftSyncState.syncStatus === 'offline')
+    ? (draftPersistenceError ? draftText.draftSaveFailed : draftText.draftOffline) : '';
   const composerHasTurn = Boolean(input.trim()) || attachments.length > 0;
   const composerVoiceReady = Boolean(!historyReadOnly && onSendVoice && !voiceInputBlocked);
   // The microphone stays the entry point even while the Agent works; the stop
@@ -2420,9 +2422,12 @@ export function AgentPanel({
 
   const selectAttachments = (kind) => {
     setSendError(null);
-    if (kind === 'upload') {
+    if (kind === 'upload' || kind === 'image') {
       setAttachmentError(false);
-      fileInputRef.current?.click();
+      const picker = fileInputRef.current;
+      if (!picker) return;
+      picker.accept = kind === 'image' ? 'image/*' : '';
+      picker.click();
       return;
     }
     if (!nativePaths) {
@@ -3291,22 +3296,10 @@ export function AgentPanel({
       {queueNotice.visible ? <div className="runtime-apply-status chat-queue-notice" role="status">
         {draftText[queueTextKey]}
       </div> : null}
-      {!draftReadOnly && !!attachments.length && (
-        <AttachmentTray
-          attachments={attachments}
-          ui={ui}
-          hint={attachments.some((attachment) => attachment.type === 'path' || attachment.type === 'local')
-            ? draftText.draftAttachmentsLocal
-            : ''}
-          onRemove={removeAttachment}
-          onOpen={(index, opener) => {
-            setDraftPreviewOpener(opener || null);
-            setDraftPreviewIndex(index);
-          }}
-        />
-      )}
-      {draftPreviewIndex !== null && attachments[draftPreviewIndex] ? (
+      {transcriptVisible && !draftReadOnly && draftPreviewIndex !== null && attachments[draftPreviewIndex] ? (
         <AttachmentLightbox
+          draftScope={draftScope}
+          locale={language}
           attachments={attachments}
           index={draftPreviewIndex}
           opener={draftPreviewOpener}
@@ -3337,12 +3330,12 @@ export function AgentPanel({
         locale={ui.chatMessageLocale} onClear={clearSelectedQuotedReply}
         className="composer-quoted-reply" /> : null}
 
-      {!draftReadOnly && (input || attachments.length) && (draftPersistenceError || draftSyncState.syncStatus === 'offline') ? (
+      {!draftReadOnly && !composerExpanded && (input || attachments.length) && draftProblem ? (
         <span
           className="composer-draft-status"
           role={draftPersistenceError ? 'alert' : 'status'}
         >
-          {draftPersistenceError ? draftText.draftSaveFailed : draftText.draftOffline}
+          {draftProblem}
         </span>
       ) : null}
 
@@ -3391,58 +3384,19 @@ export function AgentPanel({
         }}
       /> : null}
 
-      <div hidden={draftReadOnly} className={`composer-field${composerExpansionVisible ? ' has-expand-toggle' : ''}${input || canUndoClear ? ' has-clear-toggle' : ''}`}>
-        <CallEntryNote text={callEntryNote} />
+      <div hidden={draftReadOnly} className={simpleMode ? 'simple-composer-layout' : 'composer-layout'}>
         {composerExpanded ? (
           <div className="composer-expanded-head">
-            <strong className="composer-expanded-title">{`${ui.editMessage || '编辑消息'} · ${agent.name || agent.id}`}</strong>
-            <span className="composer-expanded-meta">{`${input.length} ${ui.charactersShort || '字'}`}</span>
-            <span
-          className={'composer-expanded-saved'
-            + (draftPersistenceError ? ' is-error' : '')}
-          role={draftPersistenceError ? 'alert' : undefined}
-        >{draftPersistenceError ? draftText.draftSaveFailed
-          : draftSyncState.syncStatus === 'offline' ? draftText.draftOffline
-          : (ui.draftAutoSaved || '草稿已自动保存')}</span>
-            <span className="composer-expanded-actions">
-        {composerExpanded && input ? (
-          <button
-            type="button" className="composer-clear-toggle" data-ui-variant="quiet"
-            disabled={draftReadOnly || requestCancelling}
-            aria-label={draftText.draftClear} title={draftText.draftClear}
-            onMouseDown={keepMobileComposerFocus}
-            onClick={() => {
-              if (draftReadOnly) return;
-              if (!inputRef.current) return;
-              const text = composerIme.unconfirmed ? composerIme.confirmedText : inputRef.current;
-              const node = composerRef.current;
-              if (node) node.value = '';
-              if (composerIme.active || composerIme.unconfirmed) {
-                composerIme.finish(true, false, false);
-                composerIme.confirmEdit();
-              }
-              setClearedDraft(text ? { draftKey, text } : null);
-              diagnoseIme(composerRef.current, 'explicit_clear_or_send', 'applied', composerIme.describe(composerRef.current));
-              placeDraftCaretRef.current = true;
-              commitComposerSnapshot('', attachmentsRef.current, { localEdit: true, persist: true });
-            }}
-          ><ComposerIcon name="clear" /></button>
-        ) : composerExpanded && canUndoClear ? (
-          <button
-            type="button" className="composer-clear-toggle" data-ui-variant="quiet"
-            disabled={draftReadOnly || requestCancelling}
-            aria-label={draftText.draftUndo} title={draftText.draftUndo}
-            onMouseDown={keepMobileComposerFocus}
-            onClick={() => {
-              if (draftReadOnly || inputRef.current || clearedDraft?.draftKey !== draftKey) return;
-              diagnoseIme(composerRef.current, 'explicit_clear_or_send', 'applied', composerIme.describe(composerRef.current));
-              placeDraftCaretRef.current = true;
-              commitComposerSnapshot(clearedDraft.text, attachmentsRef.current, { localEdit: true, persist: true });
-              setClearedDraft(null);
-            }}
-          ><ComposerIcon name="undo" /></button>
-        ) : null}
-            </span>
+            <strong className="composer-expanded-title">{ui.editMessage}</strong>
+            {composerHasTurn && (draftProblem || draftSyncState.syncStatus === 'saved') && (
+              <span
+                className={`composer-expanded-saved${draftProblem ? ' composer-draft-status' : ''}`}
+                role={draftPersistenceError ? 'alert' : 'status'}
+              >
+                {!draftProblem && <ComposerIcon name="check" />}
+                {draftProblem || draftText.draftSaved}
+              </span>
+            )}
             <button
               type="button"
               className="composer-expanded-collapse"
@@ -3458,151 +3412,126 @@ export function AgentPanel({
             </button>
           </div>
         ) : null}
-        <textarea
-          data-testid="composer-input"
-          ref={composerIme.attach}
-          rows={1}
-          enterKeyHint={mobileComposer ? 'enter' : undefined}
-          autoCorrect="on"
-          autoCapitalize="sentences"
-          spellCheck={true}
-          aria-label={mobileComposer ? composerPlaceholder : undefined}
-          readOnly={draftReadOnly}
-          onChange={(e) => {
-            // A released composition's trailing input is left unsupervised: it
-            // must not confirm or journal the unselected Pinyin it carries.
-            if (composerIme.change(e) || composerIme.active) return;
-            const native = e.nativeEvent;
-            if (native?.inputType === 'insertText' && typeof native.data === 'string' && native.data.length) {
-              diagnoseIme(e.target, 'plain_insert', 'observed', { ...composerIme.describe(e.target), chars: native.data.length });
-            }
-            commitComposerSnapshot(e.target.value, attachmentsRef.current, { localEdit: true });
-          }}
-          onKeyDown={onKeyDown}
-          onCompositionStart={composerIme.start}
-          onCompositionUpdate={composerIme.update}
-          onCompositionEnd={(event) => {
-            lastCompositionEndTimeRef.current = Date.now();
-            composerIme.end(event);
-          }}
-          onFocus={(event) => {
-            // A press that never became a click must not keep holding drafts back.
-            sendPressRef.current = false;
-            composerIme.focus(event);
-          }}
-          onBlur={(event) => {
-            composerIme.blur(event);
-            // The field no longer owns the keyboard: a held draft may land now.
-            // A press heading for Send is the exception: it must submit the text
-            // the person is looking at, so the draft waits for the send.
-            if (!sendPressRef.current) applyPendingRemoteDraft();
-          }}
-          onPaste={onPaste}
-          aria-busy={requestCancelling || undefined}
-          placeholder={composerPlaceholder || ui.messageShort || ui.messagePlaceholder || 'Message…'}
-        />
-        <button
-          type="button"
-          className="composer-expand-toggle"
-          data-ui-variant="quiet"
-          aria-label={composerExpansionLabel}
-          title={composerExpansionLabel}
-          aria-pressed={composerExpanded}
-          hidden={!composerExpansionVisible || composerExpanded}
-          disabled={draftReadOnly}
-          onClick={() => {
-            if (draftReadOnly) return;
-            diagnoseIme(composerRef.current, 'expand_toggle', 'applied', composerIme.describe(composerRef.current));
-            setComposerExpanded((expanded) => !expanded);
-            composerRef.current?.focus({ preventScroll: true });
-          }}
-        >
-          <ComposerIcon name={composerExpanded ? 'collapse' : 'expand'} />
-        </button>
-      </div>
-      {draftReadOnly ? <div className="chat-original-readonly-note" role="status">{quoteUi.contextNote}</div> : null}
-
-      {!draftReadOnly ? <div className="controls-row">
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          style={{ display: 'none' }}
-          onChange={(e) => {
-            if (sendError) setSendError(null);
-            void updateAttachments(Array.from(e.target.files || []));
-            e.target.value = '';
-          }}
-        />
-        <div className="spacer" />
-        {!draftReadOnly ? (
-        <AttachmentMenu
-          disabled={draftReadOnly || requestCancelling || attachmentPending}
-          nativePaths={nativePaths}
-          onOpen={retryPathPolicyIfTransient}
-          onCommands={!historyReadOnly ? () => setCommandPickerOpen(true) : null}
-          onCommandPanel={!historyReadOnly ? () => setCommandPanelOpen(true) : null}
-          commandPanelLabel={commandPanelText.commandPanelOpen}
-          onStartRecording={!historyReadOnly && onSendVoice ? voice.start : null}
-          recordingAvailable={voiceEnabled && voice.supported && !historyReadOnly && !voiceBusy}
-          recordingLabel={getVoiceText(ui.chatMessageLocale).startRecording}
-          onSelect={selectAttachments}
-          onStartLiveCall={!historyReadOnly && liveCall ? ()=>openCallEntry('phone',liveCall.startCall) : null}
-          liveCallAvailable={Boolean(!historyReadOnly && (liveCall?.phoneActive || (liveCall?.canStart && !voiceBusy)))}
-          liveCallLabel={liveCall?.phoneActive ? phoneCallText.returnCall : phoneCallText.startVoice}
-          onStartTranslation={!historyReadOnly && liveCall ? ()=>openCallEntry('translate',liveCall.openTranslation) : null}
-          translationAvailable={Boolean(!historyReadOnly && (liveCall?.translationActive || (liveCall?.canStartTranslation && !voiceBusy)))}
-          translationLabel={liveCall?.translationActive ? translateText(ui.chatMessageLocale).returnCall : translateText(ui.chatMessageLocale).start}
-          onStartVideoCall={!historyReadOnly && liveCall ? ()=>openCallEntry('call',liveCall.startDirectCall) : null}
-          videoCallAvailable={Boolean(!historyReadOnly && (liveCall?.directActive || (liveCall?.canStartDirect && !voiceBusy)))}
-          videoCallLabel={liveCall?.directActive ? directCallText.restore : directCallText.startVideo}
-          ui={ui}
-          mobileComposer={mobileComposer}
-          simple={simpleMode}
-        />
-        ) : null}
-        {simpleMode ? <>
-          {composerSimpleStopSlot ? (
+        <div className="composer-well">
+          {!draftReadOnly && !!attachments.length && (
+            <AttachmentTray
+              attachments={attachments}
+              details={!simpleMode}
+              ui={ui}
+              hint={attachments.some((attachment) => attachment.type === 'path' || attachment.type === 'local')
+                ? draftText.draftAttachmentsLocal
+                : ''}
+              onRemove={removeAttachment}
+              onOpen={(index, opener) => {
+                setDraftPreviewOpener(opener || null);
+                setDraftPreviewIndex(index);
+              }}
+            />
+          )}
+          <div hidden={draftReadOnly} className={`composer-field${composerExpansionVisible ? ' has-expand-toggle' : ''}${input || canUndoClear ? ' has-clear-toggle' : ''}`}>
+            <CallEntryNote text={callEntryNote} />
             <button
               type="button"
-              className="stop-chat-request"
-              data-ui-variant="danger"
-              onClick={() => void stop()}
-              disabled={Boolean(state.cancellingRequest)}
-              aria-label={mobileComposer ? (state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest) : undefined}
-              title={mobileComposer ? (state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest) : undefined}
+              className="composer-expand-toggle"
+              data-ui-variant="quiet"
+              aria-label={composerExpansionLabel}
+              title={composerExpansionLabel}
+              aria-pressed={composerExpanded}
+              hidden={!composerExpansionVisible || composerExpanded}
+              disabled={draftReadOnly}
+              onClick={() => {
+                if (draftReadOnly) return;
+                diagnoseIme(composerRef.current, 'expand_toggle', 'applied', composerIme.describe(composerRef.current));
+                setComposerExpanded((expanded) => !expanded);
+                composerRef.current?.focus({ preventScroll: true });
+              }}
             >
-              {mobileComposer ? <ComposerIcon name="stop" /> : (state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest)}
+              <ComposerIcon name={composerExpanded ? 'collapse' : 'expand'} />
             </button>
-          ) : !historyReadOnly && onSendVoice ? <VoiceRecorderButton voice={voice} locale={ui.chatMessageLocale} disabled={!voiceEnabled} /> : null}
-          <button
-            className={`send simple-send ${sendSuccess ? 'success' : ''}`}
-            data-ui-variant="primary"
-            onPointerDown={beginSendPress}
-            onClick={send}
-            disabled={historyReadOnly || requestCancelling || attachmentPending || voiceBusy || !agent.online || (!input.trim() && !attachments.length)}
-            aria-label={ui.send}
-            title={ui.send}
-          >
-            <ComposerIcon name="send" />
-          </button>
-        </> : composerExpanded ? (
-          <>
-            {!historyReadOnly && onSendVoice && !voiceInputBlocked ? (
-              <VoiceRecorderButton voice={voice} locale={ui.chatMessageLocale} disabled={!voiceEnabled} />
-            ) : null}
-              <button
-                className={`send ${sendSuccess ? 'success' : ''}`}
-                data-ui-variant="primary"
-                onPointerDown={beginSendPress}
-                onClick={send}
-                disabled={historyReadOnly || requestCancelling || attachmentPending || !agent.online}
-                aria-label={mobileComposer ? ui.send : undefined}
-                title={mobileComposer ? ui.send : undefined}
-              >
-                {mobileComposer ? <ComposerIcon name="send" /> : ui.send}
-              </button>
-            {replyInFlight ? (
+            <textarea
+              data-testid="composer-input"
+              ref={composerIme.attach}
+              rows={1}
+              enterKeyHint={mobileComposer ? 'enter' : undefined}
+              autoCorrect="on"
+              autoCapitalize="sentences"
+              spellCheck={true}
+              aria-label={composerPlaceholder || ui.messageShort || ui.messagePlaceholder}
+              readOnly={draftReadOnly}
+              onChange={(e) => {
+                // A released composition's trailing input is left unsupervised: it
+                // must not confirm or journal the unselected Pinyin it carries.
+                if (composerIme.change(e) || composerIme.active) return;
+                const native = e.nativeEvent;
+                if (native?.inputType === 'insertText' && typeof native.data === 'string' && native.data.length) {
+                  diagnoseIme(e.target, 'plain_insert', 'observed', { ...composerIme.describe(e.target), chars: native.data.length });
+                }
+                commitComposerSnapshot(e.target.value, attachmentsRef.current, { localEdit: true });
+              }}
+              onKeyDown={onKeyDown}
+              onCompositionStart={composerIme.start}
+              onCompositionUpdate={composerIme.update}
+              onCompositionEnd={(event) => {
+                lastCompositionEndTimeRef.current = Date.now();
+                composerIme.end(event);
+              }}
+              onFocus={(event) => {
+                // A press that never became a click must not keep holding drafts back.
+                sendPressRef.current = false;
+                composerIme.focus(event);
+              }}
+              onBlur={(event) => {
+                composerIme.blur(event);
+                // The field no longer owns the keyboard: a held draft may land now.
+                // A press heading for Send is the exception: it must submit the text
+                // the person is looking at, so the draft waits for the send.
+                if (!sendPressRef.current) applyPendingRemoteDraft();
+              }}
+              onPaste={onPaste}
+              aria-busy={requestCancelling || undefined}
+              placeholder={composerPlaceholder || ui.messageShort || ui.messagePlaceholder || 'Message…'}
+            />
+          </div>
+        </div>
+        {!draftReadOnly ? <div className="controls-row">
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              if (sendError) setSendError(null);
+              void updateAttachments(Array.from(e.target.files || []));
+              e.target.value = '';
+            }}
+          />
+          <AttachmentMenu
+            disabled={draftReadOnly || requestCancelling || attachmentPending}
+            nativePaths={nativePaths}
+            onOpen={retryPathPolicyIfTransient}
+            onCommands={!historyReadOnly ? () => setCommandPickerOpen(true) : null}
+            onCommandPanel={!historyReadOnly ? () => setCommandPanelOpen(true) : null}
+            commandPanelLabel={commandPanelText.commandPanelOpen}
+            onStartRecording={!historyReadOnly && onSendVoice ? voice.start : null}
+            recordingAvailable={voiceEnabled && voice.supported && !historyReadOnly && !voiceBusy}
+            recordingLabel={getVoiceText(ui.chatMessageLocale).startRecording}
+            onSelect={selectAttachments}
+            onStartLiveCall={!historyReadOnly && liveCall ? ()=>openCallEntry('phone',liveCall.startCall) : null}
+            liveCallAvailable={Boolean(!historyReadOnly && (liveCall?.phoneActive || (liveCall?.canStart && !voiceBusy)))}
+            liveCallLabel={liveCall?.phoneActive ? phoneCallText.returnCall : phoneCallText.startVoice}
+            onStartTranslation={!historyReadOnly && liveCall ? ()=>openCallEntry('translate',liveCall.openTranslation) : null}
+            translationAvailable={Boolean(!historyReadOnly && (liveCall?.translationActive || (liveCall?.canStartTranslation && !voiceBusy)))}
+            translationLabel={liveCall?.translationActive ? translateText(ui.chatMessageLocale).returnCall : translateText(ui.chatMessageLocale).start}
+            onStartVideoCall={!historyReadOnly && liveCall ? ()=>openCallEntry('call',liveCall.startDirectCall) : null}
+            videoCallAvailable={Boolean(!historyReadOnly && (liveCall?.directActive || (liveCall?.canStartDirect && !voiceBusy)))}
+            videoCallLabel={liveCall?.directActive ? directCallText.restore : directCallText.startVideo}
+            ui={ui}
+            mobileComposer={mobileComposer}
+            simple={simpleMode}
+            expanded={composerExpanded}
+          />
+          {simpleMode ? <>
+            {composerSimpleStopSlot ? (
               <button
                 type="button"
                 className="stop-chat-request"
@@ -3614,41 +3543,99 @@ export function AgentPanel({
               >
                 {mobileComposer ? <ComposerIcon name="stop" /> : (state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest)}
               </button>
-            ) : null}
-          </>
-        ) : (
-          <>
-            {composerVoiceSlot ? (
-              <VoiceRecorderButton voice={voice} locale={ui.chatMessageLocale} disabled={!voiceEnabled} />
-            ) : composerSendSlot ? (
-              <button
-                className={`send ${sendSuccess ? 'success' : ''}`}
-                data-ui-variant="primary"
-                onPointerDown={beginSendPress}
-                onClick={send}
-                disabled={historyReadOnly || requestCancelling || attachmentPending || !agent.online}
-                aria-label={mobileComposer ? ui.send : undefined}
-                title={mobileComposer ? ui.send : undefined}
-              >
-                {mobileComposer ? <ComposerIcon name="send" /> : ui.send}
-              </button>
-            ) : null}
-            {composerStopSlot ? (
-              <button
-                type="button"
-                className="stop-chat-request"
-                data-ui-variant="danger"
-                onClick={() => void stop()}
-                disabled={Boolean(state.cancellingRequest)}
-                aria-label={mobileComposer ? (state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest) : undefined}
-                title={mobileComposer ? (state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest) : undefined}
-              >
-                {mobileComposer ? <ComposerIcon name="stop" /> : (state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest)}
-              </button>
-            ) : null}
-          </>
-        )}
-      </div> : null}
+            ) : !historyReadOnly && onSendVoice ? <VoiceRecorderButton voice={voice} locale={ui.chatMessageLocale} disabled={!voiceEnabled} /> : null}
+            <button
+              className={`send simple-send ${sendSuccess ? 'success' : ''}`}
+              data-ui-variant="primary"
+              onPointerDown={beginSendPress}
+              onClick={send}
+              disabled={historyReadOnly || requestCancelling || attachmentPending || voiceBusy || !agent.online || (!input.trim() && !attachments.length)}
+              aria-label={ui.send}
+              title={ui.send}
+            >
+              <ComposerIcon name="send" />
+            </button>
+          </> : (
+            <>
+              {composerExpanded && (
+                <button type="button" className="composer-image" data-ui-variant="quiet"
+                  aria-label={ui.addComposerImage} title={ui.addComposerImage}
+                  disabled={requestCancelling || attachmentPending}
+                  onClick={() => selectAttachments('image')}>
+                  <ComposerIcon name="image" />
+                </button>
+              )}
+              {(composerExpanded ? composerVoiceReady : composerVoiceSlot) && (
+                <VoiceRecorderButton voice={voice} locale={ui.chatMessageLocale} disabled={!voiceEnabled} />
+              )}
+              {composerExpanded && (
+                <>
+                  {input ? (
+                    <button
+                      type="button" className="composer-clear-toggle" data-ui-variant="quiet"
+                      disabled={draftReadOnly || requestCancelling}
+                      aria-label={draftText.draftClear} title={draftText.draftClear}
+                      onMouseDown={keepMobileComposerFocus}
+                      onClick={() => {
+                        if (draftReadOnly) return;
+                        if (!inputRef.current) return;
+                        const text = composerIme.unconfirmed ? composerIme.confirmedText : inputRef.current;
+                        const node = composerRef.current;
+                        if (node) node.value = '';
+                        if (composerIme.active || composerIme.unconfirmed) {
+                          composerIme.finish(true, false, false);
+                          composerIme.confirmEdit();
+                        }
+                        setClearedDraft(text ? { draftKey, text } : null);
+                        diagnoseIme(composerRef.current, 'explicit_clear_or_send', 'applied', composerIme.describe(composerRef.current));
+                        placeDraftCaretRef.current = true;
+                        commitComposerSnapshot('', attachmentsRef.current, { localEdit: true, persist: true });
+                      }}
+                    ><ComposerIcon name="trash" /></button>
+                  ) : canUndoClear ? (
+                    <button
+                      type="button" className="composer-clear-toggle" data-ui-variant="quiet"
+                      disabled={draftReadOnly || requestCancelling}
+                      aria-label={draftText.draftUndo} title={draftText.draftUndo}
+                      onMouseDown={keepMobileComposerFocus}
+                      onClick={() => {
+                        if (draftReadOnly || inputRef.current || clearedDraft?.draftKey !== draftKey) return;
+                        diagnoseIme(composerRef.current, 'explicit_clear_or_send', 'applied', composerIme.describe(composerRef.current));
+                        placeDraftCaretRef.current = true;
+                        commitComposerSnapshot(clearedDraft.text, attachmentsRef.current, { localEdit: true, persist: true });
+                        setClearedDraft(null);
+                      }}
+                    ><ComposerIcon name="undo" /></button>
+                  ) : null}
+                  <span className="composer-expanded-meta">{`${input.length} ${ui.charactersShort}`}</span>
+                </>
+              )}
+              {(composerExpanded ? replyInFlight : composerStopSlot) && (
+                <button
+                  type="button" className="stop-chat-request" data-ui-variant="danger"
+                  onClick={() => void stop()} disabled={Boolean(state.cancellingRequest)}
+                  aria-label={state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest}
+                  title={state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest}
+                >
+                  <ComposerIcon name="stop" />
+                </button>
+              )}
+              {(composerExpanded || composerSendSlot) && (
+                <button
+                  className={`send ${sendSuccess ? 'success' : ''}`} data-ui-variant="primary"
+                  onPointerDown={beginSendPress} onClick={send}
+                  disabled={historyReadOnly || requestCancelling || attachmentPending || !agent.online}
+                  aria-label={ui.send} title={ui.send}
+                >
+                  {composerExpanded && !mobileComposer && <span>{ui.send?.replace(/\s*➤$/, '')}</span>}
+                  <ComposerIcon name="send" />
+                </button>
+              )}
+            </>
+          )}
+        </div> : null}
+      </div>
+      {draftReadOnly ? <div className="chat-original-readonly-note" role="status">{quoteUi.contextNote}</div> : null}
     </section>
   );
 }

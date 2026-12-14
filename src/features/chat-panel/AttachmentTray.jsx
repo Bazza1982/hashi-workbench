@@ -10,18 +10,21 @@ function extensionOf(name) {
   return match ? match[1].toUpperCase() : '';
 }
 
-/**
- * One row of small thumbnails for the composer, replacing the old chip strip plus
- * the duplicated preview grid: the file name lives in the tooltip and the only
- * visible chrome is the remove control in the corner.
- */
-export default function AttachmentTray({ attachments, ui, hint, onRemove, onOpen }) {
+function fileSize(size) {
+  if (!Number.isFinite(size) || size < 0) return '';
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 ** 2) return `${Math.ceil(size / 1024)} KB`;
+  return `${(size / 1024 ** 2).toFixed(1)} MB`;
+}
+
+export default function AttachmentTray({ attachments, ui, hint, onRemove, onOpen, details = false }) {
   const tiles = useMemo(() => attachments.map((attachment, index) => {
     const name = attachmentFileName(attachment);
     return {
       id: attachment.id,
       index,
       name,
+      size: fileSize(attachment.file?.size ?? attachment.attachment?.size),
       previewUrl: attachment.previewUrl || '',
       extension: extensionOf(name),
       kindLabel: attachment.type === 'path'
@@ -46,6 +49,12 @@ export default function AttachmentTray({ attachments, ui, hint, onRemove, onOpen
             {tile.previewUrl
               ? <img src={tile.previewUrl} alt={tile.name} loading="lazy" />
               : <span className="attachment-tile-ext">{tile.extension || tile.kindLabel}</span>}
+            {details && (
+              <span className="attachment-tile-details">
+                <span dir="auto">{tile.name}</span>
+                <small>{tile.size || tile.kindLabel}</small>
+              </span>
+            )}
           </button>
           <button
             type="button"

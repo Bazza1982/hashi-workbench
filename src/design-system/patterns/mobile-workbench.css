@@ -306,7 +306,7 @@
   min-width: 0;
 }
 .app.is-mobile .mobile-page-chat .panel > .voice-status-stack > * { min-width: 0; }
-.app.is-mobile .mobile-page-chat .attachment-tray {
+.app.is-mobile .mobile-page-chat .panel > .attachment-tray {
   grid-row: 7;
   grid-column: 1 / -1;
   min-width: 0;
@@ -357,112 +357,37 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-/* A single composer row: attachment, growing field, primary action. */
-.app.is-mobile .mobile-page-chat .panel > .composer-field {
-  grid-row: 13; grid-column: 2;
-  align-self: end;
-  min-width: 0;
-  margin: var(--ui-space-2) 0 0;
+/* The composer owns its actions. No mobile grid columns or overlay
+   padding are reserved inside the editor. */
+.app.is-mobile .mobile-page-chat .panel > .composer-layout:not([hidden]) {
+  grid-row: 13;
+  grid-column: 1 / -1;
+  margin-block-start: var(--ui-space-2);
 }
-.app.is-mobile .mobile-page-chat .composer-field textarea {
-  box-sizing: border-box;
-  /* One fixed box, always two lines tall: 2 x 22px line-height + 2 x 16px padding.
-     Nothing resizes it while the keyboard owns the input session; longer text
-     scrolls inside the field instead of relaying out the page. */
-  width: 100%; min-width: 0; min-height: 56px; height: 76px; max-height: 76px;
-  margin: 0;
-  padding: var(--ui-space-4);
-  /* No JS box writes: the UA sizes and scrolls the field itself. */
-  resize: none; overflow-x: hidden; overflow-y: auto;
-  scrollbar-gutter: auto; scrollbar-width: thin;
-  font-size: 16px; line-height: 22px;
-  background: var(--ui-surface-control); color: var(--ui-text-primary);
-  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
-  border-radius: var(--ui-chat-composer-radius);
-}
-/* Collapsed: one line only. The box still owns its own height, so the keyboard
-   session sees no relayout; the text scrolls inside a 42px capsule. The
-   in-field toggles became flow siblings, so no end padding stays reserved. */
-.app.is-mobile .mobile-page-chat .panel:not(.composer-expanded) .composer-field textarea {
-  min-height: 42px;
-  height: 42px;
-  max-height: 42px;
-  padding: 0 var(--ui-space-3);
-  border-radius: 20px;
-}
-.app.is-mobile .mobile-page-chat .composer-field textarea::placeholder {
-  color: var(--ui-text-placeholder);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.app.is-mobile .mobile-page-chat .controls-row { display: contents; }
-.app.is-mobile .mobile-page-chat .controls-row .spacer { display: none; }
-.app.is-mobile .mobile-page-chat .controls-row button {
-  grid-row: 13; grid-column: 3; align-self: end;
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 48px; min-width: 48px; height: 48px; min-height: 48px;
-  margin: var(--ui-space-2) 0 var(--ui-space-1); padding: 0;
-  border-radius: var(--ui-radius-pill);
-  line-height: 1;
-}
-.app.is-mobile .mobile-page-chat .controls-row .attach-btn {
-  grid-column: 1;
-  background: transparent; color: var(--ui-text-secondary); border-color: transparent;
-}
-.app.is-mobile .mobile-page-chat .controls-row .attach-btn:hover:not(:disabled) {
-  background: var(--ui-surface-hover); color: var(--ui-text-primary);
-}
-.app.is-mobile .mobile-page-chat .mobile-composer-icon {
-  display: block; flex: 0 0 auto;
-  width: var(--ui-icon-size-large); height: var(--ui-icon-size-large);
-  pointer-events: none;
-}
-.app.is-mobile .mobile-page-chat .controls-row .send { grid-column: 3; }
-.app.is-mobile .mobile-page-chat .controls-row .stop-chat-request { grid-column: 4; }
 .app.is-mobile .mobile-page-chat .panel.composer-expanded {
-  grid-template-rows: minmax(0, 1fr) auto;
-}
-.app.is-mobile .mobile-page-chat .panel.composer-expanded > .composer-field:not([hidden]) {
-  grid-row: 1; grid-column: 1 / -1;
-  align-self: stretch;
   display: flex;
-  /* Vertical growth must not depend on a percentage height that can resolve
-     to auto inside a nested flex/grid chain (that collapse left the expanded
-     composer a one-line sliver with blank space below it). */
   flex-direction: column;
-  min-width: 0;
-  min-height: 0;
+}
+.app.is-mobile .mobile-page-chat .panel.composer-expanded > .composer-layout {
   margin: 0;
+}
+.app.is-mobile .mobile-page-chat .composer-layout textarea {
+  font-size: 16px;
 }
 .app.is-mobile .mobile-page-chat .panel.composer-expanded .composer-field textarea {
-  flex: 1 1 0;
-  width: 100%;
-  min-width: 0;
-  min-height: 0;
-  height: 100%;
-  max-height: none;
-  align-self: stretch;
-  overflow-y: auto;
-  /* The clear and collapse toggles stay absolutely positioned at the field's
-     top end: reserve the whole toggle band so the first line of text is never
-     covered, and keep the right padding clear of both 44px targets. */
-  padding-block-start: calc(var(--ui-target-size-minimum) + var(--ui-space-2));
-  padding-inline-end: calc(2 * var(--ui-target-size-minimum) + var(--ui-space-3));
+  padding: var(--ui-space-3);
 }
-.app.is-mobile .mobile-page-chat .panel.composer-expanded .controls-row button {
-  grid-row: 2;
+.app.is-mobile .mobile-page-chat .panel > .composer-field {
+  grid-row: 13;
+  grid-column: 2;
 }
-/* Keep both in-field toggles inside the composer bounds in the expanded state;
-   the collapse control must never poke past the textarea's rounded corner,
-   and the clear control stays left of it so the two never overlap. */
-.app.is-mobile .mobile-page-chat .panel.composer-expanded .composer-clear-toggle {
-  inset-block-start: var(--ui-space-2);
-  inset-inline-end: calc(var(--ui-target-size-minimum) + var(--ui-space-2));
+.app.is-mobile .mobile-page-chat .panel > .controls-row { display: contents; }
+.app.is-mobile .mobile-page-chat .panel > .controls-row button {
+  grid-row: 13;
+  grid-column: 3;
 }
-.app.is-mobile .mobile-page-chat .panel.composer-expanded .composer-expand-toggle {
-  inset-block-start: var(--ui-space-2);
-  inset-inline-end: var(--ui-space-2);
-}
+.app.is-mobile .mobile-page-chat .panel > .controls-row .attach-btn { grid-column: 1; }
+
 .app.is-mobile .mobile-page-details .chat-insights { display: flex; flex: 1 1 auto; width: 100%; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
 .app.is-mobile .mobile-page-controls .panel { display: block; overflow: auto; padding: var(--ui-space-4); }
 .app.is-mobile .mobile-page-controls .panel > :not(.panel-header) { display: none; }
@@ -626,7 +551,7 @@
   .app.is-mobile .mobile-chat-header { min-height: 48px; padding-block: 0; }
   .app.is-mobile .mobile-bottom-nav { padding-block: 0; }
   .app.is-mobile .mobile-bottom-nav button { min-height: 44px; flex-direction: row; }
-  /* The expanded composer owns its two-row grid, including above a keyboard. */
+  /* The expanded composer owns its flex column, including above a keyboard. */
   .app.is-mobile .mobile-page-chat .panel:not(.composer-expanded) {
     grid-template-rows: var(--short-live, 0px) var(--short-notice, 0px) minmax(64px, 1fr)
       var(--short-question, 0px) var(--short-runtime, 0px) var(--short-voice, 0px)

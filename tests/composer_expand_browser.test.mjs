@@ -76,8 +76,8 @@ test('chromium: desktop keeps four controls collapsed and opens every tool', asy
 
   const head = page.locator('.composer-expanded-head');
   await expect(head).toBeVisible();
-  await expect(head.locator('.composer-expanded-title')).toContainText('·');
-  await expect(head.locator('.composer-expanded-meta')).toContainText('6');
+  await expect(head.locator('.composer-expanded-title')).toHaveText('Edit message');
+  await expect(page.locator('.controls-row .composer-expanded-meta')).toContainText('6');
   await expect(page.locator('.composer-clear-toggle')).toHaveCount(1);
   await expect(page.locator('#root textarea').first()).toHaveValue('写一条长指令');
   await page.screenshot({ path: previewPath + 'desktop_expanded.png' });
@@ -143,12 +143,11 @@ test('chromium: expanding really grows the editor without overlapping chrome', a
   await expect(clearToggle).toBeVisible();
   const clearPosition = await clearToggle.evaluate(el => getComputedStyle(el).position);
   assert.equal(clearPosition, 'static',
-    'the clear button must be a flow child of the header, never absolutely placed');
+    'the clear button must be a flow child of the toolbar, never absolutely placed');
   const clearBox = await clearToggle.boundingBox();
-  const collapseBox = await page.locator('#root .composer-expanded-collapse').boundingBox();
-  assert.ok(Math.abs(collapseBox.y - clearBox.y) <= 4,
-    'clear and collapse share one header line, delta '
-      + Math.round(Math.abs(collapseBox.y - clearBox.y)) + 'px');
+  assert.ok(clearBox.y >= tools.y && clearBox.y + clearBox.height <= tools.y + tools.height + 1,
+    'clear belongs in the toolbar below the editor');
+  await expect(page.locator('.composer-expanded-saved')).toBeVisible();
   const savedBox = await page.locator('#root .composer-expanded-saved').boundingBox();
   const overlaps = clearBox.x < savedBox.x + savedBox.width - 1
     && savedBox.x < clearBox.x + clearBox.width - 1
@@ -197,25 +196,35 @@ test('chromium: a reply in flight leaves one action circle, never two', async t 
   assert.deepEqual(errors, []);
 });
 
-test('chromium: the collapsed capsule stays one line and no action sits on the header text', async (t) => {
+test('chromium: the collapsed editor stays one line and no action sits on the header text', async (t) => {
   for (const [name, viewport, maxHeight] of [
     ['desktop', { width: 1280, height: 900 }, 46],
     ['phone', { width: 390, height: 844 }, 44],
   ]) {
     const { page, errors } = await open(t, viewport);
-    const capsule = await page.locator('.composer-field textarea').first().evaluate(el => {
+    const editor = await page.locator('.composer-field textarea').first().evaluate(el => {
       const rect = el.getBoundingClientRect();
       const style = getComputedStyle(el);
-      return { height: Math.round(rect.height), padLeft: parseFloat(style.paddingLeft), radius: parseFloat(style.borderRadius) };
+      return { height: Math.round(rect.height), padLeft: parseFloat(style.paddingLeft), padding: parseFloat(style.paddingTop) + parseFloat(style.borderTopWidth), line: parseFloat(style.lineHeight),
+        radius: getComputedStyle(el.closest('.composer-layout')).borderRadius,
+        token: style.getPropertyValue('--ui-chat-composer-radius').trim() };
     });
-    assert.ok(capsule.height <= maxHeight, `${name}: the collapsed field is ${capsule.height}px, not a single line`);
-    assert.ok(capsule.height >= 38, `${name}: the collapsed field shrank to ${capsule.height}px`);
-    assert.ok(capsule.padLeft <= 16, `${name}: ${capsule.padLeft}px of gutter is still reserved on the left`);
-    assert.ok(capsule.radius >= 18, `${name}: the capsule radius is ${capsule.radius}px`);
+    assert.ok(editor.height <= maxHeight, `${name}: the collapsed field is ${editor.height}px, not a single line`);
+    assert.ok(editor.height >= 38, `${name}: the collapsed field shrank to ${editor.height}px`);
+    assert.ok(editor.padLeft <= 16, `${name}: ${editor.padLeft}px of gutter is still reserved on the left`);
+    assert.equal(editor.radius, editor.token, name + ': theme owns input corners');
+    assert.ok(Math.abs(editor.padding * 2 + editor.line - editor.height) <= 1,
+      name + ': the single line is vertically centered');
+    const left = await toggle(page).boundingBox();
+    const text = await page.locator('.composer-field textarea').boundingBox();
+    const send = await page.locator('.controls-row .send').boundingBox();
+    assert.ok(left.x + left.width <= text.x && send.x >= text.x + text.width - 1);
+    assert.ok(Math.abs(left.y - send.y) <= 1 && Math.abs(left.y - text.y) <= 1);
 
     await page.locator('.composer-field textarea').first().fill('草稿');
     await toggle(page).click();
     await expect(page.locator('.composer-expanded-head')).toBeVisible();
+    await expect(page.locator('.composer-expanded-saved')).toBeVisible();
     const overlap = await page.evaluate(() => {
       const saved = document.querySelector('.composer-expanded-saved').getBoundingClientRect();
       return [...document.querySelectorAll('.composer-clear-toggle')].map(el => {
@@ -270,5 +279,87 @@ test('chromium: a failed draft write is visible in the expanded header', async t
   const headText = (await page.locator('.composer-expanded-saved').innerText()).trim();
   assert.equal(headText, statusText, 'the header repeats the real save state');
   assert.ok(!/自动保存|auto-saved/i.test(headText), 'a failed write must never claim it was saved');
+  assert.deepEqual(errors, []);
+});
+
+test('composer keeps the draft, preview and removal available across layouts', async t => {
+  for (const [width, height] of [[1280, 900], [390, 844], [320, 600]]) {
+    const { page, errors } = await open(t, { width, height });
+    const input = page.locator('[data-testid="composer-input"]');
+    await input.fill('周六去海边看电影。');
+    const files = page.locator('input[type=file]').first();
+    await files.setInputFiles([
+      { name: 'poster.png', mimeType: 'image/png', buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64') },
+      { name: 'brief.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') },
+    ]);
+    const tray = page.getByTestId('attachment-tray');
+    await expect(tray).toBeVisible();
+    await toggle(page).click();
+    await expect(tray).toBeVisible();
+    await expect(tray).toContainText('brief.pdf');
+    const box = await input.boundingBox();
+    const strip = await tray.boundingBox();
+    const tools = await page.locator('.controls-row').boundingBox();
+    assert.ok(strip.y >= box.y + box.height - 1 && tools.y >= strip.y + strip.height - 1);
+    assert.ok(tools.y + tools.height <= height && strip.x + strip.width <= width);
+    assert.ok(await input.evaluate(el => {
+      const css = getComputedStyle(el);
+      return parseFloat(css.paddingTop) <= 18 && parseFloat(css.paddingRight) <= 18;
+    }), 'the old overlaid buttons must not reserve a gutter');
+    await page.getByTestId('attachment-open').first().click();
+    await expect(page.locator('.attachment-lightbox-image')).toBeVisible();
+    const overlay = await page.getByTestId('attachment-lightbox').boundingBox();
+    assert.deepEqual(overlay, { x: 0, y: 0, width, height });
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.attachment-lightbox')).toHaveCount(0);
+    await page.getByTestId('attachment-remove').last().click();
+    await expect(page.getByTestId('attachment-tile')).toHaveCount(1);
+    await page.locator('.composer-expanded-collapse').click();
+    await expect(tray).toBeVisible();
+    await expect(input).toHaveValue('周六去海边看电影。');
+    assert.deepEqual(errors, []);
+  }
+});
+
+test('phone: draft PDF renders in the editor and returns focus on close', async t => {
+  const { page, errors } = await open(t, { width: 390, height: 844 });
+  // Serve the same worker that the Workbench build puts under fileshare-pdf-assets.
+  await page.route('**/fileshare-pdf-assets/pdf.worker.min.mjs', route => route.fulfill({
+    path: path.resolve(here, '../node_modules/pdfjs-dist/build/pdf.worker.min.mjs'),
+    contentType: 'application/javascript',
+  }));
+  const sample = await page.context().newPage();
+  await sample.setContent('<h1>Film night</h1><p>Meet by the sea at sunset.</p>');
+  const buffer = await sample.pdf();
+  await sample.close();
+  await toggle(page).click();
+  const input = page.getByTestId('composer-input');
+  await input.fill('Check the invitation');
+  await page.locator('input[type=file]').setInputFiles({ name: 'brief.pdf', mimeType: 'application/pdf', buffer });
+  const opener = page.getByTestId('attachment-open');
+  await opener.click();
+  await expect(page.locator('.attachment-lightbox-pdf [data-pdf-rendered] canvas')).toBeVisible();
+  await page.getByTestId('attachment-lightbox-close').click();
+  await expect(opener).toBeFocused();
+  await expect(input).toHaveValue('Check the invitation');
+  await page.getByTestId('attachment-remove').click();
+  await expect(page.getByTestId('attachment-tray')).toHaveCount(0);
+  await expect(input).toHaveValue('Check the invitation');
+  assert.deepEqual(errors, []);
+});
+
+test('expanded image shortcut filters images without changing the next upload', async t => {
+  const { page, errors } = await open(t, { width: 1280, height: 900 });
+  await toggle(page).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('.composer-image').click();
+  await expect(page.locator('input[type=file]')).toHaveAttribute('accept', 'image/*');
+  await (await chooser).setFiles([]);
+  await page.locator('.attach-btn').click();
+  const upload = page.waitForEvent('filechooser');
+  await page.getByRole('menuitem', { name: /upload files/i }).click();
+  await expect(page.locator('input[type=file]')).toHaveAttribute('accept', '');
+  await (await upload).setFiles([]);
   assert.deepEqual(errors, []);
 });

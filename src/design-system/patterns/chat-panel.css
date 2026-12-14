@@ -1421,87 +1421,8 @@
   line-height: var(--ui-line-height-control);
 }
 
-/* Both toggle slots are reserved at all times: the toggles appear with the
-   first character, and a content-width change mid-word makes iOS drop the
-   current autocorrection/candidate session. */
-.composer-field textarea {
-  padding-inline: var(--ui-space-3);
-}
-
-.composer-clear-toggle {
-  position: static;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--ui-target-size-minimum);
-  min-width: var(--ui-target-size-minimum);
-  height: var(--ui-target-size-minimum);
-  min-height: var(--ui-target-size-minimum);
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
-  color: var(--ui-text-secondary);
-}
-
-.composer-clear-toggle:hover:not(:disabled) {
-  background: var(--ui-surface-hover);
-  color: var(--ui-text-primary);
-}
-
-.composer-clear-toggle .mobile-composer-icon {
-  width: var(--ui-icon-size-default);
-  height: var(--ui-icon-size-default);
-}
-
 .panel textarea::placeholder {
   color: var(--ui-text-placeholder);
-}
-
-.composer-expand-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--ui-target-size-minimum);
-  min-width: var(--ui-target-size-minimum);
-  height: var(--ui-target-size-minimum);
-  min-height: var(--ui-target-size-minimum);
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
-  color: var(--ui-text-secondary);
-}
-
-.composer-expand-toggle[hidden] {
-  display: none;
-}
-
-.composer-expand-toggle:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--ui-surface-hover);
-  color: var(--ui-text-primary);
-}
-
-.composer-expand-toggle .mobile-composer-icon {
-  width: var(--ui-icon-size-default);
-  height: var(--ui-icon-size-default);
-}
-
-.panel.composer-expanded > :not(.composer-field):not(.controls-row):not(.command-picker):not(.composer-draft-status) {
-  display: none;
-}
-
-.panel.composer-expanded .composer-field:not([hidden]) {
-  display: flex;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.panel.composer-expanded .composer-field textarea {
-  flex: 1 1 auto;
-  min-height: 0;
-  height: 100%;
-  max-height: none;
-  overflow-y: auto;
 }
 
 .app.theme-cli .panel,
@@ -2235,7 +2156,13 @@
 }
 .attachment-tray-hint { flex: 0 0 auto; font-size: 11px; opacity: 0.6; white-space: nowrap; }
 
-.attachment-lightbox {
+.attachment-lightbox[role="dialog"] {
+  /* This element is the full-screen backdrop. Only its child is a card. */
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
   position: fixed;
   inset: 0;
   z-index: 70;
@@ -2277,7 +2204,20 @@
   line-height: 1;
   cursor: pointer;
 }
-.attachment-lightbox-close { margin-left: auto; }
+.attachment-lightbox-close { margin-inline-start: auto; }
+.attachment-lightbox-bar .mobile-composer-icon {
+  width: 18px;
+  height: 18px;
+}
+.attachment-lightbox-pdf {
+  width: min(820px, calc(100vw - 48px));
+  height: min(80dvh, 980px);
+  min-height: 0;
+  overflow: auto;
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-panel);
+  color: var(--ui-text-primary);
+}
 .attachment-lightbox-image {
   max-width: 100%;
   max-height: calc(92vh - 80px);
@@ -2285,7 +2225,7 @@
   border-radius: 10px;
   background: #000;
 }
-.attachment-lightbox-file { padding: 48px 32px; color: #fff; background: rgba(255, 255, 255, 0.08); border-radius: 10px; }
+.attachment-lightbox-file { overflow-wrap: anywhere; padding: 48px 32px; color: #fff; background: rgba(255, 255, 255, 0.08); border-radius: 10px; }
 .attachment-lightbox .attachment-lightbox-body .attachment-lightbox-nav,
 .attachment-lightbox-nav {
   position: absolute;
@@ -2310,6 +2250,23 @@
 }
 .attachment-lightbox-nav.is-prev { left: -52px; }
 .attachment-lightbox-nav.is-next { right: -52px; }
+
+@media (max-width: 1000px) {
+  .attachment-lightbox .attachment-lightbox-body { max-width: 100%; min-width: 0; }
+  .attachment-lightbox .attachment-lightbox-body .attachment-lightbox-nav {
+    position: static;
+    transform: none;
+  }
+  .attachment-lightbox-body:has(.attachment-lightbox-nav) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .attachment-lightbox-body > :not(.attachment-lightbox-nav) { grid-column: 1 / -1; }
+  .attachment-lightbox-nav.is-prev { justify-self: end; }
+  .attachment-lightbox-nav.is-next { justify-self: start; }
+  .attachment-lightbox-image { max-height: calc(92dvh - 106px); justify-self: center; }
+  .attachment-lightbox-pdf { width: min(820px, calc(100vw - 48px)); height: calc(92dvh - 106px); }
+}
 @media (max-width: 640px) {
   .attachment-lightbox-nav.is-prev { left: 4px; }
   .attachment-lightbox-nav.is-next { right: 4px; }
@@ -2351,152 +2308,291 @@
   .panel-heading-row[data-controls="closed"] .runtime-controls { display: none; }
 }
 
-/* Unified composer (desktop and phone): the full-screen toggle is a
-   first-class control and the collapsed bar keeps only that toggle, the
-   field, voice and send. Everything else appears once expanded. */
-.panel:not(.composer-expanded) .composer-field .composer-expand-toggle {
-  border-color: var(--ui-border-subtle, rgba(0, 0, 0, 0.14));
-  background: var(--ui-surface-hover, rgba(0, 0, 0, 0.06));
-  color: var(--ui-text-primary, inherit);
+/* One stable textarea and one set of controls in both layouts. Keep its
+   inline size fixed when typing swaps the microphone for the send button. */
+.simple-composer-layout:not([hidden]),
+.simple-composer-layout .composer-well,
+.panel:not(.composer-expanded) .composer-layout .composer-well {
+  display: contents;
 }
 
-.composer-expanded-head {
+.composer-layout:not([hidden]) {
+  --composer-button: var(--ui-target-size-minimum);
+  --composer-radius: var(--ui-chat-composer-radius, var(--ui-radius-control));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+  padding: var(--ui-space-1);
+  container-type: inline-size;
+}
+
+.panel:not(.composer-expanded) .composer-layout:not([hidden]),
+.panel.composer-expanded .composer-well {
+  border: var(--ui-border-width-subtle) solid var(--ui-border-strong);
+  border-radius: var(--composer-radius);
+  background: var(--ui-surface-control);
+}
+.panel:not(.composer-expanded) .composer-layout:has(textarea:focus),
+.panel.composer-expanded .composer-well:has(textarea:focus) {
+  border-color: var(--ui-brand-primary);
+  outline: 2px solid color-mix(in srgb, var(--ui-brand-primary) 17%, transparent);
+}
+
+.composer-layout .composer-field {
   display: flex;
   align-items: center;
-  gap: var(--ui-space-2);
-  min-height: var(--ui-target-size-minimum);
-  padding: var(--ui-space-1) var(--ui-space-2) 0;
+  min-width: 0;
 }
-
-.composer-expanded-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--ui-space-1);
-  margin-inline-start: auto;
-  flex: 0 0 auto;
+.composer-layout .composer-field textarea {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  height: var(--composer-button);
+  max-height: var(--composer-button);
+  padding: 0 var(--ui-space-2);
+  line-height: 24px;
+  font-size: 15px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  outline: none;
+  scrollbar-width: thin;
 }
-
-.composer-expanded-title {
-  font-weight: 600;
-  color: var(--ui-text-primary, inherit);
-  overflow: hidden;
+/* The transparent border centers one line and clips adjacent lines as
+   they scroll. Vertical padding on a textarea lets those lines bleed in. */
+.panel:not(.composer-expanded) .composer-layout .composer-field textarea {
+  border-block: calc((var(--composer-button) - 24px) / 2) solid transparent;
+}
+.composer-layout textarea::placeholder {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.composer-expanded-meta,
-.composer-expanded-saved {
-  color: var(--ui-text-secondary, inherit);
-  white-space: nowrap;
+.composer-layout .controls-row {
+  display: flex;
+  gap: var(--ui-space-1);
+  flex-wrap: nowrap;
+  align-items: center;
+  min-width: 0;
 }
-
-.composer-expanded-saved {
-  margin-inline-start: auto;
-}
-
-.composer-expanded-collapse {
+.composer-layout :is(.composer-expand-toggle, .composer-expanded-collapse, .controls-row button):not([hidden]) {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--ui-target-size-minimum);
-  min-width: var(--ui-target-size-minimum);
-  height: var(--ui-target-size-minimum);
-  padding: 0;
-}
-
-.panel.composer-expanded .controls-row {
-  flex-wrap: wrap;
-}
-
-
-/* --- Composer capsule + expanded editor (R2 visual pass) ---------------
-   The full-screen toggle is a real flex child, never an overlay: the
-   collapsed bar is one row, and the expanded editor is a vertical
-   three-section layout (head / field / tools). */
-.composer-expand-toggle {
-  position: static;
-  inset: auto;
-  flex: 0 0 auto;
-}
-
-.panel:not(.composer-expanded) .composer-field {
-  display: flex;
-  align-items: center;
-  gap: var(--ui-space-1);
-  min-height: 44px;
-  border-radius: 22px;
-}
-
-.panel:not(.composer-expanded) .composer-field textarea {
+  flex: none;
+  width: var(--composer-button);
+  height: var(--composer-button);
+  min-width: 0;
   min-height: 0;
-  padding-block: 0;
-  align-self: stretch;
-  border-radius: inherit;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--composer-radius);
+  line-height: 1;
+}
+.composer-layout .composer-expand-toggle::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: 0;
+  height: 18px;
+  width: 1px;
+  background: var(--ui-border-normal);
+}
+.composer-layout .mobile-composer-icon {
+  display: block;
+  flex: none;
+  width: var(--ui-icon-size-default);
+  height: var(--ui-icon-size-default);
+  pointer-events: none;
+}
+.composer-layout :is(.send, .stop-chat-request) .mobile-composer-icon {
+  stroke-width: 2.2;
+}
+.composer-layout :is(button[data-ui-variant="quiet"], .composer-expand-toggle),
+.panel.composer-expanded .composer-layout .voice-recorder-button:not(.recording) {
+  color: var(--ui-text-secondary);
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.composer-layout button[data-ui-variant="quiet"]:hover:not(:disabled),
+.panel.composer-expanded .composer-layout .voice-recorder-button:not(.recording):hover:not(:disabled) {
+  color: var(--ui-text-primary);
+  background: var(--ui-surface-hover);
 }
 
-.panel:not(.composer-expanded) .controls-row {
-  flex-wrap: nowrap;
+/* Keep auxiliary UI such as draft failures, voice actions and the lightbox
+   operable even while the transcript is out of view. */
+.panel.composer-expanded > :not(.composer-layout, .command-picker,
+  .attachment-error, .composer-draft-banner, .voice-status-stack, .chat-file-drop-hint) {
+  display: none;
 }
-
-.panel.composer-expanded .composer-field {
+.panel.composer-expanded { flex: 1 1 auto; }
+.panel.composer-expanded .composer-layout {
   display: flex;
   flex-direction: column;
-  gap: var(--ui-space-2);
-  flex: 1 1 auto;
+  align-items: stretch;
+  flex: 1 1 0;
   min-height: 0;
+  padding: 0;
+  gap: var(--ui-space-2);
+}
+.composer-expanded-head {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--ui-space-2);
+  padding-inline-start: var(--ui-space-1);
+}
+.composer-expanded-title {
+  flex: 1 0 auto;
+  font-size: 16px;
+  font-weight: 600;
+}
+.composer-expanded-meta,
+.composer-expanded-saved {
+  font-size: var(--ui-font-size-metadata);
+  color: var(--ui-text-secondary);
+  line-height: var(--ui-line-height-metadata);
+}
+.composer-expanded-saved {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--ui-space-1);
+  overflow-wrap: anywhere;
+}
+.composer-expanded-saved[role="alert"] { color: var(--ui-status-danger); }
+.composer-expanded-saved .mobile-composer-icon {
+  color: var(--ui-status-success);
+  width: 16px;
+  height: 16px;
+}
+.composer-expanded-meta {
+  margin-inline-start: auto;
+  margin-inline-end: var(--ui-space-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.panel.composer-expanded :is(.composer-well, .composer-field) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-height: 0;
+  min-width: 0;
+  flex: 1 1 0;
+}
+.panel.composer-expanded .composer-field textarea {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+  line-height: 1.7;
+  padding: var(--ui-space-4);
+}
+.panel.composer-expanded .composer-layout .controls-row .send:not(.voice-recorder-button) {
+  width: auto;
+  min-width: var(--composer-button);
+  gap: var(--ui-space-2);
+  padding-inline: var(--ui-space-3);
+}
+.panel.composer-expanded .composer-layout .composer-clear-toggle {
+  position: static;
+  margin-inline-start: var(--ui-space-2);
 }
 
-.panel.composer-expanded .composer-expanded-head {
+/* The tray shares the input border and scrolls horizontally without
+   shrinking the text field or the dismiss targets. */
+.composer-layout .attachment-tray {
+  grid-column: 1 / -1;
+  min-width: 0;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-1) var(--ui-space-1) var(--ui-space-2);
+}
+.panel.composer-expanded .composer-layout .attachment-tray {
+  order: 1;
+  border-top: 1px solid var(--ui-border-subtle);
+  padding: var(--ui-space-2);
+}
+.composer-layout .attachment-tile {
+  display: flex;
+  align-items: center;
+  width: clamp(128px, calc((100% - var(--ui-space-2)) / 2), 194px);
+  height: 50px;
+  padding: var(--ui-space-1);
+  padding-inline-end: 0;
+  border: 1px solid var(--ui-border-normal);
+  border-radius: var(--composer-radius);
+  background: var(--ui-surface-panel);
+}
+.composer-layout .attachment-tile .attachment-tile-open {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: var(--ui-space-2);
-  width: 100%;
+  text-align: start;
+  justify-content: flex-start;
+  background: transparent;
+  border: 0;
+  color: var(--ui-text-primary);
+}
+.composer-layout .attachment-tile-open :is(img, .attachment-tile-ext) {
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: min(6px, var(--composer-radius));
+  background: var(--ui-surface-hover);
+  font-size: 11px;
+  overflow: hidden;
+}
+.attachment-tile-details { display: grid; min-width: 0; gap: 2px; }
+.attachment-tile-details > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 18px;
+}
+.attachment-tile-details small {
+  color: var(--ui-text-muted);
+  font-size: 11px;
+  line-height: 15px;
+}
+.composer-layout .attachment-tray .attachment-tile .attachment-tile-remove {
+  position: static;
+  flex: none;
+  width: 32px;
+  height: 40px;
+  border: none;
+  border-radius: var(--composer-radius);
+  font-weight: 400;
+  font-size: 18px;
+  background: transparent;
+  color: var(--ui-text-secondary);
+}
+.composer-layout .attachment-tray .attachment-tile .attachment-tile-remove:hover {
+  background: var(--ui-surface-hover);
+  color: var(--ui-status-danger);
 }
 
-.panel.composer-expanded .composer-expanded-meta {
-  margin-inline-start: auto;
+@container (max-width: 420px) {
+  .composer-layout .controls-row { gap: 0; }
+  .composer-layout .composer-expanded-meta { margin-inline-end: var(--ui-space-1); }
+  .panel.composer-expanded .composer-layout .controls-row .send:not(.voice-recorder-button) {
+    width: var(--composer-button);
+    padding: 0;
+  }
+  .composer-layout .send span { display: none; }
+  .composer-layout .attachment-tile .attachment-tile-open { gap: var(--ui-space-1); }
+  .composer-layout .attachment-tile-open :is(img, .attachment-tile-ext) { width: 32px; height: 36px; }
+  .attachment-tile-details > span { font-size: 12px; }
 }
-
-@media (max-width: 760px) {
-  .panel:not(.composer-expanded) .composer-field {
-    min-height: 40px;
-    border-radius: 20px;
-  }
-  .panel.composer-expanded .composer-field {
-    min-height: 0;
-  }
-
-  .panel.composer-expanded .composer-expanded-head {
-    flex-wrap: nowrap;
-  }
-
-  .panel.composer-expanded .composer-expanded-saved {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-}
-
-@media (min-width: 761px) {
-  .panel.composer-expanded .composer-field {
-    min-height: 340px;
-  }
-}
-
-
-/* expanded editor really gets a height */
-.panel.composer-expanded .composer-field {
-  height: clamp(320px, 52vh, 480px);
-}
-
-.panel.composer-expanded .composer-field textarea {
-  flex: 1 1 auto;
-  height: auto;
-  min-height: 0;
-}
-
-@media (max-width: 760px) {
-  .panel.composer-expanded .composer-field {
-    height: 68vh;
-  }
+@container (max-width: 330px) {
+  .panel.composer-expanded .composer-layout .composer-clear-toggle { margin-inline-start: 0; }
+  .panel.composer-expanded .composer-layout .controls-row { --composer-button: 36px; }
+  .composer-layout .attachment-tray .attachment-tile .attachment-tile-remove { width: 26px; }
+  .composer-layout .attachment-tile-open :is(img, .attachment-tile-ext) { width: 28px; }
 }

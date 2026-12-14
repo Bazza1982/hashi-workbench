@@ -1,4 +1,61 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { readDraftAttachmentBlob } from './composerDraftSync.js';
+import { attachmentPreviewKind } from './attachmentViewerPolicy.js';
+import { fileShareText } from '../fileshare/fileShareText.js';
+import ComposerIcon from './ComposerIcon.jsx';
+import ChunkBoundary from './office/ChunkBoundary.jsx';
+import { ATTACHMENT_OFFICE_MAX_BYTES } from './office/officeBytes.js';
+
+const PdfPreview = lazy(() => import('./office/PdfPreview.jsx'));
+
+// Local uploads and synchronized drafts share the existing PDF viewer.
+// Read a synchronized document only when it is opened, never for a tile.
+function DraftPdf({ item, draftScope, name, ui, locale }) {
+  const labels = useMemo(() => {
+    const text = fileShareText(locale);
+    return {
+      attachmentViewerPreviousPage: text.previewPrevious, attachmentViewerNextPage: text.previewNext,
+      attachmentViewerPage: text.previewPage, attachmentViewerParsing: text.loading,
+      attachmentViewerPdfInvalid: text.previewInvalid, attachmentViewerPdfEncrypted: text.previewEncrypted,
+      attachmentViewerPdfDenied: text.previewDenied,
+    };
+  }, [locale]);
+  const [url, setUrl] = useState('');
+  const [failed, setFailed] = useState(false);
+  const { file, attachment } = item;
+  const id = attachment?.attachment_id;
+  const size = file?.size ?? attachment?.size;
+  useEffect(() => {
+    if (!Number.isFinite(size) || size < 0 || size > ATTACHMENT_OFFICE_MAX_BYTES || (!file && (!id || !draftScope))) {
+      setFailed(true);
+      return;
+    }
+    let live = true;
+    let objectUrl;
+    const data = file ? Promise.resolve(file) : readDraftAttachmentBlob(draftScope, id);
+    data.then(blob => {
+      if (!live) return;
+      objectUrl = URL.createObjectURL(blob);
+      setUrl(objectUrl);
+    }).catch(() => { if (live) setFailed(true); });
+    return () => {
+      live = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [draftScope, file, id, size]);
+  if (failed) return <div className="attachment-lightbox-file" role="status">{ui.composerPreviewFailed}</div>;
+  const busy = <p role="status">{labels.attachmentViewerParsing}</p>;
+  return (
+    <div className="attachment-lightbox-pdf">
+      <ChunkBoundary resetKey={url} onFailure={() => setFailed(true)}>
+        <Suspense fallback={busy}>
+          {url ? <PdfPreview sourceUrl={url} labels={labels} name={name} onFailure={() => setFailed(true)} /> : busy}
+        </Suspense>
+      </ChunkBoundary>
+    </div>
+  );
+}
 
 function attachmentFileName(attachment) {
   if (attachment?.type === 'upload') return attachment?.file?.name || '';
@@ -10,11 +67,14 @@ function attachmentFileName(attachment) {
  * the arrow keys walk the tray and the same delete control the tray uses is
  * available here, so removing an attachment never needs a trip back to the tray.
  */
-export default function AttachmentLightbox({ attachments, index, ui, closeLabel, onClose, onIndex, onRemove, opener }) {
+export default function AttachmentLightbox({ attachments, draftScope, locale, index, ui, closeLabel, onClose, onIndex, onRemove, opener }) {
   const closeRef = useRef(null);
   const count = attachments.length;
   const current = attachments[index] || null;
   const name = attachmentFileName(current);
+  const pdf = ['upload', 'draft'].includes(current?.type) && attachmentPreviewKind({
+    filename: name, media_type: current.file?.type || current.attachment?.media_type,
+  }) === 'pdf';
   const rootRef = useRef(null);
   // Captured on the first render: the dialog focuses its close button in an
   // effect, so reading document.activeElement any later points inside the preview.
@@ -97,7 +157,9 @@ export default function AttachmentLightbox({ attachments, index, ui, closeLabel,
 
   if (!current) return null;
 
-  return (
+  // The scrolling chat column can clip fixed children during navigation.
+  // Keep the preview under the current theme, outside that column.
+  return createPortal(
     <div
       ref={rootRef}
       className="attachment-lightbox"
@@ -117,7 +179,7 @@ export default function AttachmentLightbox({ attachments, index, ui, closeLabel,
             data-testid="attachment-lightbox-delete"
             aria-label={ui.removeAttachment.replace('{name}', name)}
             onClick={() => onRemove?.(current.id)}
-          >×</button>
+          ><ComposerIcon name="trash" /></button>
           <button
             ref={closeRef}
             type="button"
@@ -125,7 +187,7 @@ export default function AttachmentLightbox({ attachments, index, ui, closeLabel,
             data-testid="attachment-lightbox-close"
             aria-label={closeLabel}
             onClick={onClose}
-          >×</button>
+          ><ComposerIcon name="clear" /></button>
         </div>
         {count > 1 ? (
           <>
@@ -143,10 +205,13 @@ export default function AttachmentLightbox({ attachments, index, ui, closeLabel,
             >›</button>
           </>
         ) : null}
-        {current.previewUrl
+        {pdf
+          ? <DraftPdf key={current.id} item={current} draftScope={draftScope} name={name} ui={ui} locale={locale} />
+          : current.previewUrl
           ? <img className="attachment-lightbox-image" src={current.previewUrl} alt={name} />
           : <div className="attachment-lightbox-file">{name}</div>}
       </div>
-    </div>
+    </div>,
+    openerRef.current?.closest?.('.app') || document.body,
   );
 }

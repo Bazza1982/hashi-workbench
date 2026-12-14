@@ -36,6 +36,7 @@ export default function AttachmentMenu({
   ui,
   mobileComposer = false,
   simple = false,
+  expanded = false,
 }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState(null);
@@ -140,7 +141,7 @@ export default function AttachmentMenu({
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
       >
-        {mobileComposer ? <ComposerIcon name="attach" /> : '+'}
+        <ComposerIcon name={expanded ? 'clip' : 'attach'} />
       </button>
       {open && createPortal(
         <div
