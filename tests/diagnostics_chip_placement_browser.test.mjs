@@ -349,24 +349,36 @@ test('the trigger is keyboard reachable, named, and shows a focus ring', async (
 });
 
 for (const [device, query, viewport] of [
-  ['desktop', 'language=zh-CN&connectivity=1', DESKTOP_VIEWPORT],
+  ['desktop', 'language=zh-CN&connectivity=1', { viewport: { width: 1280, height: 900 } }],
   ['mobile', 'mobile=1&language=zh-CN&connectivity=1', PHONE],
 ]) {
   test(device + ' presents connection, direction and recovery in the existing panel', async () => {
     const { context, page, errors } = await open(query, viewport);
     try {
+      page.setDefaultTimeout(6000);
       let requests = 0;
       let recovery = 'waiting_for_peer';
+      let snapshotMode = 'normal';
+      let relay = { instance_id: 'hashi7', status: 'unverified', transport: 'relay', recovery: 'idle' };
       await page.route('**/api/hashi/connectivity', route => {
         requests++;
+        if (snapshotMode === 'unsupported') return route.fulfill({ status: 404 });
+        if (snapshotMode === 'disabled') return route.fulfill({ json: {
+          schema_version: 1, available: false, peers: [relay],
+        } });
+        if (snapshotMode === 'empty') return route.fulfill({ json: {
+          schema_version: 1, available: true, peers: [],
+        } });
         return route.fulfill({ json: { schema_version: 1, available: true, peers: [
           { instance_id: 'hashi4', status: 'one_way', transport: null, recovery,
             fault: { source: 'hashi4', target: 'hashi6', fault_instance: 'hashi6', reason_code: 'firewall_explicitly_blocked' } },
           { instance_id: 'hashi6', status: 'connected', transport: 'direct', recovery: 'idle' },
-          { instance_id: 'hashi7', status: 'unverified', transport: 'relay', recovery: 'idle' },
+          relay,
         ] } });
       });
       const before = await page.evaluate(GEOMETRY);
+      assert.deepEqual(await page.evaluate(() => [innerWidth, innerHeight]),
+        device === 'desktop' ? [1280, 900] : [390, 844]);
       assert.equal(requests, 0);
       await page.locator('.hashi-diagnostics-toggle').click();
       const panel = page.locator('.hashi-diagnostics-panel');
@@ -404,6 +416,27 @@ for (const [device, query, viewport] of [
         await detail.scrollIntoViewIfNeeded();
         await page.screenshot({ path: join(process.env.WB_CONNECTIVITY_SCREENSHOTS, device + '.png'),
           animations: 'disabled', scale: 'css' });
+      }
+      relay = { ...relay, recovery: 'unverified', switch_back_pending: true };
+      await page.evaluate(() => window.fixture.refreshSystem());
+      await panel.locator('[data-target="hashi7"]').click();
+      await detail.getByText('等待直连路径稳定', { exact: true }).waitFor();
+      relay = { instance_id: 'hashi7', status: 'disconnected', transport: null, recovery: 'idle' };
+      await page.evaluate(() => window.fixture.refreshSystem());
+      await panel.getByText('未连接', { exact: true }).waitFor();
+      relay = { ...relay, status: 'degraded' };
+      await page.evaluate(() => window.fixture.refreshSystem());
+      await panel.getByText('连接异常', { exact: true }).waitFor();
+
+      for (const unavailable of ['unsupported', 'disabled', 'empty']) {
+        snapshotMode = 'normal';
+        await page.evaluate(() => window.fixture.refreshSystem());
+        await panel.getByText('连接异常', { exact: true }).waitFor();
+        snapshotMode = unavailable;
+        await page.evaluate(() => window.fixture.refreshSystem());
+        await panel.getByText('连接异常', { exact: true }).waitFor({ state: 'hidden' });
+        await detail.waitFor({ state: 'hidden' });
+        assert.equal(await panel.locator('[role="alert"]').count(), 0);
       }
       await panel.locator('header button').click();
       await panel.waitFor({ state: 'hidden' });

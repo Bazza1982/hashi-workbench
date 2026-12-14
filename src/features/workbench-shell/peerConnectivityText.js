@@ -1,5 +1,6 @@
 const en = {
   direct: 'Direct connection', relay: 'Exchange relay', oneWay: 'One-way fault', unknown: 'Path unverified',
+  disconnected: 'Disconnected', degraded: 'Connection degraded',
   direction: '{source} → {target}', affected: 'Fault on {device}', unlocated: 'Fault location unconfirmed',
   reasons: {
     listener: 'Remote is not listening on the expected address or port.',
@@ -29,6 +30,7 @@ const en = {
 };
 const zhCN = {
   direct: '直连', relay: 'Exchange 中继', oneWay: '单向异常', unknown: '路径待验证',
+  disconnected: '未连接', degraded: '连接异常',
   direction: '{source} → {target}', affected: '故障设备为 {device}', unlocated: '故障设备待确认',
   reasons: {
     listener: 'Remote 未在预期地址或端口监听。', firewall: '目标设备的防火墙阻断了这条连接。',
@@ -48,6 +50,7 @@ const zhCN = {
 };
 const zhTW = {
   direct: '直連', relay: 'Exchange 中繼', oneWay: '單向異常', unknown: '路徑待驗證',
+  disconnected: '未連線', degraded: '連線異常',
   direction: '{source} → {target}', affected: '故障裝置為 {device}', unlocated: '故障裝置待確認',
   reasons: {
     listener: 'Remote 未在預期位址或連接埠監聽。', firewall: '目標裝置的防火牆封鎖了這條連線。',
@@ -67,6 +70,7 @@ const zhTW = {
 };
 const ja = {
   direct: '直接接続', relay: 'Exchange リレー', oneWay: '片方向の障害', unknown: '経路は未確認',
+  disconnected: '未接続', degraded: '接続に問題あり',
   direction: '{source} → {target}', affected: '{device} で障害を確認', unlocated: '障害箇所は未特定',
   reasons: {
     listener: 'Remote が想定のアドレスまたはポートで待ち受けていません。',

@@ -38,14 +38,24 @@ function projectPeer(peer, localId, peerId) {
   const reverse = direction(peer.reverse, peerId, localId);
   const pair = [forward?.state, reverse?.state];
   const route = peer.route;
+  const routeV1 = route?.schema_version === 1;
   const oneWay = peer.status === 'one_way' && pair.includes('ok') && pair.includes('failed');
-  const direct = peer.status === 'connected' && pair.every(state => state === 'ok');
-  const relayed = route?.schema_version === 1 && route.route === 'exchange_relay'
+  const directEvidence = peer.status === 'connected' && pair.every(state => state === 'ok');
+  const direct = directEvidence && (!route || (routeV1 && route.route === 'local_direct' && route.quality === 'nominal'));
+  const relayed = routeV1 && route.route === 'exchange_relay'
     && route.relay_state === 'ok' && route.quality === 'nominal';
+
+  let status = 'unverified';
+  if (oneWay) status = 'one_way';
+  else if (routeV1 && route.route === 'none') status = 'disconnected';
+  else if (routeV1 && route.quality === 'degraded' && ['local_direct', 'exchange_relay'].includes(route.route)) {
+    status = 'degraded';
+  } else if (direct) status = 'connected';
+
   return {
     instance_id: peerId,
-    status: oneWay ? 'one_way' : direct ? 'connected' : 'unverified',
-    transport: relayed ? 'relay' : direct && (!route || route.route === 'local_direct') ? 'direct' : null,
+    status,
+    transport: relayed ? 'relay' : direct ? 'direct' : null,
     recovery: peer.recovery === 'verified' && !direct ? 'unverified' : known(peer.recovery, recoveryStates, 'idle'),
     ...(relayed && route.switch_back_pending === true ? { switch_back_pending: true } : {}),
     fault: oneWay ? [forward, reverse].find(item => item?.state === 'failed') : null,

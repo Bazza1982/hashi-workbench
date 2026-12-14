@@ -14,13 +14,17 @@ export function peerConnectivityStatus(peer, text) {
     return peer.status === 'one_way' ? text.relay + ' · ' + text.oneWay : text.relay;
   }
   if (peer.transport === 'direct') return text.direct;
-  return peer.status === 'one_way' ? text.oneWay : text.unknown;
+  if (peer.status === 'one_way') return text.oneWay;
+  if (peer.status === 'disconnected') return text.disconnected;
+  if (peer.status === 'degraded') return text.degraded;
+  return text.unknown;
 }
 
 export function peerConnectivityDetail(peer, text, deviceName) {
   if (!peer) return null;
-  const recovery = text.recovery[peer.recovery]
-    || (peer.switch_back_pending ? text.recovery.switchBack : '');
+  const recovery = peer.switch_back_pending
+    ? text.recovery.switchBack
+    : text.recovery[peer.recovery] || '';
   const fault = peer.status === 'one_way' ? peer.fault : null;
   if (!fault) return recovery ? { recovery } : null;
   const type = groups.get(fault.reason_code) || 'unknown';

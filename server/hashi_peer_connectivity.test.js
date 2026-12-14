@@ -52,11 +52,26 @@ test('uses the signed local status read and projects only known, monitored peers
 test('reports a verified direct route or an explicitly healthy relay only', async () => {
   const bothWays = { ...peer, status: 'connected', recovery: 'verified', reverse: { ...reverse, state: 'ok' } };
   assert.equal((await read(payload([bothWays]))).peers[0].transport, 'direct');
+  const directRoute = { schema_version: 1, route: 'local_direct', quality: 'nominal' };
+  assert.equal((await read(payload([{ ...bothWays, route: directRoute }]))).peers[0].transport, 'direct');
   const route = { schema_version: 1, route: 'exchange_relay', relay_state: 'ok', quality: 'nominal',
     switch_back_pending: true, last_switch_at: JSON.rawJSON('1.0') };
   const relayed = (await read(payload([{ ...peer, route }]))).peers[0];
   assert.equal(relayed.transport, 'relay');
   assert.equal(relayed.switch_back_pending, true);
+  const offlineRoute = { schema_version: 1, route: 'none', quality: 'nominal' };
+  const offline = (await read(payload([{ ...bothWays, route: offlineRoute }]))).peers[0];
+  assert.equal(offline.status, 'disconnected');
+  assert.equal(offline.transport, null);
+  assert.equal(offline.recovery, 'unverified');
+  const degraded = (await read(payload([{ ...bothWays, route: { ...route, quality: 'degraded' } }]))).peers[0];
+  assert.equal(degraded.status, 'degraded');
+  assert.equal(degraded.transport, null);
+  assert.equal(degraded.recovery, 'unverified');
+  assert.equal(degraded.switch_back_pending, undefined);
+  const wrongVersion = (await read(payload([{ ...bothWays, route: { ...offlineRoute, schema_version: 2 } }]))).peers[0];
+  assert.equal(wrongVersion.status, 'unverified');
+  assert.equal(wrongVersion.transport, null);
   assert.equal((await read(payload([{ ...peer, route: { ...route, relay_state: 'unknown' }, reported_health: 'connected' }])))
     .peers[0].transport, null);
 });

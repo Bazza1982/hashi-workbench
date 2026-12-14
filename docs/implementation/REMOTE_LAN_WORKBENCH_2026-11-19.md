@@ -134,7 +134,10 @@ requests remediation.
 
 A direct connection requires verified evidence in both directions. Workbench
 shows an Exchange relay only when the upstream peer route projection explicitly
-reports a healthy relay. A one-way fault shows the failed direction and names
+reports a healthy relay. A version 1 route of `none` or a degraded active route
+appears as disconnected or degraded, even if prior direct probes succeeded.
+A relay awaiting a stable direct route shows the switch-back stage. A one-way
+fault shows the failed direction and names
 a device only when Remote supplies that attribution. Recovery labels reflect
 Remote's own stages and its recheck result. Older or unavailable coordinators
 leave the existing diagnostics view in place.
