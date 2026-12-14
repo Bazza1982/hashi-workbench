@@ -1425,7 +1425,7 @@
    first character, and a content-width change mid-word makes iOS drop the
    current autocorrection/candidate session. */
 .composer-field textarea {
-  padding-inline-end: calc(2 * var(--ui-target-size-minimum) + var(--ui-space-3));
+  padding-inline: var(--ui-space-3);
 }
 
 .composer-clear-toggle {
@@ -2354,13 +2354,7 @@
 /* Unified composer (desktop and phone): the full-screen toggle is a
    first-class control and the collapsed bar keeps only that toggle, the
    field, voice and send. Everything else appears once expanded. */
-.panel:not(.composer-expanded) .composer-field textarea {
-  padding-inline-start: calc(var(--ui-target-size-minimum) + var(--ui-space-2));
-}
-
 .panel:not(.composer-expanded) .composer-field .composer-expand-toggle {
-  inset-inline-start: var(--ui-space-1);
-  inset-inline-end: auto;
   border-color: var(--ui-border-subtle, rgba(0, 0, 0, 0.14));
   background: var(--ui-surface-hover, rgba(0, 0, 0, 0.06));
   color: var(--ui-text-primary, inherit);
@@ -2437,6 +2431,7 @@
   min-height: 0;
   padding-block: 0;
   align-self: stretch;
+  border-radius: inherit;
 }
 
 .panel:not(.composer-expanded) .controls-row {
@@ -2467,13 +2462,18 @@
     min-height: 40px;
     border-radius: 20px;
   }
-
   .panel.composer-expanded .composer-field {
     min-height: 0;
   }
 
   .panel.composer-expanded .composer-expanded-head {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+  }
+
+  .panel.composer-expanded .composer-expanded-saved {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 

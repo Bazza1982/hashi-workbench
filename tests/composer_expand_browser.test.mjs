@@ -189,3 +189,36 @@ test('chromium: a reply in flight leaves one action circle, never two', async t 
   assert.equal(circles, 1, 'the phone must not show a microphone beside a stop button');
   assert.deepEqual(errors, []);
 });
+
+test('chromium: the collapsed capsule stays one line and no action sits on the header text', async (t) => {
+  for (const [name, viewport, maxHeight] of [
+    ['desktop', { width: 1280, height: 900 }, 46],
+    ['phone', { width: 390, height: 844 }, 44],
+  ]) {
+    const { page, errors } = await open(t, viewport);
+    const capsule = await page.locator('.composer-field textarea').first().evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return { height: Math.round(rect.height), padLeft: parseFloat(style.paddingLeft), radius: parseFloat(style.borderRadius) };
+    });
+    assert.ok(capsule.height <= maxHeight, `${name}: the collapsed field is ${capsule.height}px, not a single line`);
+    assert.ok(capsule.height >= 38, `${name}: the collapsed field shrank to ${capsule.height}px`);
+    assert.ok(capsule.padLeft <= 16, `${name}: ${capsule.padLeft}px of gutter is still reserved on the left`);
+    assert.ok(capsule.radius >= 18, `${name}: the capsule radius is ${capsule.radius}px`);
+
+    await page.locator('.composer-field textarea').first().fill('草稿');
+    await toggle(page).click();
+    await expect(page.locator('.composer-expanded-head')).toBeVisible();
+    const overlap = await page.evaluate(() => {
+      const saved = document.querySelector('.composer-expanded-saved').getBoundingClientRect();
+      return [...document.querySelectorAll('.composer-clear-toggle')].map(el => {
+        const rect = el.getBoundingClientRect();
+        const width = Math.min(rect.right, saved.right) - Math.max(rect.left, saved.left);
+        const height = Math.min(rect.bottom, saved.bottom) - Math.max(rect.top, saved.top);
+        return Math.round(Math.max(0, width) * Math.max(0, height));
+      });
+    });
+    assert.deepEqual(overlap, [0], `${name}: a clear control overlaps the header text`);
+    assert.deepEqual(errors, []);
+  }
+});
