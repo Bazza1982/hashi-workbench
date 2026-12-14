@@ -201,6 +201,12 @@ test('mobile labels the current part and uses its time range across a real segme
   const secondTrack = await second.boundingBox();
   await second.click({ position: { x: secondTrack.width / 2, y: secondTrack.height / 2 } });
   await expect.poll(() => audio.evaluate(media => media.currentTime)).toBeGreaterThan(3);
+  await bubble.getByRole('button', { name: 'Pause audio' }).click();
+  await expect.poll(() => audio.evaluate(media => media.paused)).toBe(true);
+  await second.click({ position: { x: secondTrack.width / 5, y: secondTrack.height / 2 } });
+  await expect.poll(() => audio.evaluate(media => media.currentTime)).toBeLessThan(2);
+  await expect(audio).toHaveAttribute('data-speech-part', '1');
+  await expect(bubble.locator('.voice-bubble-time')).toHaveText(/Part 2 of 2.*0:01 \/ 0:08/);
   if (process.env.WORKBENCH_VOICE_SCREENSHOTS) {
     await page.screenshot({ path: join(process.env.WORKBENCH_VOICE_SCREENSHOTS, '616f1efc-voice-multipart-mobile.png') });
   }
