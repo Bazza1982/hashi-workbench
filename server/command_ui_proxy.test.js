@@ -571,3 +571,27 @@ test('an unreadable envelope on a non-refusal keeps the previous failure semanti
   assert.equal(res.statusCode, 502);
   assert.equal(res.payload.error_code, 'command_menu_outcome_unknown');
 });
+
+test('prepareCommandUIRequest forwards ephemeral boolean and rejects non-boolean values', () => {
+  const prepared = prepareCommandUIRequest(
+    { ...body('open', { ephemeral: true }), command: '/translate' },
+    connection,
+    'client-ephemeral',
+  );
+  const decoded = decodeTransport(prepared.body.command);
+  assert.equal(decoded.ephemeral, true);
+  assert.equal(decoded.command, '/translate');
+
+  const normal = prepareCommandUIRequest(
+    { ...body('open', { ephemeral: false }), command: '/translate' },
+    connection,
+    'client-ephemeral',
+  );
+  const decodedNormal = decodeTransport(normal.body.command);
+  assert.equal('ephemeral' in decodedNormal, false);
+
+  assert.throws(
+    () => prepareCommandUIRequest({ ...body('open', { ephemeral: 'true' }), command: '/translate' }, connection, 'client-ephemeral'),
+    (err) => err.code === 'command_menu_request_invalid',
+  );
+});
