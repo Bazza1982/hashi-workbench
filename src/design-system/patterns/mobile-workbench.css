@@ -374,6 +374,20 @@
 .app.is-mobile .mobile-page-chat .composer-layout textarea {
   font-size: 16px;
 }
+/* Let the native field wrap without writing heights during IME input.
+   The existing transparent borders provide the single-line inset. */
+@supports (field-sizing: content) {
+  .app.is-mobile .panel:not(.composer-expanded) .composer-layout,
+  .app.is-mobile .panel:not(.composer-expanded) .composer-layout .composer-field {
+    align-items: end;
+  }
+  .app.is-mobile .panel:not(.composer-expanded) .composer-layout .composer-field textarea {
+    field-sizing: content;
+    height: auto;
+    min-height: var(--composer-button);
+    max-height: calc(var(--composer-button) + 2lh);
+  }
+}
 .app.is-mobile .mobile-page-chat .panel.composer-expanded .composer-field textarea {
   padding: var(--ui-space-3);
 }

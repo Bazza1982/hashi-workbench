@@ -13,11 +13,8 @@ async function expandComposer(page) {
 }
 
 
-// iPhone Safari regression for the composer. The native UIKit input session
-// (Pinyin candidates, autocorrection) survives typing only while nothing
-// relayouts the page or the field, so this suite asserts the shipped surface
-// writes *nothing* to the page or the composer while the keyboard owns it:
-// no --mobile-viewport-* writes, no field box writes, no value rewrites.
+// Let CSS size the mobile composer without script writes to the viewport,
+// field style or native value during an iOS input session.
 const bundled = await build({
   entryPoints: [fileURLToPath(new URL('./fixtures/iphoneComposerZeroChurn.jsx', import.meta.url))],
   bundle: true, write: false, outdir: 'bundle', format: 'esm', jsx: 'automatic',
@@ -160,25 +157,51 @@ test('webkit: the first character leaves the composer text width untouched', asy
   assert.deepEqual(page.errors, []);
 });
 
-test('webkit: the composer keeps one box while eight lines scroll inside it', async t => {
-  const page = await open(t);
-  const composer = page.locator('.composer-field textarea');
-  await composer.click();
-  const boxBefore = await composer.evaluate(node => node.getBoundingClientRect().height);
-  await composer.fill(Array.from({ length: 8 }, (_, index) => 'line ' + index).join('\n'));
-  await page.waitForTimeout(600);
-  const boxAfter = await composer.evaluate(node => node.getBoundingClientRect().height);
-  assert.equal(boxAfter, boxBefore, 'eight lines must not resize the field');
-  const overflow = await composer.evaluate(node => ({ scroll: node.scrollHeight, client: node.clientHeight }));
-  assert.ok(overflow.scroll > overflow.client, 'the longer text scrolls inside the field instead of being clipped');
-  await composer.blur();
-  await page.waitForTimeout(600);
-  assert.equal(
-    await composer.evaluate(node => node.getBoundingClientRect().height), boxBefore,
-    'leaving the field does not settle it to a different height either',
-  );
-  assert.deepEqual(page.errors, []);
-});
+for (const engine of [chromium, webkit]) {
+  test(engine.name() + ': mobile composer grows to three lines, scrolls and shrinks', async t => {
+    const page = await open(t, engine);
+    const field = page.locator('.composer-field textarea');
+    const measure = () => field.evaluate(node => {
+      const panel = node.closest('.composer-layout');
+      const bottom = selector => node.getBoundingClientRect().bottom
+        - panel.querySelector(selector).getBoundingClientRect().bottom;
+      return {
+        height: node.offsetHeight, line: parseFloat(getComputedStyle(node).lineHeight),
+        overflow: node.scrollHeight - node.clientHeight, scroll: node.scrollTop,
+        buttons: ['.composer-expand-toggle', '.attach-btn', '.send'].map(bottom),
+      };
+    });
+    await field.click();
+    await watchForWrites(page);
+    await field.fill('first');
+    const one = await measure();
+    assert.deepEqual(one.buttons, [0, 0, 0]);
+    for (const lines of [2, 3, 4, 8, 3, 2, 1]) {
+      await field.fill(Array.from({ length: lines }, (_, i) => 'line ' + i).join('\n'));
+      const box = await measure();
+      assert.equal(box.height, one.height + (Math.min(lines, 3) - 1) * one.line, lines + ' lines');
+      assert.equal(box.overflow > 0, lines > 3);
+      assert.deepEqual(box.buttons, one.buttons, 'actions stay at the bottom');
+    }
+    await field.fill('word '.repeat(50));
+    await page.keyboard.press('End');
+    await page.keyboard.type('!');
+    // Chromium can leave 2px of line leading below the caret.
+    await expect.poll(async () => {
+      const { overflow, scroll } = await measure();
+      return Math.abs(overflow - scroll);
+    }).toBeLessThanOrEqual(2);
+    const wrapped = await measure();
+    assert.equal(wrapped.height, one.height + 2 * one.line);
+    assert.ok(wrapped.scroll > 0, 'caret follows the last wrapped line');
+    await field.blur();
+    assert.equal((await measure()).height, wrapped.height);
+    await field.fill('');
+    assert.equal((await measure()).height, one.height);
+    assert.equal(await page.evaluate(() => window.__writes.fieldStyle), 0);
+    assert.deepEqual(page.errors, []);
+  });
+}
 
 test('webkit: a composition never relocates the page', async t => {
   const page = await open(t);
