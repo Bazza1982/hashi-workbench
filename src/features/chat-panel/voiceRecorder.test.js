@@ -426,3 +426,19 @@ test('HTML success, malformed JSON, missing request identity and ambiguous failu
     connection_id: 'hashi', connection_key: 'binding', pending_id: 'voice-a', decision: 'confirm',
   });
 });
+
+test('Hub stops at ten minutes and retains the last audio without sending; standalone continues', async () => {
+  for (const hubManaged of [true, false]) {
+    const f = fixture({ hubManaged });
+    await f.start(); f.advance(599900);
+    assert.equal(f.machine.getState().phase, 'recording');
+    f.advance(100);
+    assert.equal(f.machine.getState().phase, hubManaged ? 'stopping' : 'recording');
+    if (hubManaged) {
+      f.recorders[0].complete('last'); await tick();
+      assert.equal(await f.machine.getState().recording.blob.text(), 'last');
+      assert.equal(f.sends.length, 0);
+    }
+    f.machine.dispose();
+  }
+});

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createVoiceRecorder } from './voiceRecorder.js';
 import { fetchVoiceContext } from './voiceMessagePolicy.js';
 
-export function useVoiceRecorder({ scopeKey, agentId, sessionId, connectionId, contextGeneration, enabled, confirmationEnabled = enabled, onSend }) {
+export function useVoiceRecorder({ hubManaged, scopeKey, agentId, sessionId, connectionId, contextGeneration, enabled, confirmationEnabled = enabled, onSend }) {
   const props = useRef(null);
   props.current = { scopeKey, agentId, sessionId, connectionId, contextGeneration, enabled, confirmationEnabled, onSend };
   const [state, setState] = useState({ phase: 'idle', notice: '', elapsedMs: 0, recording: null, cancelArmed: false });
@@ -32,7 +32,7 @@ export function useVoiceRecorder({ scopeKey, agentId, sessionId, connectionId, c
   // a fresh lifetime instead of reusing a disposed recorder.
   useEffect(() => {
     const machine = createVoiceRecorder({
-      Recorder: globalThis.MediaRecorder,
+      hubManaged, Recorder: globalThis.MediaRecorder,
       getUserMedia: globalThis.isSecureContext && globalThis.navigator?.mediaDevices?.getUserMedia
         ? (constraints) => navigator.mediaDevices.getUserMedia(constraints) : null,
       currentScope: () => props.current,
@@ -70,7 +70,7 @@ export function useVoiceRecorder({ scopeKey, agentId, sessionId, connectionId, c
       machine.dispose();
       machineRef.current = null;
     };
-  }, []);
+  }, [hubManaged]);
   useEffect(() => { machineRef.current?.scopeChanged(); }, [scopeKey]);
   useEffect(() => {
     if (!enabled || !sessionId || !connectionId) return undefined;

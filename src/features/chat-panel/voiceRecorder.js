@@ -1,4 +1,4 @@
-import { chooseRecorderOptions, recordingExtension, VOICE_LIMITS } from '../../../shared/voiceFormatPolicy.js';
+import { chooseRecorderOptions, recordingExtension, HUB_VOICE_LIMITS, VOICE_LIMITS } from '../../../shared/voiceFormatPolicy.js';
 import { createBrowserUuid } from '../../browserId.js';
 
 const busyPhases = new Set(['permission_pending', 'recording', 'stopping', 'uploading']);
@@ -45,7 +45,7 @@ export function createVoiceRecorder({
   capability = () => null, onCapability = () => {},
   onChange = () => {}, now = () => performance.now(),
   interval = setInterval, clearTimer = clearInterval,
-  makeId = createBrowserUuid, limits = VOICE_LIMITS,
+  makeId = createBrowserUuid, hubManaged = false, limits = hubManaged ? HUB_VOICE_LIMITS : VOICE_LIMITS,
   permissionState = microphonePermission,
 }) {
   let state = initial();

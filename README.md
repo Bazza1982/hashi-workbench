@@ -487,3 +487,9 @@ Workbench-owned configuration uses the `HASHI_WORKBENCH_*` namespace.
 - Deployments may package HASHI and HASHI Workbench as separate components and
   connect them through their stable APIs.
 - Workbench and the HASHI runtime are maintained in separate repositories.
+
+### Hub microphone
+
+Both chat layouts use the native recorder. In Hub-managed workspaces recording
+stops after ten minutes and retains the audio for review. The normal standalone
+limit is unchanged. Reaching the limit does not send a message.
