@@ -65,6 +65,13 @@ export function agentRegistryStatus(agent, { internetReachable = true } = {}) {
   return 'active';
 }
 
+export function agentStatusTone(agent, state = agentRegistryStatus(agent)) {
+  if (state === 'active') return 'green';
+  if (state === 'starting' || state === 'no_internet') return 'yellow';
+  if (state === 'degraded' && normalizeLower(agent?.status) !== 'failed') return 'yellow';
+  return 'red';
+}
+
 export function normalizeAgentRegistryQuery(value) {
   return String(value || '').trim().toLocaleLowerCase();
 }

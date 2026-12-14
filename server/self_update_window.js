@@ -8,7 +8,7 @@
  *
  * Cross-midnight windows (e.g. 2330 -> 0130) are ordinary: the occurrence that
  * contains 01:00 belongs to the previous day's start, which is what keeps
- * "at most one attempt per occurrence" honest across midnight.
+ * "at most one deployment per occurrence" honest across midnight.
  */
 
 const HHMM = /^([01]\d|2[0-3])([0-5]\d)$/u;

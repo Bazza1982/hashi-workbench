@@ -4,7 +4,7 @@
  * It owns no timer and no HTTP surface: the caller ticks it and can inject
  * every side effect (clock, remote check, update start, result
  * storage). That keeps the whole decision chain — already up to
- * date, refused, started, one attempt per window occurrence — testable without
+ * date, refused, started, one deployment per window occurrence — testable without
  * git, without a network and without a restart.
  *
  * The update itself is NEVER performed here: `startUpdate` is the existing
@@ -14,6 +14,7 @@
 import { autoWindowOccurrence, readAutoWindow } from './self_update_window.js';
 
 const RESULT_RUNNING = 'running';
+const CHECK_INTERVAL_MS = 60 * 60 * 1000;
 
 export function createAutoUpdateController({
   readConfig,
@@ -37,7 +38,7 @@ export function createAutoUpdateController({
   };
 
   const record = (patch) => {
-    writeConfig({ autoLast: { ...(readLast() || {}), ...patch } });
+    writeConfig({ autoLast: patch });
   };
 
   const decide = () => {
@@ -50,7 +51,12 @@ export function createAutoUpdateController({
     if (!occurrence) return { action: 'idle', reason: 'outside_window', window, at };
     const last = readLast();
     if (last && last.windowKey === occurrence) {
-      return { action: 'idle', reason: 'already_attempted', window, at, occurrence, last };
+      // Only a completed no-op can reopen the window. A persisted claim,
+      // failure or real deployment stays final even across process restarts.
+      const finished = Date.parse(last.finishedAt);
+      if (last.result !== 'up_to_date' || !Number.isFinite(finished) || at - finished < CHECK_INTERVAL_MS) {
+        return { action: 'idle', reason: 'already_attempted', window, at, occurrence, last };
+      }
     }
     return { action: 'due', reason: 'in_window', window, at, occurrence };
   };

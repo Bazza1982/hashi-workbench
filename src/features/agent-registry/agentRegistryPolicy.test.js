@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   agentRegistryStatus,
+  agentStatusTone,
   agentRequiresInternet,
   selectRegistryAgents,
 } from './agentRegistryPolicy.js';
@@ -164,4 +165,12 @@ test('allowed backends: switching the default keeps it first and drops stale pic
   );
   assert.deepEqual(allowedBackendsForSubmit('codex-cli', ['codex-cli', 'retired-backend'], catalogue), []);
   assert.deepEqual(allowedBackendsForSubmit('', ['codex-cli'], catalogue), []);
+});
+
+test('starting stays yellow until ready and an explicit startup failure turns red', () => {
+  const agent = onlineAgent({ status: 'starting', online: false });
+  assert.equal(agentStatusTone(agent), 'yellow');
+  assert.equal(agentStatusTone({ ...agent, status: 'failed' }), 'red');
+  assert.equal(agentStatusTone(onlineAgent()), 'green');
+  assert.equal(agentStatusTone(onlineAgent(), 'no_internet'), 'yellow');
 });

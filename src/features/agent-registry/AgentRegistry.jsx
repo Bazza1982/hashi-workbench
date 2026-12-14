@@ -16,7 +16,7 @@ import {
   isHerBackend,
   modelOptionsForBackend,
 } from '../chat-panel/modelCataloguePolicy.js';
-import { agentCreationLifecycleStatus, agentRegistryStatus, supportsAgentDeletion,
+import { agentCreationLifecycleStatus, agentStatusTone, agentRegistryStatus, supportsAgentDeletion,
   allowedBackendsForSubmit,
 } from './agentRegistryPolicy.js';
 import { agentLifecycleFor, agentLifecyclePendingText } from '../workbench-runtime/agentLifecyclePolicy.js';
@@ -1152,7 +1152,7 @@ export default function AgentRegistry({
                 </span>
               </div>
               <span className="agent-registry-state">
-                <span className={`status-dot ${state === 'active' ? 'green' : state === 'no_internet' || state === 'degraded' || state === 'starting' ? 'yellow' : 'red'}`} />
+                <span className={`status-dot ${agentStatusTone(agent, state)}`} />
                 <span className="agent-state-label">{stateLabel}</span>
                 {stateDetail ? <span className="agent-state-detail" dir="auto">{stateDetail}</span> : null}
               </span>

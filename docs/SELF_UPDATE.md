@@ -143,16 +143,12 @@ exactly one update entry point.
 The scheduler ticks once a minute (the timer is `unref`'d, so a short-lived CLI
 or test run is never kept alive by it). Reading the panel settles nothing about
 the clock: it only reconciles a started attempt's finished sidecar run into the
-recorded outcome, it does not start an attempt. The scheduler performs **at
-most one attempt per window occurrence**: the occurrence is claimed in the
-persisted record before anything else happens, so a crash or the update's own
-restart cannot turn into a retry loop, and a later tick of the same occurrence
-reports
-`already_attempted`.
-
-Cross-midnight windows such as `2330`–`0130` are ordinary; the occurrence that
-contains `01:00` belongs to the previous day's start, which is what keeps the
-"one attempt per occurrence" rule honest across midnight. A zero-length window
+recorded outcome, it does not start an attempt. An unchanged branch is checked again one hour after the last completed
+check, while the same window is still open. Only a persisted up_to_date
+result permits another check. A running claim, failed check or deployment
+consumes the window even across a crash or restart. At most one automatic
+deployment can start per window. A window spanning midnight retains its
+start date until it closes. A zero-length window
 (`1200`–`1200`, `0000`–`0000`) is refused rather than silently covering all day
 or nothing.
 
@@ -311,3 +307,32 @@ The recovery tool restores this Workbench only. It does not establish the
 running HASHI version or re-run a previous HASHI command. See
 [lifecycle observation](LIFECYCLE_OBSERVATION.md) for HASHI reboot and
 restart receipts.
+
+## Windows launch and listener checks
+
+Use the direct PowerShell -File invocation in the README as the scheduled task
+or service action. Keep RepoRoot, RuntimeRoot, NodeExe, SecretsFile and Port.
+The supervisor adds the manifest-selected Node directory to its process PATH.
+An outer script invoking the supervisor in the same PowerShell process causes
+CMD_MISMATCH. Change the configured action to the absolute service script path
+during maintenance. For Task Scheduler the action can be previewed without
+changing or starting the task. Supply the existing absolute deployment paths
+and port in the variables below.
+
+~~~powershell
+$script = Join-Path $RepoRoot 'scripts\start_workbench_v2_windows_service.ps1'
+$arguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -RepoRoot "{1}" -RuntimeRoot "{2}" -SecretsFile "{3}" -Port {4}' -f $script, $RepoRoot, $RuntimeRoot, $SecretsFile, $Port
+New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arguments -WorkingDirectory $RepoRoot
+~~~
+
+The service resolves Node from the runtime manifest. If the existing action
+pins NodeExe explicitly, preserve it and check it against the manifest.
+Keep the existing task account, triggers and settings. Save the old action
+for rollback before changing it during a maintenance window. Restart the
+supervisor once after migration. Confirm the new process
+command line matches the capability record before retrying the update.
+
+The sidecar runs System32 netstat with numeric TCP endpoints, requires one
+owner for the IPv4 loopback or wildcard listener, then connects to loopback.
+Timeouts, unreadable output, conflicting owners and connection failures all
+block cutover. Server and supervisor identity checks still apply.

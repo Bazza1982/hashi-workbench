@@ -1,3 +1,4 @@
+import { agentStatusTone } from '../agent-registry/agentRegistryPolicy.js';
 import {
   addEdge,
   applyEdgeChanges,
@@ -2202,6 +2203,7 @@ function CanvasEditor({
           display_name: agent.displayName || agent.name || agent.id,
           emoji: agent.emoji || 'ðŸ¤–',
           online: Boolean(agent.online),
+          statusTone: agentStatusTone(agent),
           title: node.data.title || agent.displayName || agent.name || agent.id,
         } : {}),
         emptyContentLabel: text.emptyContent,

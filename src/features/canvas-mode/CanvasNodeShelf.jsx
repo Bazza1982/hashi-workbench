@@ -1,3 +1,4 @@
+import { agentStatusTone } from '../agent-registry/agentRegistryPolicy.js';
 import CanvasIcon from './CanvasIcon.jsx';
 import { defaultApprovalPolicy } from '../../../shared/canvas_approval_contract.js';
 
@@ -50,7 +51,7 @@ export default function CanvasNodeShelf({
           >
             <CanvasIcon name="agent" />
             <span dir="auto">{agent.displayName || agent.name || agent.id}</span>
-            <span className={`status-dot ${agent.online ? 'green' : 'red'}`} aria-hidden="true" />
+            <span className={`status-dot ${agentStatusTone(agent)}`} aria-hidden="true" />
           </button>
         ))}
       </div>

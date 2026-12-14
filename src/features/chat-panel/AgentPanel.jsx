@@ -42,7 +42,7 @@ import { captureConversationAnchor, restoreConversationAnchor } from './conversa
 import { isShadowAgentAwaitingReply } from '../chat-mode/conversationPolicy.js';
 import chatResourcePolicy from '../../../electron/chat_resource_policy.mjs';
 import EditableAgentIdentity from '../agent-registry/EditableAgentIdentity.jsx';
-import { agentRegistryStatus, agentRequiresInternet } from '../agent-registry/agentRegistryPolicy.js';
+import { agentStatusTone, agentRegistryStatus, agentRequiresInternet } from '../agent-registry/agentRegistryPolicy.js';
 import { getAgentRegistryText } from '../agent-registry/agentRegistryText.js';
 import PinnedMessageBar from './PinnedMessageBar.jsx';
 import ComposerIcon from './ComposerIcon.jsx';
@@ -3024,7 +3024,7 @@ export function AgentPanel({
           ) : null}
           <div className="title">
             <span
-              className={`status-dot ${agentStatus === 'active' ? 'green' : agentStatus === 'no_internet' || agentStatus === 'degraded' || agentStatus === 'starting' ? 'yellow' : 'red'}`}
+              className={`status-dot ${agentStatusTone(agent, agentStatus)}`}
               title={agentStatusText[agentStatus]}
               aria-label={agentStatusText[agentStatus]}
             />

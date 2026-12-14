@@ -7,7 +7,7 @@ import { projectAgentMembers, projectRosterSections, rosterGroupLabels } from '.
 import { moveControlPanelAgentToGroup } from '../control-panel/controlPanelPolicy.js';
 import { getControlPanelText } from '../control-panel/controlPanelText.js';
 import { getRosterText } from '../roster/rosterText.js';
-import { agentRegistryStatus } from '../agent-registry/agentRegistryPolicy.js';
+import { agentStatusTone, agentRegistryStatus } from '../agent-registry/agentRegistryPolicy.js';
 import { isAgentActive } from '../workbench-runtime/runtimePolicy.js';
 import { agentLifecycleFor, agentLifecyclePendingText } from '../workbench-runtime/agentLifecyclePolicy.js';
 import { getAgentRegistryText } from '../agent-registry/agentRegistryText.js';
@@ -587,7 +587,7 @@ export default function ChatMode({
                       <span className="telegram-chat-name" dir="auto">{rowDisplayName}</span>
                       {time ? <time className="telegram-chat-time mobile-chat-time" dateTime={timestamp}>{time}</time> : null}
                       <span className="telegram-chat-state">
-                        <span className={`status-dot ${state === 'active' ? 'green' : state === 'no_internet' || state === 'degraded' || state === 'starting' ? 'yellow' : 'red'}`} aria-hidden="true" />
+                        <span className={`status-dot ${agentStatusTone(agent, state)}`} aria-hidden="true" />
                         <span className="telegram-chat-state-label">{statusText[state]}</span>
                       </span>
                     </div>

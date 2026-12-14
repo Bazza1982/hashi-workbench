@@ -15,7 +15,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { announcementText } from '../announcements/announcementText.js';
 import { getRosterText } from '../roster/rosterText.js';
 import AgentAvatar from '../agent-avatar/AgentAvatar.jsx';
-import { agentRegistryStatus } from '../agent-registry/agentRegistryPolicy.js';
+import { agentStatusTone, agentRegistryStatus } from '../agent-registry/agentRegistryPolicy.js';
 import { getAgentRegistryText } from '../agent-registry/agentRegistryText.js';
 import {
   CONTROL_PANEL_ARRANGEMENTS,
@@ -51,12 +51,6 @@ function initialSort() {
     const value = localStorage.getItem(SORT_KEY);
     return CONTROL_PANEL_SORTS.has(value) ? value : 'status';
   } catch { return 'status'; }
-}
-
-function statusTone(status) {
-  if (status === 'active') return 'green';
-  if (status === 'no_internet' || status === 'degraded' || status === 'starting') return 'yellow';
-  return 'red';
 }
 
 function relativeTime(value, language) {
@@ -99,7 +93,7 @@ function AgentCard({
     <span className="control-panel-agent-avatar">
       <AgentAvatar agent={agent} connectionId={connectionId} connectionScope={connectionScope}
         fallbackLabel={name} />
-      <span className={'status-dot ' + statusTone(status)} title={statusText?.[status]} />
+      <span className={'status-dot ' + agentStatusTone(agent, status)} title={statusText?.[status]} />
     </span>
     <span className="control-panel-agent-copy">
       <span className="control-panel-agent-title">

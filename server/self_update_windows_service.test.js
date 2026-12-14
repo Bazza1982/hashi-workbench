@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { windowsNodeListenerQuery } from './self_update_listener_scan.js';
+import { windowsListenerVerdict, windowsNodeListenerQuery } from './self_update_listener_scan.js';
 
 test('Windows supervisor resolves its default manifest from the selected checkout', {
   skip: process.platform !== 'win32',
@@ -59,4 +59,31 @@ test('Windows listener query includes a loopback Node listener and respects proc
 
   assert.ok(listeners().some(row => row.pid === process.pid && row.port === port));
   assert.ok(listeners(process.pid).every(row => row.pid !== process.pid));
+});
+
+test('port proof requires an exact local listening endpoint and its owner', () => {
+  const check = rows => windowsListenerVerdict(rows, 5176, 37368);
+  const local = '  TCP    127.0.0.1:5176   0.0.0.0:0    LISTENING   37368';
+  assert.equal(check(local).ok, true);
+  assert.equal(check(local.replace('127.0.0.1', '0.0.0.0')).ok, true);
+  assert.equal(check(local.replace('5176', '15176')).ok, false);
+  assert.equal(check(local.replace('37368', '137368')).ok, false);
+  assert.equal(check(local.replace('LISTENING', 'ESTABLISHED')).ok, false);
+  assert.equal(check(local.replace('127.0.0.1', '192.0.2.1')).ok, false);
+  assert.equal(check([local, local.replace('37368', '123')].join('\r\n')).ok, false);
+  assert.match(check('').reason, /unreadable/);
+  assert.match(check(local.replace('37368', '12')).reason, /owner/);
+});
+
+test('Windows native listener proof accepts the test socket and refuses another PID', {
+  skip: process.platform !== 'win32',
+}, async t => {
+  const { proveListener } = await import('../scripts/self_update.mjs');
+  const server = createServer(socket => socket.end());
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const { port } = server.address();
+  const live = await proveListener(port, process.pid);
+  assert.equal(live.ok, true, live.reason);
+  assert.equal((await proveListener(port, process.pid + 1)).ok, false);
 });
