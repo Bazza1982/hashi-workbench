@@ -5,6 +5,7 @@ import {
   commandResultNotice,
   commandContentFormat,
   hchatReplyAuthorLabel,
+  isConfirmedVoiceRecording,
   isVoiceTransportOnlyMessage,
   messageActionCapabilities,
   messagePreviewText,
@@ -136,6 +137,19 @@ test('historical transcript time remains a recording time through normalization 
   assert.ok(shown.time.startsWith(labels.chatTimeRecorded));
   assert.ok(shown.time.endsWith('09:57'));
   assert.ok(shown.full.startsWith(labels.chatTimeRecorded));
+});
+
+test('only addressable recordings with a sent transcript can enter chat playback', () => {
+  const recording = { message_id: 'prompt', attachment_id: 'voice', semantic_role: 'voice_message' };
+  const sent = { role: 'user', content: 'Confirmed words', attachments: [recording] };
+  assert.equal(isConfirmedVoiceRecording(sent, false), true);
+  assert.deepEqual(visibleMessageAttachments(sent.attachments, { confirmedVoice: true }), [recording]);
+  for (const unsent of [{ ...sent, content: '' }, { ...sent, optimistic: true },
+    { ...sent, attachments: [{ ...recording, message_id: '' }] }]) {
+    assert.equal(isConfirmedVoiceRecording(unsent, false), false);
+  }
+  assert.equal(isConfirmedVoiceRecording(sent, true), false);
+  assert.deepEqual(visibleMessageAttachments(sent.attachments), []);
 });
 
 test('Safe Voice transport audio stays out of chat presentation without hiding ordinary audio', () => {

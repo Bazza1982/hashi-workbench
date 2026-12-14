@@ -339,7 +339,6 @@ export default function App() {
         onOpenAgentManagement={openAgentManagement}
         experienceSettings={experience.settings}
       />
-      <ReadingDock connectionId={displayConnectionId} ui={ui} language={language} activeAgentId={displayActiveAgentId} onOpenAgent={openChat} />
       {/* Keep the same chat instance across tabs/viewport changes so drafts survive Settings. */}
       <div className="workbench-screen" hidden={renderedView !== 'telegram'}>{chatVisited || renderedView === 'telegram' ? <ChatMode
         key={connectionRenderKey} roster={roster} agentLifecycle={agentLifecycle} agents={displayAgents} sessions={displaySessions} stateMap={displayStateMap}
@@ -550,6 +549,7 @@ export default function App() {
         connectionId={displayConnectionId} connectionScope={displayScope} onOpenSetup={openServiceSetup} />
       <GlobalLiveCallDock liveCall={translationCall} agents={displayAgents} language={language} hidden={phoneCall.activeCall}
         connectionId={displayConnectionId} connectionScope={displayScope} onOpenSetup={openServiceSetup} />
+      <ReadingDock connectionId={displayConnectionId} ui={ui} language={language} activeAgentId={displayActiveAgentId} onOpenAgent={openChat} />
       {renderedView !== 'simple' && renderedView !== 'minato' ? <OperationalFooter messages={footerMessages} /> : null}
       {renderedView !== 'simple' && adaptive && (regular || !(route.tab === 'chats' && route.agentId)) ? (
         <MobileNavigation mode={layoutMode} route={route} onNavigate={navigate} text={mobileText} />

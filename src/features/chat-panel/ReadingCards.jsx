@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import DeferredAudioPlayer from './DeferredAudioPlayer.jsx';
+import VoiceBubble from './VoiceBubble.jsx';
 import ProgressiveAudioPlayer from './ProgressiveAudioPlayer.jsx';
 import { subscribeReadings, readingSnapshot, configureReadingConnection, loadReadings,
   playSavedReading, deleteReading, readingPhase, stopReading, closeReadingDock } from './readingPlayback.js';
@@ -58,7 +60,7 @@ function placeHost(host, target) {
     if (resume) void audio.play().catch(() => {});
   }
 }
-export function ReadingCard({ reading, language='en' }) {
+export function ReadingCard({ reading, language='en', transcript }) {
   const state = useSyncExternalStore(subscribeReadings, readingSnapshot, readingSnapshot);
   const text=readingText(language), [error,setError]=useState('');
   const slotRef = useRef(null);
@@ -66,31 +68,29 @@ export function ReadingCard({ reading, language='en' }) {
     const doc = node?.ownerDocument || slotRef.current?.ownerDocument;
     if (!node && slotRef.current) {
       const host = slotRef.current.querySelector('.reading-player-host');
-      placeHost(host, document.querySelector('[data-reading-fallback]'));
+      host?.querySelector('audio.msg-voice-player')?.pause();
+      host?.remove();
     }
     slotRef.current = node;
     if(doc) queueMicrotask(() => doc.dispatchEvent(new doc.defaultView.Event('hashi-reading-slots')));
   }, []);
   const active=state.active?.id===reading.id, count=reading.parts?.length||0;
-  if (reading.state !== 'running' && !count) return null;
+  if (reading.state !== 'running' && !count && !(active && state.active?.asset)) return null;
   // The shared player only owns a slot while it has audio to show; a failed or
   // not-yet-started reading keeps its own playable entry instead of an empty bar.
-  const playerReady=active&&Boolean(state.active?.asset);
+  const playerReady=active && Boolean(state.active?.asset) && state.phase!=='stopped';
   const busy=reading.state==='running' && !count;
   const phase=active ? state.phase : '';
   const action=async fn => { setError(''); try { await fn(); } catch(failure) { setError(failure.message); } };
   const performance=reading.performance||{}, first=reading.parts?.[0]||{};
   const notice=first.notice||formatSpeechFallback({fallbackFrom:first.fallback_from,provider:first.provider,
     fallbackReason:first.fallback_reason,fallbackReasonCode:first.fallback_reason_code},getChatMessageText(language));
-  // A voiced reply is one Telegram-like line: the player carries play, time and
-  // progress, and the card adds no heading, facts or extra buttons around it.
-  const voiced = reading.reason === 'voice_reply';
-  if (voiced) return <div className="reading-card is-voice-line"
+  if (reading.reason === 'voice_reply') return <div className="reading-card is-voice-line"
     data-reading-id={reading.id} data-reading-state={reading.state} data-reading-line="voice_reply">
     <div className="reading-player-slot" ref={playerSlot}>
-      {playerReady || !count ? null : <button type="button" className="reading-line-play" data-reading-line-play
-        onClick={() => void action(() => playSavedReading(reading))}>▶ {text.play}</button>}
-      {error ? <span role="status" className="is-failed">{error}</span> : null}
+    {playerReady ? null : <VoiceBubble ui={{chatMessageLocale:language}} transcript={transcript}
+      onToggle={count ? () => void action(() => playSavedReading(reading, undefined, transcript)) : undefined}
+      busy={active && phase==='preparing'} status={error || (active && phase==='failed' ? text.failed : busy ? text.preparing : null)} />}
     </div>
   </div>;
   return <div className="reading-card" data-reading-id={reading.id} data-reading-state={reading.state}>
@@ -113,7 +113,6 @@ export function ReadingCard({ reading, language='en' }) {
       {performance.sampled?<small>{text.sampled}</small>:null}
     </details>:null}
     {notice?<p className="reading-notice msg-read-aloud-status is-fallback">{notice}</p>:null}
-    <div className="reading-player-slot" ref={playerSlot} />
     <div className="reading-actions">
       <button type="button" data-ui-variant="quiet" disabled={!count}
         onClick={()=>void action(()=>playSavedReading(reading))}>
@@ -131,49 +130,64 @@ export function ReadingCard({ reading, language='en' }) {
 export default function ReadingDock({ connectionId, ui, language='en', activeAgentId, onOpenAgent }) {
   const state=useSyncExternalStore(subscribeReadings,readingSnapshot,readingSnapshot);
   const active=state.active, text=readingText(language);
-  const fallback=useRef(null), returning=useRef(false);
+  const fallback=useRef(null);
   const [host]=useState(()=>typeof document==='undefined'?null:document.createElement('div'));
-  const [inline,setInline]=useState(false);
+  const [presentedVoiceId,setPresentedVoiceId]=useState(null);
+  const voiced=active?.reason==='voice_reply';
   useEffect(()=>{configureReadingConnection(connectionId);return()=>configureReadingConnection('');},[connectionId]);
   const phase=useCallback(value=>{if(active?.id)readingPhase(active.id,value);},[active?.id]);
   useLayoutEffect(()=>{
     if(!host)return undefined;
-    if(!active){host.remove();setInline(false);return undefined;}
+    if(!active){host.remove();setPresentedVoiceId(null);return undefined;}
     host.className='reading-player-host';
+    if (!voiced) {
+      placeHost(host,fallback.current);
+      return undefined;
+    }
     const locate=()=>{
-      const slots=[...document.querySelectorAll('[data-reading-id] .reading-player-slot')];
-      const target=slots.find(slot=>active?.connectionId===state.connectionId && slot.parentElement.dataset.readingId===active?.id
-        && (!activeAgentId || activeAgentId===active?.agent) && slot.parentElement.getClientRects().length
-        && !slot.closest('[hidden]'));
-      placeHost(host,target||fallback.current);
-      setInline(Boolean(target));
-      if(target&&returning.current){returning.current=false;target.parentElement.scrollIntoView({block:'center'});}
+      const slots=[...document.querySelectorAll('[data-reading-line="voice_reply"] .reading-player-slot')];
+      const target=slots.find(slot=>active.connectionId===state.connectionId && slot.parentElement.dataset.readingId===active.id
+        && (!activeAgentId || activeAgentId===active.agent) && slot.parentElement.getClientRects().length
+        && !slot.closest('[hidden], [data-voice-transcript="inactive"]'));
+      if (target) {
+        placeHost(host,target);
+        setPresentedVoiceId(active.id);
+      } else {
+        host.querySelector('audio.msg-voice-player')?.pause();
+        host.remove();
+      }
     };
     locate();
     const observer=new host.ownerDocument.defaultView.MutationObserver(locate);
-    observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','style','class']});
+    observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','style','class','data-voice-transcript']});
     document.addEventListener('hashi-reading-slots',locate);
     return()=>{observer.disconnect();document.removeEventListener('hashi-reading-slots',locate);};
-  },[host,active?.id,active?.agent,activeAgentId,state.connectionId]);
+  },[host,active?.id,active?.agent,active?.connectionId,activeAgentId,state.connectionId,voiced]);
   useEffect(()=>()=>host?.remove(),[host]);
   if(!active || state.connectionId!==connectionId)return <div ref={fallback} data-reading-fallback className="reading-fallback" />;
   const record=state.entries.find(item=>item.id===active.id && item.connection_id===active.connectionId) || active.record;
+  if (voiced) return <><div ref={fallback} data-reading-fallback className="reading-fallback" />
+    {host && presentedVoiceId===active.id && active.asset && state.phase!=='stopped' ? createPortal(<>
+      <DeferredAudioPlayer key={active.id} sourceUrl={active.asset.dataUrl} stream={active.asset.stream}
+        name={ui.speechReply} ui={ui} voice autoPlay command={state.command} onPlayback={phase} transcript={active.transcript}/>
+      {active.storageDegraded ? <p className="reading-notice" role="status">{text.notSaved}</p> : null}
+    </>,host) : null}
+  </>;
   return <><div ref={fallback} data-reading-fallback className="reading-fallback" />
-    {host?createPortal(<aside className={'reading-dock '+(inline?'is-inline':'is-compact')}
+    {host?createPortal(<aside className="reading-dock is-compact"
       aria-label={text.title} data-global-reading={active.id||'preparing'}>
-      {!inline?<div className="reading-dock-heading">
-        {active.connectionId===state.connectionId ? <button type="button" data-ui-variant="quiet" onClick={()=>{returning.current=true;onOpenAgent?.(active.agent);}}>
+      <div className="reading-dock-heading">
+        {active.connectionId===state.connectionId ? <button type="button" data-ui-variant="quiet" onClick={()=>onOpenAgent?.(active.agent)}>
           {text.returnTo} · {active.agent}
         </button> : <span>{active.agent}</span>}
         <button type="button" data-ui-variant="quiet" aria-label={text.close} onClick={closeReadingDock}>×</button>
-      </div>:null}
+      </div>
       {active.storageDegraded ? <p className="reading-notice" role="status">{text.notSaved}</p> : null}
       {active.asset?.stream
         ? <ProgressiveAudioPlayer key={active.id} stream={active.asset.stream} ui={ui} name={text.title}
             autoPlay command={state.command} onPlayback={phase} />
         : <div role="status">{state.phase==='failed'?text.failed:state.phase==='stopped'?text.stopped:record?.performance?.pending&&record?.performance?.requested?text.planning:text.preparing}
-            {state.phase==='preparing'?<button type="button" data-ui-variant="quiet" onClick={stopReading}>{text.stop}</button>:null}
-            {inline && (state.phase==='failed' || state.phase==='stopped')?<button type="button" data-ui-variant="quiet" aria-label={text.close} onClick={closeReadingDock}>×</button>:null}</div>}
+            {state.phase==='preparing'?<button type="button" data-ui-variant="quiet" onClick={stopReading}>{text.stop}</button>:null}</div>}
     </aside>,host):null}
   </>;
 }

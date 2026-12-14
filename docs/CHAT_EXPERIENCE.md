@@ -651,12 +651,16 @@ the canonical request identity. Expiry, page/session/connection changes,
 discard and turning Safe Voice off never auto-submit pending text.
 
 The confirmation card sizes itself from its transcript, status, and actions;
-short text does not reserve an empty flex row. A durable attachment whose
-semantic role is `voice_message` remains available to the transport and
-recovery owners but is omitted from the generic chat attachment/player view.
-Messages with confirmed transcript text remain visible. Confirm and send
-refreshes the scoped transcript after the same user message is updated, so it
-appears without a page reload. Ordinary audio attachments use the normal player.
+short text does not reserve an empty flex row. Pending recording attachments
+stay in the Safe Voice confirmation flow. Once the canonical transcript contains
+the sent user message and an addressable recording, the conversation presents
+the recording with expandable text through the authenticated attachment route.
+Confirm and send refreshes the scoped transcript, so the message appears without
+a reload. Ordinary audio attachments and automatic Agent voice replies use the
+same in-chat controls. A saved automatic reply references the final answer when
+its message reference is available. Audio pauses when its live chat is left.
+Manual reading continues in the bottom dock. The waveform is a progress display
+and segmented speech exposes seeking within the current part.
 
 The browser sends no transcript, authority, owner or Session choice in a
 decision. The Node service uses the selected authenticated HASHI connection and

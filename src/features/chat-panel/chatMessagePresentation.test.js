@@ -1160,12 +1160,13 @@ test('server audio attachments expose an inline player and an in-app detail view
     player.play = () => { plays++; return Promise.resolve(); };
     player.pause = () => {};
     player.load = () => {};
-    await view.click(view.container.querySelector('.msg-audio-start'));
+    await view.click(view.container.querySelector('.voice-bubble-toggle'));
     assert.equal(plays, 1, 'a user activation starts the native player');
     assert.equal(player.getAttribute('src'),
       '/api/transcript/sunny/attachments/msg_audio_1/att_audio_1');
-    const open = view.container.querySelector('button.msg-attachment-link');
+    const open = view.container.querySelector('button.voice-bubble-details');
     assert.ok(open);
+    assert.doesNotMatch(view.container.textContent, /audiomorning\.ogg/);
     await view.click(open);
     const viewerPlayer = view.window.document.querySelector('.msg-attachment-viewer audio');
     assert.ok(viewerPlayer);
@@ -1396,7 +1397,12 @@ test('a voice reply renders a compact bubble without the half-screen script box'
   });
   try {
     assert.ok(view.container.querySelector('audio.msg-voice-player'), 'the compact player renders');
-    assert.ok(view.container.querySelector('button.msg-attachment-link'), 'the detail viewer entry stays');
+    assert.ok(view.container.querySelector('button.voice-bubble-details'), 'the detail viewer entry stays');
+    const transcript = view.container.querySelector('.voice-bubble-transcript');
+    assert.equal(transcript.hidden, true);
+    await view.click(view.container.querySelector('.voice-bubble-text-toggle'));
+    assert.equal(transcript.hidden, false);
+    assert.match(transcript.textContent, /A long spoken script/);
     assert.equal(view.container.querySelector('.msg-attachment-caption'), null,
       'the spoken script is not rendered as a caption block');
   } finally { await view.close(); }

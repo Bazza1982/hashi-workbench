@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import VoiceBubble, { readVoiceMedia } from './VoiceBubble.jsx';
 import { formatSpeechFailure } from './speechPresentation.js';
 
 const clock = value => {
@@ -9,12 +10,16 @@ const clock = value => {
 // Each source is a complete validated Opus file. The next is prefetched while
 // this one plays; changing sources happens only at natural sentence boundaries.
 // Native controls preserve volume, playback rate, pause, and per-part seeking.
-export default function ProgressiveAudioPlayer({stream,name,ui,autoPlay=true,command,onPlayback}) {
+export default function ProgressiveAudioPlayer({stream,name,ui,autoPlay=true,command,onPlayback,voice=false,transcript,visible=true}) {
   const player=useRef(null), preload=useRef(null), current=useRef(0);
   const pending=useRef(null), intent=useRef(autoPlay), attempt=useRef(0);
   const elapsed=useRef(0), cleanup=useRef(null);
   const [state,setState]=useState('ready'), [error,setError]=useState(null);
   const [position,setPosition]=useState(0);
+  const [media,setMedia]=useState({duration:0,position:0,rate:1});
+  const visibleRef=useRef(visible);
+  visibleRef.current=visible;
+  const syncMedia=event=>{ if(voice)setMedia(readVoiceMedia(event.currentTarget)); };
   const report=useCallback((phase,extra={})=>{
     onPlayback?.(phase);
     const audio=player.current;
@@ -39,13 +44,13 @@ export default function ProgressiveAudioPlayer({stream,name,ui,autoPlay=true,com
   },[stream]);
   const play=useCallback(async()=>{
     const audio=player.current;
-    if(!audio || stream.stopped)return;
+    if(!audio || stream.stopped || (voice && (!audio.isConnected || !visibleRef.current)))return;
     intent.current=true;setError(null);
     const view=audio.ownerDocument.defaultView;
     view.dispatchEvent(new view.CustomEvent('hashi-speech-start',{detail:stream.path}));
     try { await audio.play(); }
     catch(failure){setError(failure);setState('blocked');}
-  },[stream]);
+  },[stream,voice]);
   useEffect(()=>{
     clearTimeout(cleanup.current);
     const audio=player.current, first=stream.cache.get(0);
@@ -70,6 +75,9 @@ export default function ProgressiveAudioPlayer({stream,name,ui,autoPlay=true,com
     view?.addEventListener('hashi-speech-start',replace);
     return ()=>view?.removeEventListener('hashi-speech-start',replace);
   },[stop,stream]);
+  useEffect(()=>{
+    if (voice && !visible) { intent.current=false;player.current?.pause(); }
+  },[voice,visible]);
   const advance=useCallback(async({retry=false}={})=>{
     const number=++attempt.current;
     setError(null);setState('waiting');
@@ -119,16 +127,53 @@ export default function ProgressiveAudioPlayer({stream,name,ui,autoPlay=true,com
     if(command?.action==='replay')restart();
     if(command?.action==='pause'){intent.current=false;player.current?.pause();setState('paused');report('paused');}
   },[command,play,restart,report,stop]);
-  return <div className="msg-deferred-audio msg-progressive-audio" data-speech-state={state}>
-    <audio ref={player} className="msg-voice-player"
-      controls={!['waiting','failed','ended','stopped'].includes(state)} preload="auto" aria-label={name}
+  const audioElement = <audio ref={player} className="msg-voice-player"
+      hidden={voice} controls={!voice && !['waiting','failed','ended','stopped'].includes(state)} preload="auto" aria-label={name}
       data-speech-part={current.current}
-      onPlaying={()=>{intent.current=true;setState('playing');report('playing');}}
+      onPlaying={()=>{
+        if (voice && (!player.current?.isConnected || !visibleRef.current)) {
+          intent.current=false;player.current?.pause();return;
+        }
+        intent.current=true;setState('playing');report('playing');
+      }}
       onPause={()=>{if(!player.current?.ended&&!stream.stopped){intent.current=false;setState('paused');report('paused');}}}
-      onTimeUpdate={()=>setPosition(elapsed.current+(player.current?.currentTime||0))}
+      onLoadedMetadata={syncMedia} onDurationChange={syncMedia} onRateChange={syncMedia}
+      onTimeUpdate={event=>{syncMedia(event);setPosition(elapsed.current+event.currentTarget.currentTime);}}
       onEnded={ended}
-      onError={()=>{if(!stream.stopped){setError(new Error(ui.attachmentViewerLoadFailed));setState('media-failed');}}} />
-    <audio ref={preload} preload="auto" style={{display:'none'}} aria-hidden="true" />
+      onError={()=>{if(!stream.stopped){setError(new Error(ui.attachmentViewerLoadFailed));setState('media-failed');}}} />;
+  const preloadElement = <audio ref={preload} preload="auto" hidden aria-hidden="true" />;
+  const failure = ['blocked','failed','media-failed'].includes(state)
+    ? (error?.name==='NotAllowedError' ? ui.messageReadAloudPlaybackBlocked : formatSpeechFailure(error,ui)) : '';
+  if (voice) {
+    const toggle = () => {
+      if (state==='ended') restart();
+      else if (state==='failed') void advance({retry:true});
+      else if (state==='playing') player.current?.pause();
+      else void play();
+    };
+    const waiting = state==='waiting';
+    return <div className="voice-bubble-attachment" data-speech-state={state}>
+      <VoiceBubble ui={ui} transcript={transcript} playing={state==='playing'}
+        busy={waiting || state==='stopped' || (state==='failed' && stream.persistent && !stream.canRetry)}
+        onToggle={toggle} {...media} elapsed={waiting ? position : state==='ended' ? 0 : elapsed.current}
+        position={waiting ? 0 : state==='ended' ? position : media.position}
+        duration={waiting ? 0 : state==='ended' ? position : media.duration}
+        onSeek={state==='ended' || waiting ? undefined : seconds=>{
+          if (!player.current) return;
+          player.current.currentTime=seconds;
+          setMedia(readVoiceMedia(player.current));
+        }}
+        onRate={rate=>{
+          if (!player.current) return;
+          player.current.defaultPlaybackRate=rate;player.current.playbackRate=rate;
+        }}
+        status={waiting ? ui.messageReadAloudPreparing : failure}>
+        {audioElement}{preloadElement}
+      </VoiceBubble>
+    </div>;
+  }
+  return <div className="msg-deferred-audio msg-progressive-audio" data-speech-state={state}>
+    {audioElement}{preloadElement}
     <span className="msg-speech-elapsed" aria-live="off">{clock(position)}</span>
     {state==='waiting'?<span role="status">{ui.messageReadAloudPreparing}</span>:null}
     {!['ended','stopped'].includes(state)?<button type="button" data-ui-variant="quiet" onClick={stop}>
@@ -138,7 +183,7 @@ export default function ProgressiveAudioPlayer({stream,name,ui,autoPlay=true,com
       {ui.chatAudioPlay}
     </button>:null}
     {['blocked','failed','media-failed'].includes(state)?<>
-      <span role="status" className="msg-read-aloud-status is-failed">{error?.name==='NotAllowedError' ? ui.messageReadAloudPlaybackBlocked : formatSpeechFailure(error,ui)}</span>
+      <span role="status" className="msg-read-aloud-status is-failed">{failure}</span>
       {state!=='failed'||!stream.persistent||stream.canRetry?<button type="button" className="msg-audio-retry" data-ui-variant="quiet"
         onClick={()=>state==='blocked'||state==='media-failed'?void play():void advance({retry:true})}>
         {ui.speechRetry}

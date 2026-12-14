@@ -27,9 +27,17 @@ function isVoiceTransportAttachment(attachment = {}) {
   return (attachment.semantic_role || attachment.semanticRole) === 'voice_message';
 }
 
-export function visibleMessageAttachments(attachments = []) {
+export function visibleMessageAttachments(attachments = [], { confirmedVoice = false } = {}) {
   if (!Array.isArray(attachments)) return [];
-  return attachments.filter((attachment) => !isVoiceTransportAttachment(attachment));
+  return attachments.filter(attachment => !isVoiceTransportAttachment(attachment)
+    || (confirmedVoice && Boolean(attachment.attachment_id && attachment.message_id)));
+}
+
+export function isConfirmedVoiceRecording(message, pendingConfirmation) {
+  return message.role === 'user' && Boolean(String(message.content || '').trim())
+    && !pendingConfirmation && !message.optimistic && !message.bodyTruncated
+    && (message.attachments || []).some(attachment =>
+      isVoiceTransportAttachment(attachment) && Boolean(attachment.attachment_id && attachment.message_id));
 }
 
 export function isVoiceTransportOnlyMessage(message = {}) {

@@ -1,0 +1,72 @@
+import React, { useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import '../../src/design-system/tokens.generated.css';
+import '../../src/design-system/theme-tokens.css';
+import '../../src/styles.css';
+import '../../src/design-system/components.generated.css';
+import '../../src/design-system/patterns/chat-panel.css';
+import '../../src/design-system/patterns/chat-mode.css';
+import '../../src/features/chat-search/chat-search.css';
+import '../../src/design-system/patterns/mobile-workbench.css';
+import '../../src/design-system/patterns/adaptive-workbench.css';
+import ChatMode from '../../src/features/chat-mode/ChatMode.jsx';
+import { AgentPanel } from '../../src/features/chat-panel/AgentPanel.jsx';
+import ReadingDock from '../../src/features/chat-panel/ReadingCards.jsx';
+import { requestSavedSpeech } from '../../src/features/chat-panel/readingPlayback.js';
+import { useMobileWorkbench } from '../../src/features/mobile-workbench/useMobileWorkbench.js';
+import { WORKBENCH_UI_TEXT } from '../../src/features/workbench-shell/workbenchText.js';
+import { getChatExperienceText } from '../../src/features/chat-mode/chatExperienceText.js';
+import { getChatMessageText } from '../../src/features/chat-panel/chatMessageText.js';
+
+const connectionId = 'fixture-connection';
+const connectionScope = 'https://voice-fixture.invalid';
+const sessionId = 'fixture-session';
+const contextGeneration = 1;
+const agents = [
+  { id: 'alpha', name: 'River Studio', online: true, is_active: true },
+  { id: 'beta', name: 'Design Notes', online: true, is_active: true },
+];
+const recording = {
+  attachment_id: 'recording', message_id: 'prompt', modality: 'audio',
+  filename: 'internal-202612140042.ogg', mime_type: 'audio/ogg', semantic_role: 'voice_message', duration_ms: 8000,
+};
+const prompt = 'Could you summarize today’s design decisions and share the next step?';
+const answer = 'We agreed to keep playback inside the conversation. The next step is checking the same controls on a phone.';
+const state = {
+  sessionId, contextGeneration, historyStatus: 'ready', hasTranscriptSnapshot: true,
+  messages: [
+    { id: 'prompt', messageRef: 'prompt', role: 'user', content: prompt, sessionId,
+      timestamp: '2026-12-14T01:10:00Z', attachments: [recording] },
+    { id: 'answer', messageRef: 'answer', role: 'assistant', kind: 'final', content: answer, sessionId,
+      timestamp: '2026-12-14T01:11:00Z' },
+  ],
+};
+const stateMap = { alpha: state, beta: { ...state, messages: [] } };
+const ui = { ...WORKBENCH_UI_TEXT.en, ...getChatExperienceText('en'), ...getChatMessageText('en'), chatMessageLocale: 'en' };
+const source = { session_id: sessionId, context_generation: contextGeneration, message_key: 'answer' };
+
+function Fixture() {
+  const layout = useMobileWorkbench();
+  const [activeAgent, setActiveAgent] = useState('alpha');
+  const [pane, setPane] = useState('chat');
+  const open = id => { setActiveAgent(id); setPane('chat'); };
+  window.voiceFixture = {
+    open,
+    list: () => setPane('list'),
+    generate: reason => requestSavedSpeech('alpha', answer, reason, 'en', fetch, { connectionId, source }),
+  };
+  return <div ref={layout.rootRef} className={'app theme-dark ' + (layout.mobile ? 'is-mobile' : 'is-' + layout.layoutMode)}>
+    <div className="workbench-screen">
+      <ChatMode agents={agents} sessions={{}} stateMap={stateMap} activeAgentId={activeAgent} visible
+        unreadByAgent={{}} language="en" ui={ui} connectionId={connectionId} connectionScope={connectionScope}
+        mobile={layout.mobile} regular={layout.regular} mobilePage={pane}
+        onActiveAgentChange={open} onMobileBack={() => setPane('list')} onMobilePageChange={setPane}
+        renderAgentPanel={(item, panelProps) => <AgentPanel key={item.id} agent={item} state={stateMap[item.id]}
+          ui={ui} connectionId={connectionId} connectionScope={connectionScope} language="en"
+          backendCatalogue={{}} commands={[]} onSend={async () => {}} {...panelProps} />} />
+    </div>
+    <ReadingDock connectionId={connectionId} ui={ui} activeAgentId={activeAgent} onOpenAgent={open} />
+  </div>;
+}
+
+createRoot(document.getElementById('root')).render(<Fixture />);

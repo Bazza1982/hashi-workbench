@@ -6,7 +6,6 @@
 .reading-fallback{flex:none;min-width:0;max-width:100%;margin:.25rem 0}
 .reading-fallback:empty{display:none}
 .reading-dock{box-sizing:border-box;max-width:100%;width:100%;margin:0;max-height:none;overflow:visible}
-.reading-dock.is-inline{padding:.5rem 0;border:0;background:transparent;border-radius:0}
 .reading-dock .msg-progressive-audio{min-width:0;max-width:100%;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
 .reading-dock audio.msg-voice-player{min-width:0;width:100%;max-width:100%;flex:1 1 220px}
 .reading-dock.is-compact{display:flex;gap:.5rem;align-items:center;padding:.25rem .65rem}
@@ -39,17 +38,9 @@
   .reading-facts { margin-block: .6rem; }
 }
 
-/* A voiced reply is a single line: the player keeps the only controls, so the
-   mobile rule that gave the heading status its own row never applies to it. */
-.reading-card.is-voice-line{padding:.4rem .55rem}
-.reading-card.is-voice-line .reading-player-slot{display:flex;align-items:center;gap:.45rem;min-height:2rem}
-.reading-card.is-voice-line .msg-progressive-audio{flex-wrap:nowrap;align-items:center;gap:.45rem;
-  padding:0;border:0;background:transparent}
-.reading-card.is-voice-line .msg-progressive-audio .msg-voice-player{flex:1 1 auto;min-width:0;height:2rem}
-/* A saved voice reply stays playable while the shared player shows another
-   reading: the entry lives inside the same line, capped at the player height. */
-.reading-card.is-voice-line .reading-line-play{min-height:0;height:2rem;display:inline-flex;align-items:center;
-  gap:.35rem;padding:0 .65rem;border:1px solid var(--ui-border-subtle);border-radius:999px;
-  background:transparent;color:var(--ui-text-primary);font:inherit;font-size:.85rem;cursor:pointer}
-.reading-card.is-voice-line .reading-line-play:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
-.reading-card.is-voice-line .reading-player-slot>span.is-failed{color:var(--ui-text-secondary);font-size:.8rem}
+.reading-card.is-voice-line {
+  inline-size: min(100%, 21rem);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}

@@ -82,9 +82,9 @@ import {
   validateVoiceDelivery,
 } from '../chat-panel/voiceMessagePolicy.js';
 import {
-  finalVoiceReplyText,
+  finalVoiceReply,
   isLocalSayCommand,
-  lastSpeakableAssistantText,
+  lastSpeakableAssistantReply,
   makeLocalSpeechMessage,
   parseSaySelection,
   selectSayTexts,
@@ -921,20 +921,22 @@ export function useWorkbenchController() {
         pendingVoiceSpeech.current.delete(key);
         continue;
       }
-      let text = finalVoiceReplyText(
+      let reply = finalVoiceReply(
         state?.messages || [],
         target.requestId,
         target.runId || record?.runId,
       );
-      if (!text && record?.activityComplete) {
-        text = lastSpeakableAssistantText((state?.messages || []).filter(
+      if (!reply && record?.activityComplete) {
+        reply = lastSpeakableAssistantReply((state?.messages || []).filter(
           message => !message.messageRef || !target.baselineMessageRefs.has(message.messageRef),
         ));
       }
-      if (!text || target.inFlight) continue;
+      if (!reply || target.inFlight) continue;
       target.inFlight = true;
-      void requestWorkbenchSpeech(target.agentId, text, 'voice_reply', language, fetch, {
-        connectionId:target.connectionId,source:{session_id:target.sessionId||'',context_generation:target.contextGeneration??'',message_key:''},
+      void requestWorkbenchSpeech(target.agentId, reply.text, 'voice_reply', language, fetch, {
+        connectionId: target.connectionId,
+        source: { session_id: target.sessionId || '', context_generation: target.contextGeneration ?? '',
+          message_key: reply.messageRef || '' },
       })
         .then((asset) => {
           if (pendingVoiceSpeech.current.get(key) !== target) {
@@ -943,7 +945,6 @@ export function useWorkbenchController() {
           pendingVoiceSpeech.current.delete(key);
           if (!asset || target.generation !== runtimeGeneration.current
               || target.connectionId !== activeConnectionRef.current) { asset?.stream?.dispose(); return; }
-          appendSpeechMessage(target.agentId, asset, target);
           reportRuntimeEvent('voice_reply_presented', { request_scoped: true });
         })
         .catch((error) => {
