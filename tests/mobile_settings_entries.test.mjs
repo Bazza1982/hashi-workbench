@@ -133,3 +133,13 @@ test.after(async () => {
   await browser.close();
   server.close();
 });
+
+test('an iPad opening Workspace through the real app gets the two-column Control Panel', async () => {
+  const page = await open({ width: 1024, height: 768 }, '.app');
+  await page.evaluate(() => { window.location.hash = '#wb/workspace'; });
+  await page.locator('.control-panel-shell').waitFor();
+  assert.equal(await page.locator('.control-panel-nav').count(), 1, 'the rail sits beside the content on iPad');
+  assert.equal(await page.locator('[data-testid="control-panel-mobile-menu"]').count(), 0, 'no phone menu on iPad');
+  assert.equal(await page.evaluate(() => window.innerWidth), 1024);
+  await page.context().close();
+});

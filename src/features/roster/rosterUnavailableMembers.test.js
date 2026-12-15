@@ -12,7 +12,7 @@ import { getRosterText } from './rosterText.js';
 import { loadJsxModule } from '../../../tests/helpers/jsx_loader.mjs';
 
 const sectionsUrl = new URL('./RosterSections.jsx', import.meta.url);
-const { RosterSections } = await loadJsxModule({
+const { RosterSections, RosterControls } = await loadJsxModule({
   fromUrl: sectionsUrl,
   resolveDir: fileURLToPath(new URL('.', sectionsUrl)),
   contents: await fs.readFile(sectionsUrl, 'utf8'),
@@ -341,4 +341,29 @@ test('seats sharing the only live neighbour keep their remembered order', () => 
     'A,B,C,D', 'three seats before one live neighbour are not inserted in front of each other');
   assert.equal(ids(placeAbsentRosterMembers([], [seat('A'), seat('B'), seat('C')], ['C', 'A', 'B'])),
     'C,A,B', 'with no live row left the remembered order survives');
+});
+
+test('a host-opened roster editor survives the first render and closes when the authority changes', async () => {
+  const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'https://workbench.example/#wb/chats', pretendToBeVisual: true });
+  const replacements = domGlobals(dom);
+  const saved = Object.fromEntries(Object.keys(replacements).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  for (const [key, value] of Object.entries(replacements)) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+  const root = createRoot(dom.window.document.getElementById('root'));
+  const changes = [];
+  const layout = seats().layout;
+  const render = async roster => act(async () => root.render(h(RosterControls, {
+    roster, agents: [LIVE], language: 'en', open: true, onOpenChange: (next) => changes.push(next), hideTrigger: true,
+  })));
+  try {
+    await render({ key: 'conn-a', source: 'hashi', status: 'ready', layout });
+    assert.deepEqual(changes, [], 'mounting does not close the editor the host opened');
+    assert.ok(dom.window.document.querySelector('.roster-editor'), 'the roster editor is on screen');
+    await render({ key: 'conn-b', source: 'hashi', status: 'ready', layout });
+    assert.deepEqual(changes, [false], 'a connection change still closes the old draft');
+  } finally {
+    act(() => root.unmount());
+    for (const [key, descriptor] of Object.entries(saved)) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key];
+    }
+  }
 });

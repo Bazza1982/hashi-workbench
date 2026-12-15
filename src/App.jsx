@@ -456,7 +456,7 @@ export default function App() {
             language={language}
             refreshing={refreshing}
             onRefresh={offlineMode ? undefined : refreshAgents}
-            mobile={adaptive}
+            mobile={mobile}
             onOpenChat={openChat}
             showInactiveAgents={showInactiveAgents}
             onShowInactiveAgentsChange={setShowInactiveAgents}

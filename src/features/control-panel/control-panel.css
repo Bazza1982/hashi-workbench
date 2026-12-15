@@ -621,3 +621,4 @@
 .control-panel-menu { display:flex; flex-direction:column; gap:var(--ui-space-3); }
 .control-panel-menu .control-panel-nav-row { min-height:var(--ui-target-size-preferred); }
 .control-panel-groups { display:flex; flex-direction:column; gap:var(--ui-space-2); min-width:0; min-height:0; overflow:auto; }
+.control-panel-surface { display:flex; flex-direction:column; gap:var(--ui-space-3); min-width:0; min-height:0; overflow:auto; }

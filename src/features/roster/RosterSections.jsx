@@ -19,7 +19,18 @@ export function RosterControls({ roster, agents, language, buttonLabel, disabled
   // A connection change and a group-source change both invalidate an open draft:
   // the draft belongs to the previous authority, so it is closed rather than
   // carried over and saved somewhere it was never opened against.
-  useEffect(() => { setOpen(false); }, [roster?.key, roster?.source]);
+  // The first reading is not a change of authority: the panel may mount with
+  // the Groups editor already open, and closing then would undo the row click.
+  // A later connection or group-source change still closes the old draft.
+  const rosterAuthority = useRef(null);
+  useEffect(() => {
+    const next = { key: roster?.key ?? '', source: roster?.source ?? '' };
+    const previous = rosterAuthority.current;
+    rosterAuthority.current = next;
+    if (!previous || !previous.key) return;
+    if (previous.key === next.key && previous.source === next.source) return;
+    setOpen(false);
+  }, [roster?.key, roster?.source]);
   if (!roster) return null;
   const message = roster.status === 'unsupported' ? text.unsupported
     : roster.status === 'loading' || roster.status === 'idle' ? text.loading

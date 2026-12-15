@@ -321,14 +321,17 @@ export default function ControlPanel({
   const closeDrawer = () => setDrawer(null);
   const [desktopSection, setDesktopSection] = useState('agents');
   const [groupsOpen, setGroupsOpen] = useState(false);
+  // Every row picks the content instead of dropping a drawer over the panel:
+  // the desktop column and the phone drill-down show the same section body.
   const openNavItem = (id) => {
-    if (id === 'agents') { setDesktopSection('agents'); setMobileSection('agents'); return; }
-    if (id === 'groups') { setDesktopSection('groups'); setGroupsOpen(true); setMobileSection('groups'); return; }
-    if (id === 'manage') { setDrawer({ kind: 'agents', add: false, nonce: Date.now() }); return; }
-    if (id === 'commands') { setDrawer({ kind: 'commands' }); return; }
-    if (id === 'system') { setDrawer({ kind: 'system' }); return; }
-    if (id === 'profile') { setDrawer({ kind: 'profile' }); return; }
-    if (id === 'announcements') { setDrawer({ kind: 'announcements' }); return; }
+    setDrawer(null);
+    if (id === 'groups') setGroupsOpen(true);
+    if (mobile) { setMobileSection(id); return; }
+    setDesktopSection(id);
+  };
+  const closeSection = () => {
+    if (mobile) { setMobileSection('menu'); return; }
+    setDesktopSection('agents');
   };
   const activeSection = mobile ? mobileSection : desktopSection;
   const groupCount = arrangement === 'grouped' ? sections.length : 0;
@@ -383,8 +386,11 @@ export default function ControlPanel({
   }, [canAdjustGroups]);
 
   useEffect(() => {
-    if (openSystemSettingsRequest) setDrawer({ kind:'system',request:openSystemSettingsRequest });
-  }, [openSystemSettingsRequest]);
+    if (!openSystemSettingsRequest) return;
+    setDrawer(null);
+    if (mobile) { setMobileSection('system'); return; }
+    setDesktopSection('system');
+  }, [openSystemSettingsRequest, mobile]);
 
   useEffect(() => {
     if (!agentManagementRequest) return;
@@ -420,7 +426,8 @@ export default function ControlPanel({
       data-testid="control-panel-mobile-menu" aria-label={text.title}>{navGroups}</nav> : <><div className={mobile ? 'control-panel-mobile-surface' : 'control-panel-shell'}>
       {mobile ? null : <aside className="control-panel-nav"><div className="control-panel-nav-head"><h1>{text.title}</h1></div>{navGroups}</aside>}
       <div className={mobile ? 'control-panel-mobile-body' : 'control-panel-main'}>
-      {(mobile ? mobileSection === 'groups' : desktopSection === 'groups') ? groupsPanel : <>
+      {activeSection === 'groups' ? groupsPanel
+        : activeSection === 'agents' ? <>
 
     <section className="control-panel-filters" aria-label={text.title}>
       <div className="control-panel-filter-bar">
@@ -495,21 +502,20 @@ export default function ControlPanel({
       </DndContext>
       {!filtered.length ? <p className="control-panel-empty">{text.noResults}</p> : null}
     </div>
-      </>}
+      </>
+        : <section className="control-panel-surface" data-testid={`control-panel-surface-${activeSection}`}>
+            {activeSection === 'manage' ? renderAgentRegistry?.({ openAddOnMount: false, key: 'manage' }) : null}
+            {activeSection === 'commands' ? renderCommandPanel?.({ close: closeSection }) : null}
+            {activeSection === 'system' ? renderSystemSettings?.() : null}
+            {activeSection === 'profile' ? renderUserProfile?.() : null}
+            {activeSection === 'announcements' ? renderAnnouncements?.() : null}
+          </section>}
       </div>
     </div></>}
 
     {drawer ? <ControlPanelDrawer
-      title={drawer.kind === 'profile' ? text.profile
-        : drawer.kind === 'system' ? text.system
-          : drawer.kind === 'announcements' ? announcementCopy.title
-            : drawer.kind === 'commands' ? commandPanelLabel
-              : drawer.kind === 'identity' ? text.identity : drawer.add ? text.addAgent : text.manageAgents}
+      title={drawer.kind === 'identity' ? text.identity : drawer.add ? text.addAgent : text.manageAgents}
       text={text} onClose={closeDrawer}>
-      {drawer.kind === 'commands' ? renderCommandPanel?.({ close: closeDrawer }) : null}
-      {drawer.kind === 'profile' ? renderUserProfile?.() : null}
-      {drawer.kind === 'system' ? renderSystemSettings?.() : null}
-      {drawer.kind === 'announcements' ? renderAnnouncements?.() : null}
       {drawer.kind === 'agents' ? <>
         {renderAgentRegistry?.({ openAddOnMount: drawer.add, key: drawer.nonce, agentId: drawer.agentId, action: drawer.action })}
       </> : null}

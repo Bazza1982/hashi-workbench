@@ -117,6 +117,10 @@ test('the Groups row opens the roster editor inside the panel', async () => {
     await page.locator('[data-testid="control-panel-nav-groups"]').click();
     await page.waitForSelector('[data-testid="control-panel-groups"]');
     assert.equal(await page.locator('[data-testid="control-panel-groups"]').isVisible(), true);
+    await page.waitForSelector('.roster-editor');
+    assert.equal(await page.locator('.roster-editor').isVisible(), true, 'the real roster editor is on screen');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.roster-editor', { state: 'detached' });
     await page.locator('[data-testid="control-panel-nav-agents"]').click();
     assert.equal(await page.locator('[data-testid="control-panel-groups"]').count(), 0);
     assert.equal(await page.locator('.control-panel-agent-card').count() > 0, true);
@@ -137,6 +141,10 @@ test('a phone lists the same grouped rows with chevrons and drills down with a w
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth <= 0), true);
     await page.locator('[data-testid="control-panel-menu-groups"]').click();
     await page.waitForSelector('[data-testid="control-panel-groups"]');
+    await page.waitForSelector('.roster-editor');
+    assert.equal(await page.locator('.roster-editor').isVisible(), true, 'the roster editor opens from the phone row');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.roster-editor', { state: 'detached' });
     assert.equal(await page.locator('[data-testid="control-panel-back"]').isVisible(), true);
     await page.locator('[data-testid="control-panel-back"]').click();
     await page.waitForSelector('[data-testid="control-panel-mobile-menu"]');
@@ -168,4 +176,37 @@ test('both themes paint the rail with their own surfaces', async () => {
   assert.notEqual(bright.app, dark.app, 'the app surface follows the theme');
   assert.notEqual(bright.surface, dark.surface, 'the rail card follows the theme');
   assert.notEqual(bright.ink, dark.ink, 'the row ink follows the theme');
+});
+
+test('a desktop navigation row swaps the main column and marks itself current', async () => {
+  const { context, page, errors } = await open({ width: 1280, height: 800 });
+  try {
+    await page.locator('[data-testid="control-panel-nav-system"]').click();
+    await page.waitForSelector('[data-testid="control-panel-surface-system"]');
+    assert.match(await page.locator('.control-panel-main').innerText(), /SYSTEM-BODY/);
+    assert.equal(await page.locator('[data-testid="control-panel-nav-system"]').getAttribute('aria-current'), 'page');
+    assert.equal(await page.locator('.control-panel-drawer').count(), 0, 'no drawer covers the panel');
+    assert.equal(await page.locator('.control-panel-agent-card').count(), 0, 'the Agent cards leave the column');
+    await page.locator('[data-testid="control-panel-nav-announcements"]').click();
+    await page.waitForSelector('[data-testid="control-panel-surface-announcements"]');
+    assert.match(await page.locator('.control-panel-main').innerText(), /ANNOUNCEMENTS-BODY/);
+    await page.locator('[data-testid="control-panel-nav-agents"]').click();
+    assert.equal(await page.locator('.control-panel-agent-card').count() > 0, true);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('a phone row opens its own page with a way back', async () => {
+  const { context, page, errors } = await open({ width: 390, height: 844, mobile: true });
+  try {
+    await page.locator('[data-testid="control-panel-menu-system"]').click();
+    await page.waitForSelector('[data-testid="control-panel-surface-system"]');
+    assert.match(await page.locator('.control-panel-mobile-body').innerText(), /SYSTEM-BODY/);
+    assert.equal(await page.locator('[data-testid="control-panel-back"]').isVisible(), true);
+    assert.equal(await page.locator('.control-panel-drawer').count(), 0);
+    assert.equal(await page.locator('[data-testid="control-panel-mobile-menu"]').count(), 0);
+    await page.locator('[data-testid="control-panel-back"]').click();
+    await page.waitForSelector('[data-testid="control-panel-mobile-menu"]');
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
 });

@@ -109,7 +109,7 @@ test('a desktop puts the grouped navigation rail beside the Agent cards', async 
   } finally { await view.close(); }
 });
 
-test('a desktop row opens its drawer and the Groups row edits the roster', async () => {
+test('a desktop row swaps the main column, leaves no drawer and the Groups row edits the roster', async () => {
   const calls = [];
   const view = await render(baseProps({
     renderRosterControls: (options) => {
@@ -120,6 +120,10 @@ test('a desktop row opens its drawer and the Groups row edits the roster', async
   try {
     await view.click(view.byTestId('control-panel-nav-system'));
     assert.match(view.document.body.textContent, /SYSTEM-BODY/);
+    assert.ok(view.byTestId('control-panel-surface-system'), 'the section body takes the main column');
+    assert.equal(view.document.querySelector('.control-panel-drawer'), null, 'no drawer covers the panel');
+    assert.equal(view.byTestId('control-panel-nav-system').getAttribute('aria-current'), 'page');
+    assert.equal(view.byTestId('control-panel-nav-agents').getAttribute('aria-current'), null);
     await view.click(view.byTestId('control-panel-nav-groups'));
     assert.equal(calls.at(-1).open, true, 'the roster editor opens from the menu row');
     assert.equal(calls.at(-1).hideTrigger, true, 'no second trigger button is printed');
@@ -142,6 +146,12 @@ test('a phone shows the same grouped rows as a drill-down list with chevrons', a
     await view.click(view.byTestId('control-panel-menu-groups'));
     assert.ok(view.byTestId('control-panel-groups'), 'the Groups row leads to the roster panel');
     assert.ok(view.byTestId('control-panel-back'), 'a back button leads home');
+    await view.click(view.byTestId('control-panel-back'));
+    assert.ok(view.byTestId('control-panel-mobile-menu'));
+    await view.click(view.byTestId('control-panel-menu-system'));
+    assert.match(view.document.querySelector('.control-panel-mobile-body').textContent, /SYSTEM-BODY/);
+    assert.ok(view.byTestId('control-panel-back'), 'a back button leads home from the sub page');
+    assert.equal(view.document.querySelector('.control-panel-drawer'), null);
     await view.click(view.byTestId('control-panel-back'));
     assert.ok(view.byTestId('control-panel-mobile-menu'));
     await view.click(view.byTestId('control-panel-menu-agents'));
