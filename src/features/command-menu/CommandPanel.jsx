@@ -22,7 +22,7 @@ function interpolate(template, values = {}) {
 export default function CommandPanel({
   open, panel = 'agent', agentId = '', language = 'en', scopeLabel = '',
   connectionId = '', connectionBusy = false,
-  onRun, onClose, fetchCatalog = requestCommandCatalog,
+  onRun, onClose, fetchCatalog = requestCommandCatalog, embedded = false,
 }) {
   const text = getCommandPanelText(language);
   const titleId = useId();
@@ -274,11 +274,8 @@ export default function CommandPanel({
     </>;
 
   function shell() {
-    return <div className="command-panel-backdrop" onMouseDown={(event) => {
-      if (event.currentTarget === event.target && !pending) onClose?.();
-    }}>
-      <section className={`command-panel${panel === 'global' ? ' is-global' : ''}`} role="dialog"
-        aria-modal="true" aria-labelledby={titleId} aria-busy={pending || displayStatus === 'loading'}
+    const surface = <section className={`command-panel${panel === 'global' ? ' is-global' : ''}${embedded ? ' is-embedded' : ''}`} role={embedded ? 'region' : 'dialog'}
+        aria-modal={embedded ? undefined : 'true'} aria-labelledby={titleId} aria-busy={pending || displayStatus === 'loading'}
         onKeyDown={(event) => { if (event.key === 'Escape' && !pending && !confirm && !input) onClose?.(); }}>
         <header className="command-panel-heading">
           <div>
@@ -296,8 +293,11 @@ export default function CommandPanel({
         </section> : null}
         {notice.text ? <p className={`command-panel-notice is-${notice.tone}`}
           role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}</p> : null}
-      </section>
-    </div>;
+      </section>;
+    if (embedded) return surface;
+    return <div className="command-panel-backdrop" onMouseDown={(event) => {
+      if (event.currentTarget === event.target && !pending) onClose?.();
+    }}>{surface}</div>;
   }
 
   return shell();

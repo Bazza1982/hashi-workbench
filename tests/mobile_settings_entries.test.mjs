@@ -149,3 +149,21 @@ test('an iPad opening Workspace through the real app gets the two-column Control
   assert.equal(await page.evaluate(() => window.innerWidth), 1024);
   await page.context().close();
 });
+
+test('offline read-only mode reaches the Control Panel Groups row through the real App', async () => {
+  const context = await browser.newContext({ viewport: { width: 1024, height: 768 }, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  page.setDefaultTimeout(10000);
+  await page.addInitScript(() => {
+    Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true });
+  });
+  await page.goto(address + '/', { waitUntil: 'load' });
+  await page.locator('.app').waitFor();
+  await page.evaluate(() => { window.location.hash = '#wb/workspace'; });
+  await page.locator('[data-testid="control-panel"]').waitFor();
+  const row = page.locator('[data-testid="control-panel-nav-groups"]');
+  assert.equal(await row.count(), 1, 'the Groups row is listed offline');
+  assert.equal(await row.isDisabled(), true,
+    'the offline connection is read-only, so App must hand readOnly to the Control Panel and disable the Groups row');
+  await context.close();
+});

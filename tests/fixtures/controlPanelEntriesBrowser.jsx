@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import ControlPanel from '../../src/features/control-panel/ControlPanel.jsx';
+import CommandPanel from '../../src/features/command-menu/CommandPanel.jsx';
 import { RosterControls } from '../../src/features/roster/RosterSections.jsx';
 import { projectAgentMembers } from '../../src/features/roster/rosterPolicy.js';
 import '../../src/design-system/tokens.generated.css';
@@ -10,6 +11,7 @@ import '../../src/design-system/patterns/mobile-workbench.css';
 // height, so without it a short surface would clip the panel instead of letting
 // the entry list scroll.
 import '../../src/styles.css';
+import '../../src/features/command-menu/command-panel.css';
 
 // Real component, real stylesheet, no backend: this harness exists to measure
 // the one thing unit tests cannot — whether the top bar and the phone menu
@@ -18,6 +20,8 @@ const params = new URLSearchParams(window.location.search);
 const mobile = params.get('mobile') === '1';
 // Offline read-only mode disables anything that would write roster state.
 const readOnly = params.get('readOnly') === '1';
+// A cached layout whose live read went stale: the editor must stay shut.
+const stale = params.get('stale') === '1';
 // The real app puts the panel inside the mobile screen: a page heading above it
 // and the bottom navigation below it. `shell=1` reproduces that so a short
 // surface (phone landscape) clips exactly the way the product does.
@@ -41,7 +45,7 @@ const agents = Array.from({ length: 6 }, (_, index) => ({
 const SCOPE = 'instance:hashi8';
 const roster = {
   key: SCOPE,
-  status: 'ready',
+  status: stale ? 'stale' : 'ready',
   saving: false,
   layout: {
     schema_version: 1,
@@ -77,7 +81,11 @@ const panel = <ControlPanel
   renderUserProfile={body('PROFILE')}
   renderSystemSettings={body('SYSTEM')}
   renderAnnouncements={body('ANNOUNCEMENTS')}
-  renderCommandPanel={body('COMMANDS')}
+  renderCommandPanel={({ close } = {}) => <CommandPanel
+    open embedded panel="global" language="en"
+    connectionId="hashi8" connectionBusy={false} scopeLabel="Global"
+    onRun={() => {}} onClose={close}
+    fetchCatalog={async () => ({ ok: true, payload: { ok: true, panel: 'global', locale: 'en', commands: [] } })} />}
   commandPanelLabel="Commands"
   agentManagementRequest={agentManagementRequest}
   onAgentManagementRequestHandled={() => {}}

@@ -260,6 +260,13 @@ export default function ControlPanel({
     && roster?.status === 'ready'
     && Boolean(activeLayout?.scope_id && activeLayout?.groups?.length)
     && !readOnly;
+  // The same gate the toolbar button has always used: the editor only opens when
+  // the layout is actually loaded, ready and writable. A stale roster or an
+  // offline (read-only) workbench must not expose editable fields nobody can save.
+  const rosterEditable = roster?.status === 'ready'
+    && !roster?.saving
+    && Boolean(roster?.layout)
+    && !readOnly;
   const selectedAgent = drawer?.kind === 'identity'
     ? agents.find((agent) => agent.id === drawer.agentId) : null;
   const selectedState = selectedAgent ? stateMap[selectedAgent.id] : null;
@@ -324,9 +331,9 @@ export default function ControlPanel({
   // Every row picks the content instead of dropping a drawer over the panel:
   // the desktop column and the phone drill-down show the same section body.
   const openNavItem = (id) => {
-    // The roster editor is read-only while the workbench runs offline, so the
-    // Groups row must not lead into an editor whose buttons are all disabled.
-    if (id === 'groups' && readOnly) return;
+    // Offline (read-only) or a stale roster leaves the editor unable to save, so
+    // the Groups row must not lead into nine editable fields that cannot be kept.
+    if (id === 'groups' && !rosterEditable) return;
     setDrawer(null);
     if (id === 'groups') setGroupsOpen(true);
     if (mobile) { setMobileSection(id); return; }
@@ -341,7 +348,7 @@ export default function ControlPanel({
   const navSections = [
     { id: 'workspace', label: text.navWorkspace, items: [
       { id: 'agents', label: text.agentsEntry, icon: 'agents' },
-      renderRosterControls ? { id: 'groups', label: text.groups, icon: 'groups', badge: groupCount, disabled: readOnly } : null,
+      renderRosterControls ? { id: 'groups', label: text.groups, icon: 'groups', badge: groupCount, disabled: !rosterEditable } : null,
       { id: 'manage', label: text.manageAgents, icon: 'manage' },
       renderCommandPanel ? { id: 'commands', label: commandPanelLabel, icon: 'commands' } : null,
     ].filter(Boolean) },
@@ -375,8 +382,8 @@ export default function ControlPanel({
   const groupsPanel = renderRosterControls ? (
     <section className="control-panel-groups" data-testid="control-panel-groups" aria-label={text.groups}>
       <h2 className="control-panel-section-heading">{text.groups}</h2>
-      {renderRosterControls({ label: text.groups, disabled: readOnly,
-        open: groupsOpen, onOpenChange: setGroupsOpen, hideTrigger: true })}
+      {renderRosterControls({ label: text.groups, disabled: !rosterEditable,
+        open: groupsOpen && rosterEditable, onOpenChange: setGroupsOpen, hideTrigger: true })}
     </section>
   ) : null;
 
@@ -390,6 +397,10 @@ export default function ControlPanel({
   useEffect(() => {
     if (!canAdjustGroups) setAdjustingGroups(false);
   }, [canAdjustGroups]);
+
+  useEffect(() => {
+    if (!rosterEditable) setGroupsOpen(false);
+  }, [rosterEditable]);
 
   useEffect(() => {
     if (!openSystemSettingsRequest) return;

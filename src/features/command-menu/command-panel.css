@@ -12,6 +12,11 @@
   background: var(--ui-surface-card); color: var(--ui-text-primary);
   box-shadow: var(--ui-shadow-overlay, 0 18px 48px rgba(0, 0, 0, .32));
 }
+/* Inside a panel column the command surface is content, not an overlay. */
+.command-panel.is-embedded {
+  width: 100%; max-height: none; border: 0; border-radius: 0;
+  background: transparent; box-shadow: none;
+}
 .command-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ui-space-3); }
 .command-panel-heading h2 { margin: 0; font-size: var(--ui-font-size-title); }
 .command-panel-heading > button { min-width: 44px; min-height: 44px; }

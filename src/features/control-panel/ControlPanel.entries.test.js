@@ -29,6 +29,14 @@ const AGENTS = [
   { id: 'mimi', name: 'mimi', displayName: 'mimi', role: 'builder', engine: 'her-v3', status: 'active' },
 ];
 
+const READY_ROSTER = {
+  key: 'instance:hashi4', status: 'ready', saving: false,
+  layout: { schema_version: 1, scope_id: 'instance:hashi4', revision: 1,
+    groups: [{ id: 'core', name: 'Core', member_ids: [] }], ungrouped_member_ids: [] },
+  save: async (layout) => ({ ok: true, layout }),
+  refresh: async () => null,
+};
+
 function baseProps(extra = {}) {
   return {
     agents: AGENTS,
@@ -112,6 +120,7 @@ test('a desktop puts the grouped navigation rail beside the Agent cards', async 
 test('a desktop row swaps the main column, leaves no drawer and the Groups row edits the roster', async () => {
   const calls = [];
   const view = await render(baseProps({
+    roster: READY_ROSTER,
     renderRosterControls: (options) => {
       calls.push(options);
       return React.createElement('p', { 'data-testid': 'roster-stub' }, options.label);
@@ -134,6 +143,7 @@ test('a desktop row swaps the main column, leaves no drawer and the Groups row e
 test('a phone shows the same grouped rows as a drill-down list with chevrons', async () => {
   const view = await render(baseProps({
     mobile: true,
+    roster: READY_ROSTER,
     renderRosterControls: (options) => React.createElement('p', { 'data-testid': 'roster-stub' }, options.label),
   }));
   try {
@@ -187,6 +197,33 @@ test('an offline workbench disables the Groups row instead of opening a dead edi
   } finally { await view.close(); }
 });
 
+test('a stale roster with a cached layout keeps the Groups row closed', async () => {
+  const calls = [];
+  const staleRoster = {
+    key: 'instance:hashi4', status: 'stale', saving: false,
+    layout: { schema_version: 1, scope_id: 'instance:hashi4', revision: 2,
+      groups: [{ id: 'core', name: 'Core', member_ids: [] }], ungrouped_member_ids: [] },
+    save: async (layout) => ({ ok: true, layout }),
+    refresh: async () => null,
+  };
+  const view = await render(baseProps({
+    roster: staleRoster,
+    renderRosterControls: (options) => {
+      calls.push(options);
+      return React.createElement('p', { 'data-testid': 'roster-stub' }, options.label);
+    },
+  }));
+  try {
+    const row = view.byTestId('control-panel-nav-groups');
+    assert.ok(row, 'the Groups row is still listed');
+    assert.equal(row.disabled, true, 'a stale roster disables the row');
+    assert.equal(row.getAttribute('aria-disabled'), 'true');
+    await view.click(row);
+    assert.equal(calls.filter((options) => options.open === true).length, 0,
+      'clicking a disabled row must not ask the roster editor to open');
+  } finally { await view.close(); }
+});
+
 test('every language names both navigation groups', () => {
   for (const language of ['en', 'ja', 'zh-CN', 'zh-TW']) {
     const text = getControlPanelText(language);
@@ -196,4 +233,17 @@ test('every language names both navigation groups', () => {
   assert.equal(getControlPanelText('zh-CN').navWorkspace, '工作区');
   assert.equal(getControlPanelText('zh-TW').navWorkspace, '工作區');
   assert.equal(getControlPanelText('ja').navPreferences, '設定とアカウント');
+});
+test('App hands the offline read-only state to the Control Panel', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../../App.jsx', import.meta.url), 'utf8');
+  const start = source.indexOf('<ControlPanel');
+  const end = source.indexOf('renderRosterControls', start);
+  assert.ok(start >= 0 && end > start, 'App renders the Control Panel');
+  const opening = source.slice(start, end);
+  assert.equal(opening.includes('readOnly={offlineMode}'), true,
+    'the panel must know the workbench is offline read-only');
+  assert.equal(opening.includes('mobile={mobile}'), true, 'iPad stays on the two-column shell');
+  assert.equal(source.includes('open embedded panel="global"'), true,
+    'the command panel is handed to the column as embedded content, not an overlay');
 });

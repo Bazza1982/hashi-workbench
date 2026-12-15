@@ -456,6 +456,7 @@ export default function App() {
             language={language}
             refreshing={refreshing}
             onRefresh={offlineMode ? undefined : refreshAgents}
+            readOnly={offlineMode}
             mobile={mobile}
             onOpenChat={openChat}
             showInactiveAgents={showInactiveAgents}
@@ -466,7 +467,7 @@ export default function App() {
             roster={roster}
             commandPanelLabel={globalCommandPanelLabel}
             renderCommandPanel={offlineMode ? null : ({ close } = {}) => <CommandPanel
-              open panel="global" language={language}
+              open embedded panel="global" language={language}
               connectionId={displayConnectionId || ''}
               connectionBusy={hashiSelecting === true}
               scopeLabel={getCommandPanelText(language).commandPanelScopeGlobal}

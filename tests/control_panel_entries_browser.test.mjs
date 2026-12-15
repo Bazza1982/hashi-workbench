@@ -47,12 +47,12 @@ after(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-async function open({ width, height, mobile = false, theme = 'bright', readOnly = false }) {
+async function open({ width, height, mobile = false, theme = 'bright', readOnly = false, stale = false }) {
   const context = await browser.newContext({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1 });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto(`${origin}/?theme=${theme}${mobile ? '&mobile=1' : ''}${readOnly ? '&readOnly=1' : ''}`, { waitUntil: 'load' });
+  await page.goto(`${origin}/?theme=${theme}${mobile ? '&mobile=1' : ''}${readOnly ? '&readOnly=1' : ''}${stale ? '&stale=1' : ''}`, { waitUntil: 'load' });
   await page.waitForSelector('[data-testid="control-panel"]');
   return { context, page, errors };
 }
@@ -227,4 +227,45 @@ test('an offline control panel disables the Groups row on both surfaces', async 
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   }
+});
+
+test('a stale roster keeps the Groups row closed on both surfaces', async () => {
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844, mobile: true }]) {
+    const { context, page, errors } = await open({ ...viewport, stale: true });
+    try {
+      const selector = viewport.mobile ? '[data-testid="control-panel-menu-groups"]' : '[data-testid="control-panel-nav-groups"]';
+      const row = page.locator(selector);
+      assert.equal(await row.count(), 1, 'the Groups row is still listed for a stale roster');
+      assert.equal(await row.isDisabled(), true, 'a stale roster disables the Groups row');
+      await row.click({ force: true }).catch(() => {});
+      assert.equal(await page.locator('.roster-editor').count(), 0, 'no editor opens on a stale roster');
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  }
+});
+
+test('the real command surface sits in the column with no overlay, so the rail stays clickable', async () => {
+  const { context, page, errors } = await open({ width: 1280, height: 800 });
+  try {
+    await page.locator('[data-testid="control-panel-nav-commands"]').click();
+    await page.waitForSelector('[data-testid="control-panel-surface-commands"]');
+    assert.equal(await page.locator('.command-panel-backdrop').count(), 0, 'the command panel is not an overlay');
+    assert.equal(await page.locator('.command-panel.is-embedded').count(), 1, 'the real command panel renders inline');
+    await page.locator('[data-testid="control-panel-nav-agents"]').click();
+    assert.equal(await page.locator('.control-panel-agent-card').count() > 0, true, 'the rail receives clicks while commands are shown');
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('on a phone the command page keeps the back button reachable', async () => {
+  const { context, page, errors } = await open({ width: 390, height: 844, mobile: true });
+  try {
+    await page.locator('[data-testid="control-panel-menu-commands"]').click();
+    await page.waitForSelector('[data-testid="control-panel-surface-commands"]');
+    assert.equal(await page.locator('.command-panel-backdrop').count(), 0, 'the command panel is not an overlay on a phone');
+    assert.equal(await page.locator('.command-panel.is-embedded').count(), 1);
+    await page.locator('[data-testid="control-panel-back"]').click();
+    await page.waitForSelector('[data-testid="control-panel-mobile-menu"]');
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
 });
