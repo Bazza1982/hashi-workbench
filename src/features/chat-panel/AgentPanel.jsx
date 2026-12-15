@@ -12,7 +12,7 @@ import { VoiceRecorderButton, VoiceRecorderStatus } from './VoiceRecorder.jsx';
 import { useComposerNotice } from './useComposerNotice.js';
 import PendingVoiceConfirmation, { pendingVoiceRequest } from './PendingVoiceConfirmation.jsx';
 import { saveVoiceTranscriptDraft, clearVoiceTranscriptDraftMarker } from './voiceDraft.js';
-import RunQuestionCards from './RunQuestionCards.jsx';
+import { useRunQuestions } from './RunQuestionCards.jsx';
 import PermissionPrompt from './PermissionPrompt.jsx';
 import DeferredAudioPlayer from './DeferredAudioPlayer.jsx';
 import {
@@ -692,6 +692,8 @@ export const ChatTranscript = memo(function ChatTranscript({
   olderHistoryComplete = false,
   hasTranscriptSnapshot = false,
   readOnly = false,
+  questionWorking = false,
+  refreshMode = 'normal',
   localMenu = null,
   language = 'en',
   ingressConfirmations = EMPTY_INGRESS_CONFIRMATIONS,
@@ -699,6 +701,11 @@ export const ChatTranscript = memo(function ChatTranscript({
   confirmationUi = null,
   textSelectionTimeoutMs = 60_000,
 }) {
+  const questions = useRunQuestions({
+    agentId, connectionId, connectionScope, sessionId, contextGeneration,
+    locale: ui.chatMessageLocale || language, visible: visible && !readOnly && !historyNavigation,
+    working: questionWorking, refreshMode,
+  });
   const avatarAgent = useMemo(() => agent || { id: agentId, displayName }, [agent, agentId, displayName]);
   const userDisplayName = profileDisplayName(userProfile, ui.you);
   const { record: agentAvatar } = useAgentAvatar({
@@ -1073,7 +1080,7 @@ export const ChatTranscript = memo(function ChatTranscript({
         {ui.exitTextSelectionMode || 'Exit'}
       </button>
     </div> : null}
-    <div className="chat" data-voice-transcript={visible && !historyNavigation ? 'active' : 'inactive'} ref={chatRef} onScroll={onScroll} tabIndex={0} aria-label={ui.chatTranscriptLabel}>
+    <div className="chat" data-question-pending={questions.waiting || undefined} data-voice-transcript={visible && !historyNavigation ? 'active' : 'inactive'} ref={chatRef} onScroll={onScroll} tabIndex={0} aria-label={ui.chatTranscriptLabel}>
       <div ref={contentRef}>
       {!historyNavigation && (visibleMessages.length > 0 || olderHistoryStatus === 'incomplete') && (olderHistoryComplete || olderHistoryStatus === 'incomplete' || olderHistoryStatus === 'loading' || olderHistoryStatus === 'error' || olderHistoryStatus === 'unavailable' || (Boolean(onLoadOlder) && hasTranscriptSnapshot)) ? (
         <div className="chat-history-header">
@@ -1109,7 +1116,7 @@ export const ChatTranscript = memo(function ChatTranscript({
           )}
         </div>
       ) : null}
-      {visibleMessages.map((message, idx) => {
+      {questions.interleave(visibleMessages, visibleMessages.map((message, idx) => {
         const messageKey = message.messageRef || message.optimisticId || `${message.role}-${message.timestamp || idx}`;
         const time = messageTimes[idx];
         const reply = voiceByMessage.get(message);
@@ -1363,7 +1370,7 @@ export const ChatTranscript = memo(function ChatTranscript({
         </div>
         </Fragment>
         );
-      })}
+      }))}
       <div className="reading-history" data-reading-history={agentId}>
         {readings.filter(record => !isInlineReading(record) && (!record.source.session_id || record.source.session_id === (sessionId || ''))
           ).slice().reverse().map(record => (
@@ -1420,7 +1427,7 @@ export const ChatTranscript = memo(function ChatTranscript({
         }}
       /> : null}
       {localMenu}
-      {isTyping && (
+      {isTyping && !questions.waiting && (
         <div className="msg assistant typing-indicator">
           {showAssistantAvatar ? <span className="msg-avatar" aria-hidden="true">
             <AgentAvatarFace agent={avatarAgent} record={agentAvatar} connectionId={connectionId} connectionScope={connectionScope} fallbackLabel={displayName} fallbackWhenUnavailable />
@@ -3205,7 +3212,7 @@ export function AgentPanel({
       <ConversationMediaScope agentId={agent.id} sessionId={state.sessionId}
         contextGeneration={state.contextGeneration} visible={transcriptVisible}>
       <ChatTranscript
-        key={`transcript:${connectionId}:${connectionScope}:${state.sessionId}:${state.contextGeneration}`}
+        key={`transcript:${agent.id}:${connectionId}:${connectionScope}:${state.sessionId}:${state.contextGeneration}`}
         visible={transcriptVisible}
         scrollRequest={`${scrollToLatestRequest}:${conversationOpenRequest}`}
         captureRendered={historyNavigation || readOnly || state.cachedPresentation ? null : captureRendered}
@@ -3220,6 +3227,8 @@ export function AgentPanel({
         userProfile={userProfile}
         backend={agent.activeBackend || session?.engine || agent.engine || ''}
         messages={transcriptMessages}
+        questionWorking={state.isTyping || agent.is_generating === true}
+        refreshMode={refreshMode}
         isTyping={historyNavigation ? false
           : !voiceAwaitingConfirmation && (state.isTyping || isShadowAgentAwaitingReply(agent, state))}
         pinnedMessage={pinnedMessage}
@@ -3245,13 +3254,6 @@ export function AgentPanel({
 
       {!historyReadOnly ? <div className="chat-decision-dock">
       <PermissionPrompt variant={variant}
-        agentId={agent.id} sessionId={state.sessionId} contextGeneration={state.contextGeneration}
-        connectionId={connectionId} connectionScope={connectionScope}
-        locale={ui.chatMessageLocale} visible={transcriptVisible}
-        working={state.isTyping || agent.is_generating === true}
-        refreshMode={refreshMode} />
-      <RunQuestionCards
-        key={`questions:${connectionId}:${connectionScope}:${state.sessionId}:${state.contextGeneration}`}
         agentId={agent.id} sessionId={state.sessionId} contextGeneration={state.contextGeneration}
         connectionId={connectionId} connectionScope={connectionScope}
         locale={ui.chatMessageLocale} visible={transcriptVisible}

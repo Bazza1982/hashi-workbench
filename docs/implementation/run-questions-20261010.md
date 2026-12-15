@@ -4,10 +4,17 @@ Owner: Frontend Connector, frontend application layer. PAO remains the single
 question and answer state owner. User approved HASHI3/Workbench implementation
 and HASHI4 source deployment; HASHI4 reboot and real Telegram clicks stay manual.
 
-Question cards now sit above the composer, outside the historical transcript.
-The dock has bounded scrolling for several questions and retains the existing
-connection, Session and context-generation fencing. Radio options are not
-preselected; free text and uncertain-response retry use the existing answer API.
+Question cards share the transcript scroll area. A pending question replaces
+the typing indicator while the agent waits. No option is preselected. Explicit
+confirmation submits a choice or free text. System actions keep their assigned
+IDs. Unknown outcomes retry the same payload and idempotency key.
+
+Answers in the session projection (answered or consumed) collapse into a
+read-only summary. Expand it to read the question and answer. Cards use the
+original run or request and creation time for placement, and stay outside
+chat message storage, quoting and read acknowledgements. History is limited
+to questions returned by the service and turns in the loaded transcript.
+The permission prompt keeps its own approval area.
 
 The companion HASHI change connects native Codex question RPCs and Telegram
 buttons to the same PAO contract used by HERV3. Workbench submits an answer to
