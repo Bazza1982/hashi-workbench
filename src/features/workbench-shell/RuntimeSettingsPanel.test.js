@@ -327,6 +327,122 @@ test('normalizeSettingsSnapshot maps the real envelope and rejects junk', async 
   assert.equal(api.normalizeSettingsSnapshot({ ok: true }), null);
 });
 
+test('group reset and reset-all clear matching drafts and save clears submitted drafts', async () => {
+  const calls = [];
+  const transport = {
+    fetch: async () => ({ ok: true, snapshot: realSnapshot({ revision: 'rev-1', values: { 'agent.max_turns': 8, 'voice.timeout_s': 30 } }) }),
+    patch: async (ctx) => {
+      calls.push({ op: 'patch', ...ctx });
+      return { ok: true, snapshot: realSnapshot({ revision: 'rev-4', values: { 'agent.max_turns': 8, 'voice.timeout_s': 45 } }) };
+    },
+    reset: async (ctx) => {
+      calls.push({ op: 'reset', ...ctx });
+      return { ok: true, snapshot: realSnapshot({ revision: ctx.scope === 'group' ? 'rev-2' : 'rev-3', values: { 'agent.max_turns': 8, 'voice.timeout_s': 30 } }) };
+    },
+  };
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => {
+      root.render(React.createElement(RuntimeSettingsPanel, { language: 'en', connectionId: 'hashi4', transport }));
+    });
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    const typeInput = async (node, val) => {
+      await act(async () => {
+        setter.call(node, val);
+        node.dispatchEvent(new window.Event('input', { bubbles: true }));
+      });
+    };
+    const inputs = () => [...container.querySelectorAll('input[type=number]')];
+    await typeInput(inputs()[0], '16');
+    await typeInput(inputs()[1], '45');
+    assert.deepEqual(inputs().map((n) => n.value), ['16', '45']);
+
+    // Group reset on 'agent' clears only agent.max_turns draft; voice.timeout_s draft remains.
+    const groupResetButtons = [...container.querySelectorAll('button')].filter((b) => /Reset group/i.test(b.textContent || ''));
+    await act(async () => { groupResetButtons[0].click(); });
+    assert.deepEqual(inputs().map((n) => n.value), ['8', '45'], 'group reset cleared agent draft only');
+
+    // Saving now submits ONLY voice.timeout_s (not the reset agent.max_turns).
+    const saveButton = [...container.querySelectorAll('button')].find((b) => /^Save/i.test((b.textContent || '').trim()));
+    await act(async () => { saveButton.click(); });
+    assert.deepEqual(calls.find((c) => c.op === 'patch')?.updates, { 'voice.timeout_s': 45 }, 'reset key not re-submitted');
+
+    // Reset all clears all drafts.
+    await typeInput(inputs()[0], '20');
+    await typeInput(inputs()[1], '60');
+    const resetAllButton = [...container.querySelectorAll('button')].find((b) => /Reset all/i.test(b.textContent || ''));
+    await act(async () => { resetAllButton.click(); });
+    assert.deepEqual(inputs().map((n) => n.value), ['8', '30'], 'reset-all cleared every draft');
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+test('failed key reset (409) preserves draft and stale reset cannot clear new connection draft', async () => {
+  let resolveStaleReset = null;
+  const transport = {
+    fetch: async (ctx) => ({
+      ok: true,
+      snapshot: realSnapshot({
+        revision: ctx.connectionId === 'hashi5' ? 'rev-h5' : 'rev-h4',
+        overridden: ['agent.max_turns'],
+        values: { 'agent.max_turns': 8, 'voice.timeout_s': 30 },
+      }),
+    }),
+    patch: async () => ({ ok: true, snapshot: realSnapshot() }),
+    reset: (ctx) => {
+      if (ctx.expectedRevision === 'rev-h4' && !resolveStaleReset) {
+        return Promise.resolve({ ok: false, status: 409, code: 'runtime_settings_revision_conflict', message: 'stale' });
+      }
+      return new Promise((resolve) => {
+        resolveStaleReset = () => resolve({ ok: true, snapshot: realSnapshot({ revision: 'rev-h4-after' }) });
+      });
+    },
+  };
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => {
+      root.render(React.createElement(RuntimeSettingsPanel, { language: 'en', connectionId: 'hashi4', transport }));
+    });
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    const typeInput = async (node, val) => {
+      await act(async () => {
+        setter.call(node, val);
+        node.dispatchEvent(new window.Event('input', { bubbles: true }));
+      });
+    };
+    const firstInput = () => container.querySelector('input[type=number]');
+    await typeInput(firstInput(), '22');
+    const keyResetButton = () => [...container.querySelectorAll('button')].find((b) => /^Reset$/i.test((b.textContent || '').trim()));
+
+    // First reset returns 409: draft '22' must be preserved!
+    await act(async () => { keyResetButton().click(); });
+    assert.equal(firstInput().value, '22', 'failed 409 key reset preserved user draft');
+
+    // Second reset stays in flight while switching to hashi5; typing '33' on hashi5
+    // must survive when hashi4's stale reset later resolves ok.
+    transport.reset = () => new Promise((resolve) => {
+      resolveStaleReset = () => resolve({ ok: true, snapshot: realSnapshot({ revision: 'rev-h4-after' }) });
+    });
+    await act(async () => { keyResetButton().click(); });
+    assert.equal(typeof resolveStaleReset, 'function', 'stale reset in flight');
+    await act(async () => {
+      root.render(React.createElement(RuntimeSettingsPanel, { language: 'en', connectionId: 'hashi5', transport }));
+    });
+    await typeInput(firstInput(), '33');
+    await act(async () => { resolveStaleReset(); });
+    assert.equal(firstInput().value, '33', 'stale reset from old connection did not clear new connection draft');
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
 test('pure policies: buildUpdates clamps and rounds; failure kinds classify', async () => {
   const snapshot = api.normalizeSettingsSnapshot(realSnapshot());
   const updates = api.buildUpdates({ 'agent.max_turns': '12.4', 'voice.timeout_s': '999' }, snapshot);

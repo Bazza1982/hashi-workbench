@@ -31,7 +31,7 @@ function textFor(setting, language) {
 export function RuntimeSettingsPanel({ language = 'en', connectionId = '', transport }) {
   const {
     snapshot, drafts, loading, pending, result,
-    setDraft, discardDraft, save, reset, refresh, revision,
+    setDraft, save, reset, refresh, revision,
   } = useRuntimeSettings({ enabled: Boolean(connectionId), connectionId, transport });
   const text = getSystemSettingsText(language);
   const dirty = dirtyKeys(drafts, snapshot);
@@ -146,8 +146,8 @@ export function RuntimeSettingsPanel({ language = 'en', connectionId = '', trans
                   <button
                     type="button"
                     className="system-settings-secondary"
-                    disabled={!keyResettable(setting.key, setting)}
-                    onClick={() => reset('key', setting.key, revision).then(() => discardDraft(setting.key))}
+                    disabled={pending || !keyResettable(setting.key, setting)}
+                    onClick={() => reset('key', setting.key, revision)}
                   >
                     {text.runtimeSettingsResetKey}
                   </button>

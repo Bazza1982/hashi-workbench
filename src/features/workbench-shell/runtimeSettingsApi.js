@@ -206,9 +206,12 @@ export function useRuntimeSettings({
   // the old connection can never land on the new one's panel.
   const generation = useRef(0);
 
-  const apply = useCallback((next) => {
+  const apply = useCallback((next, draftFilter) => {
     setSnapshot(next);
-    setDrafts((current) => mergeDrafts(current, next));
+    setDrafts((current) => {
+      const base = typeof draftFilter === 'function' ? draftFilter(current, next) : current;
+      return mergeDrafts(base, next);
+    });
   }, []);
 
   const refresh = useCallback(async () => {
@@ -255,7 +258,7 @@ export function useRuntimeSettings({
     });
   }, []);
 
-  const run = useCallback(async (operation) => {
+  const run = useCallback(async (operation, draftFilter) => {
     const seq = generation.current;
     setPending(true);
     let outcome;
@@ -271,18 +274,44 @@ export function useRuntimeSettings({
       setResult({ ok: false, status: Number(outcome.status) || 0, kind: classifyRuntimeSettingsFailure(outcome), code: outcome.code, message: outcome.message });
       return outcome;
     }
-    apply(normalizeSettingsSnapshot(outcome.snapshot));
+    apply(normalizeSettingsSnapshot(outcome.snapshot), draftFilter);
     setResult({ ok: true, kind: 'saved' });
     return outcome;
   }, [apply]);
 
   const save = useCallback((updates, expectedRevision) => {
-    if (!Object.keys(updates || {}).length) return Promise.resolve({ ok: false, code: 'runtime_settings_no_changes' });
-    return run(() => transport.patch({ expectedRevision, updates, connectionId }));
+    const submittedKeys = Object.keys(updates || {});
+    if (!submittedKeys.length) return Promise.resolve({ ok: false, code: 'runtime_settings_no_changes' });
+    const submitted = new Set(submittedKeys);
+    return run(
+      () => transport.patch({ expectedRevision, updates, connectionId }),
+      (current) => {
+        const next = { ...current };
+        for (const key of submitted) delete next[key];
+        return next;
+      },
+    );
   }, [run, transport, connectionId]);
 
   const reset = useCallback((scope, target, expectedRevision) => {
-    return run(() => transport.reset({ expectedRevision, scope, target, connectionId }));
+    return run(
+      () => transport.reset({ expectedRevision, scope, target, connectionId }),
+      (current, nextSnapshot) => {
+        if (scope === 'all') return {};
+        const next = { ...current };
+        if (scope === 'key') {
+          delete next[target];
+          return next;
+        }
+        if (scope === 'group') {
+          for (const setting of (nextSnapshot?.settings || [])) {
+            if (setting.group === target) delete next[setting.key];
+          }
+          return next;
+        }
+        return next;
+      },
+    );
   }, [run, transport, connectionId]);
 
   return useMemo(() => ({

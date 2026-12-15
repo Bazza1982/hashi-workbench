@@ -1219,7 +1219,7 @@ registerRuntimeSettingsRoutes(app, {
         code: 'runtime_settings_backend_unavailable', status: 503,
       });
     }
-    return { id: connection.id, scope: 'active' };
+    return { id: connection.id, scope: 'active', remote_url: connection.remote_url || '' };
   },
   // Per-connection admin token only, resolved by connection id - never the
   // process-global BRIDGE_U_ADMIN_TOKEN. The proxy additionally refuses to
