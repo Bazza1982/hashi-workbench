@@ -47,12 +47,12 @@ after(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-async function open({ width, height, mobile = false, theme = 'bright' }) {
+async function open({ width, height, mobile = false, theme = 'bright', readOnly = false }) {
   const context = await browser.newContext({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1 });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto(`${origin}/?theme=${theme}${mobile ? '&mobile=1' : ''}`, { waitUntil: 'load' });
+  await page.goto(`${origin}/?theme=${theme}${mobile ? '&mobile=1' : ''}${readOnly ? '&readOnly=1' : ''}`, { waitUntil: 'load' });
   await page.waitForSelector('[data-testid="control-panel"]');
   return { context, page, errors };
 }
@@ -209,4 +209,22 @@ test('a phone row opens its own page with a way back', async () => {
     await page.waitForSelector('[data-testid="control-panel-mobile-menu"]');
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
+});
+
+test('an offline control panel disables the Groups row on both surfaces', async () => {
+  for (const mobile of [false, true]) {
+    const { context, page, errors } = await open({
+      width: mobile ? 390 : 1280, height: mobile ? 844 : 800, mobile, readOnly: true,
+    });
+    try {
+      const id = mobile ? 'control-panel-menu-groups' : 'control-panel-nav-groups';
+      const row = page.locator(`[data-testid="${id}"]`);
+      await row.waitFor();
+      assert.equal(await row.isDisabled(), true, `${mobile ? 'phone' : 'desktop'} Groups row is disabled`);
+      assert.equal(await row.getAttribute('aria-disabled'), 'true');
+      await row.click({ force: true }).catch(() => {});
+      assert.equal(await page.locator('.roster-editor').count(), 0, 'no dead roster editor opens');
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  }
 });

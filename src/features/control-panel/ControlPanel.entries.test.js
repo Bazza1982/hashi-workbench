@@ -167,6 +167,26 @@ test('the Groups row disappears when the roster controls are not offered', async
   } finally { await view.close(); }
 });
 
+test('an offline workbench disables the Groups row instead of opening a dead editor', async () => {
+  const calls = [];
+  const view = await render(baseProps({
+    readOnly: true,
+    renderRosterControls: (options) => {
+      calls.push(options);
+      return React.createElement('p', { 'data-testid': 'roster-stub' }, options.label);
+    },
+  }));
+  try {
+    const row = view.byTestId('control-panel-nav-groups');
+    assert.ok(row, 'the Groups row is still listed');
+    assert.equal(row.disabled, true, 'read-only disables the row');
+    assert.equal(row.getAttribute('aria-disabled'), 'true');
+    await view.click(row);
+    assert.equal(calls.filter((options) => options.open === true).length, 0,
+      'clicking a disabled row must not ask the roster editor to open');
+  } finally { await view.close(); }
+});
+
 test('every language names both navigation groups', () => {
   for (const language of ['en', 'ja', 'zh-CN', 'zh-TW']) {
     const text = getControlPanelText(language);

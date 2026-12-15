@@ -16,6 +16,8 @@ import '../../src/styles.css';
 // actually fit the viewport.
 const params = new URLSearchParams(window.location.search);
 const mobile = params.get('mobile') === '1';
+// Offline read-only mode disables anything that would write roster state.
+const readOnly = params.get('readOnly') === '1';
 // The real app puts the panel inside the mobile screen: a page heading above it
 // and the bottom navigation below it. `shell=1` reproduces that so a short
 // surface (phone landscape) clips exactly the way the product does.
@@ -67,6 +69,7 @@ const panel = <ControlPanel
   onRefresh={() => { window.__refreshCount += 1; }}
   onOpenChat={() => {}}
   mobile={mobile}
+  readOnly={readOnly}
   roster={roster}
   renderRosterControls={({ label, disabled, open, onOpenChange, hideTrigger } = {}) => <RosterControls roster={roster}
     agents={agents} language="en" buttonLabel={label} disabled={disabled}

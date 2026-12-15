@@ -140,6 +140,12 @@ test('an iPad opening Workspace through the real app gets the two-column Control
   await page.locator('.control-panel-shell').waitFor();
   assert.equal(await page.locator('.control-panel-nav').count(), 1, 'the rail sits beside the content on iPad');
   assert.equal(await page.locator('[data-testid="control-panel-mobile-menu"]').count(), 0, 'no phone menu on iPad');
+  assert.equal(await page.locator('.mobile-page-heading').count(), 0,
+    'the phone page heading does not stack above the two-column shell');
+  assert.equal(await page.locator('.control-panel-nav-head h1').count(), 1,
+    'the rail carries the single panel title on iPad');
+  assert.equal(await page.locator('.mobile-page-heading h1').count(), 0,
+    'the phone heading is not stacked above the two-column shell on iPad');
   assert.equal(await page.evaluate(() => window.innerWidth), 1024);
   await page.context().close();
 });

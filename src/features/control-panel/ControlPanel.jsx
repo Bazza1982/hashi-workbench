@@ -324,6 +324,9 @@ export default function ControlPanel({
   // Every row picks the content instead of dropping a drawer over the panel:
   // the desktop column and the phone drill-down show the same section body.
   const openNavItem = (id) => {
+    // The roster editor is read-only while the workbench runs offline, so the
+    // Groups row must not lead into an editor whose buttons are all disabled.
+    if (id === 'groups' && readOnly) return;
     setDrawer(null);
     if (id === 'groups') setGroupsOpen(true);
     if (mobile) { setMobileSection(id); return; }
@@ -338,7 +341,7 @@ export default function ControlPanel({
   const navSections = [
     { id: 'workspace', label: text.navWorkspace, items: [
       { id: 'agents', label: text.agentsEntry, icon: 'agents' },
-      renderRosterControls ? { id: 'groups', label: text.groups, icon: 'groups', badge: groupCount } : null,
+      renderRosterControls ? { id: 'groups', label: text.groups, icon: 'groups', badge: groupCount, disabled: readOnly } : null,
       { id: 'manage', label: text.manageAgents, icon: 'manage' },
       renderCommandPanel ? { id: 'commands', label: commandPanelLabel, icon: 'commands' } : null,
     ].filter(Boolean) },
@@ -350,8 +353,11 @@ export default function ControlPanel({
   ].filter((section) => section.items.length);
   const renderNavRow = (item) => (
     <button key={item.id} type="button"
-      className={'control-panel-nav-row' + (activeSection === item.id ? ' is-active' : '')}
+      className={'control-panel-nav-row' + (activeSection === item.id ? ' is-active' : '')
+        + (item.disabled ? ' is-disabled' : '')}
       data-testid={mobile ? `control-panel-menu-${item.id}` : `control-panel-nav-${item.id}`}
+      disabled={item.disabled === true}
+      aria-disabled={item.disabled === true ? 'true' : undefined}
       aria-current={activeSection === item.id ? 'page' : undefined}
       onClick={() => openNavItem(item.id)}>
       <span aria-hidden="true" className="control-panel-nav-icon">{NAV_ICONS[item.icon]}</span>

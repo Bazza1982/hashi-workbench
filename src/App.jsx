@@ -440,7 +440,7 @@ export default function App() {
       ) : null}
       {renderedView === 'workspace' ? (
         <div className="workbench-screen mobile-workspace">
-          {adaptive ? (
+          {mobile ? (
             <div className="mobile-page-heading">
               <button type="button" data-ui-variant="quiet" onClick={() => back({ tab: 'settings' })} aria-label={mobileText.back}>‹</button>
               <h1>{ui.layoutWorkspace}</h1>
