@@ -171,6 +171,16 @@ function AgentSection({
   </section>;
 }
 
+const NAV_ICON_PROPS = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round' };
+const NAV_ICONS = {
+  agents: <svg {...NAV_ICON_PROPS}><circle cx="9" cy="8" r="3" /><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5" /><path d="M16 6.5a3 3 0 0 1 0 5.6" /><path d="M17.5 19c0-2.4-1-4.2-2.5-5" /></svg>,
+  groups: <svg {...NAV_ICON_PROPS}><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" /></svg>,
+  manage: <svg {...NAV_ICON_PROPS}><path d="M4 7h10M4 12h10M4 17h6" /><circle cx="18" cy="8" r="2" /><path d="M15.5 17c0-1.4 1.1-2.5 2.5-2.5s2.5 1.1 2.5 2.5" /></svg>,
+  commands: <svg {...NAV_ICON_PROPS}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 9l3 3-3 3M12.5 15H17" /></svg>,
+  system: <svg {...NAV_ICON_PROPS}><circle cx="12" cy="12" r="3" /><path d="M12 3v2.2M12 18.8V21M4.9 6.4l1.6 1.6M17.5 16l1.6 1.6M3 12h2.2M18.8 12H21M4.9 17.6l1.6-1.6M17.5 8l1.6-1.6" /></svg>,
+  profile: <svg {...NAV_ICON_PROPS}><circle cx="12" cy="8.5" r="3.5" /><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6" /></svg>,
+  announcements: <svg {...NAV_ICON_PROPS}><path d="M4 10v4l5 1 6 4V5l-6 4z" /><path d="M19 9.5a3 3 0 0 1 0 5" /></svg>,
+};
 export default function ControlPanel({
   agents,
   stateMap,
@@ -309,22 +319,57 @@ export default function ControlPanel({
     }
   };
   const closeDrawer = () => setDrawer(null);
-  const mobileMenuEntries = [
-    { id: 'agents', label: text.agentsEntry, hint: text.agentsEntryHint,
-      onSelect: () => setMobileSection('agents') },
-    renderSystemSettings ? { id: 'system', label: text.system, hint: text.systemEntryHint,
-      onSelect: () => setDrawer({ kind: 'system' }) } : null,
-    renderUserProfile ? { id: 'profile', label: text.profile,
-      onSelect: () => setDrawer({ kind: 'profile' }) } : null,
-    renderAnnouncements ? { id: 'announcements', label: announcementCopy.title,
-      onSelect: () => setDrawer({ kind: 'announcements' }) } : null,
-    renderCommandPanel ? { id: 'commands', label: commandPanelLabel,
-      onSelect: () => setDrawer({ kind: 'commands' }) } : null,
-    { id: 'manage', label: text.manageAgents,
-      onSelect: () => setDrawer({ kind: 'agents', add: false, nonce: Date.now() }) },
-    { id: 'refresh', label: refreshing ? text.refreshing : text.refresh,
-      disabled: refreshing || !onRefresh, onSelect: () => onRefresh?.() },
-  ].filter(Boolean);
+  const [desktopSection, setDesktopSection] = useState('agents');
+  const [groupsOpen, setGroupsOpen] = useState(false);
+  const openNavItem = (id) => {
+    if (id === 'agents') { setDesktopSection('agents'); setMobileSection('agents'); return; }
+    if (id === 'groups') { setDesktopSection('groups'); setGroupsOpen(true); setMobileSection('groups'); return; }
+    if (id === 'manage') { setDrawer({ kind: 'agents', add: false, nonce: Date.now() }); return; }
+    if (id === 'commands') { setDrawer({ kind: 'commands' }); return; }
+    if (id === 'system') { setDrawer({ kind: 'system' }); return; }
+    if (id === 'profile') { setDrawer({ kind: 'profile' }); return; }
+    if (id === 'announcements') { setDrawer({ kind: 'announcements' }); return; }
+  };
+  const activeSection = mobile ? mobileSection : desktopSection;
+  const groupCount = arrangement === 'grouped' ? sections.length : 0;
+  const navSections = [
+    { id: 'workspace', label: text.navWorkspace, items: [
+      { id: 'agents', label: text.agentsEntry, icon: 'agents' },
+      renderRosterControls ? { id: 'groups', label: text.groups, icon: 'groups', badge: groupCount } : null,
+      { id: 'manage', label: text.manageAgents, icon: 'manage' },
+      renderCommandPanel ? { id: 'commands', label: commandPanelLabel, icon: 'commands' } : null,
+    ].filter(Boolean) },
+    { id: 'preferences', label: text.navPreferences, items: [
+      renderSystemSettings ? { id: 'system', label: text.system, icon: 'system' } : null,
+      renderUserProfile ? { id: 'profile', label: text.profile, icon: 'profile' } : null,
+      renderAnnouncements ? { id: 'announcements', label: announcementCopy.title, icon: 'announcements' } : null,
+    ].filter(Boolean) },
+  ].filter((section) => section.items.length);
+  const renderNavRow = (item) => (
+    <button key={item.id} type="button"
+      className={'control-panel-nav-row' + (activeSection === item.id ? ' is-active' : '')}
+      data-testid={mobile ? `control-panel-menu-${item.id}` : `control-panel-nav-${item.id}`}
+      aria-current={activeSection === item.id ? 'page' : undefined}
+      onClick={() => openNavItem(item.id)}>
+      <span aria-hidden="true" className="control-panel-nav-icon">{NAV_ICONS[item.icon]}</span>
+      <span className="control-panel-nav-name" dir="auto">{item.label}</span>
+      {item.badge ? <span className="control-panel-nav-badge">{item.badge}</span> : null}
+      {mobile ? <span aria-hidden="true" className="control-panel-nav-chevron">›</span> : null}
+    </button>
+  );
+  const navGroups = navSections.map((section) => (
+    <div key={section.id} className="control-panel-nav-group" data-testid={`control-panel-nav-group-${section.id}`}>
+      <span className="control-panel-nav-label">{section.label}</span>
+      <div className="control-panel-nav-card">{section.items.map(renderNavRow)}</div>
+    </div>
+  ));
+  const groupsPanel = renderRosterControls ? (
+    <section className="control-panel-groups" data-testid="control-panel-groups" aria-label={text.groups}>
+      <h2 className="control-panel-section-heading">{text.groups}</h2>
+      {renderRosterControls({ label: text.groups, disabled: readOnly,
+        open: groupsOpen, onOpenChange: setGroupsOpen, hideTrigger: true })}
+    </section>
+  ) : null;
 
   useEffect(() => {
     if (!movePending && optimisticLayout && roster?.layout
@@ -363,54 +408,19 @@ export default function ControlPanel({
   return <main className={'control-panel density-' + density
     + (adjustingGroups ? ' is-adjusting-groups' : '')}
     data-testid="control-panel" data-arrangement={arrangement}>
-    <header className="control-panel-heading">
-      {mobile && mobileSection === 'agents' ? <button type="button" data-ui-variant="quiet"
+    {mobile ? <header className="control-panel-heading">
+      {mobileSection !== 'menu' ? <button type="button" data-ui-variant="quiet"
         className="control-panel-back" data-testid="control-panel-back"
         onClick={() => { setDrawer(null); setMobileSection('menu'); }}>
         <span aria-hidden="true">‹</span> {text.backToMenu}</button> : null}
       <h1>{text.title}</h1>
-      {mobile ? null : <div className="control-panel-actions">
-        {renderRosterControls?.({ label: text.groups, disabled: readOnly })}
-        {renderCommandPanel ? <button type="button" data-ui-variant="secondary"
-          onClick={() => setDrawer({ kind: 'commands' })}>
-          {commandPanelLabel}</button> : null}
-        <button type="button" data-ui-variant="secondary"
-          onClick={() => setDrawer({ kind: 'agents', add: false, nonce: Date.now() })}>{text.manageAgents}</button>
-        {renderUserProfile ? <button type="button" data-ui-variant="secondary"
-          data-testid="control-panel-profile-entry"
-          onClick={() => setDrawer({ kind: 'profile' })}>{text.profile}</button> : null}
-        {renderSystemSettings ? <button type="button" data-ui-variant="secondary"
-          data-testid="control-panel-system-entry"
-          onClick={() => setDrawer({ kind: 'system' })}>{text.system}</button> : null}
-        {renderAnnouncements ? <button type="button" data-ui-variant="secondary"
-          data-testid="control-panel-announcements-entry"
-          onClick={() => setDrawer({ kind: 'announcements' })}>{announcementCopy.title}</button> : null}
-        <button type="button" data-ui-variant="secondary" data-testid="control-panel-refresh-entry"
-          disabled={refreshing || !onRefresh}
-          onClick={() => onRefresh?.()}>{refreshing ? text.refreshing : text.refresh}</button>
-      </div>}
-    </header>
+    </header> : null}
 
     {mobile && mobileSection === 'menu' ? <nav className="control-panel-menu"
-      data-testid="control-panel-mobile-menu" aria-label={text.title}>
-      {mobileMenuEntries.map((entry) => <Fragment key={entry.id}>
-        <button type="button"
-          className="control-panel-menu-entry" data-testid={`control-panel-menu-${entry.id}`}
-          disabled={entry.disabled === true} onClick={entry.onSelect}>
-          <span className="control-panel-menu-copy">
-            <strong dir="auto">{entry.label}</strong>
-            {entry.hint ? <small dir="auto">{entry.hint}</small> : null}
-          </span>
-          <span aria-hidden="true" className="control-panel-menu-chevron">›</span>
-        </button>
-        {/* The phone menu lists the same sub-menu entries the desktop bar shows,
-            so the grouping control keeps its place beside the Agent cards. */}
-        {entry.id === 'agents' && renderRosterControls
-          ? <div className="control-panel-menu-grouping" data-testid="control-panel-menu-grouping">
-            {renderRosterControls({ label: text.groups, disabled: readOnly })}
-          </div> : null}
-      </Fragment>)}
-    </nav> : <>
+      data-testid="control-panel-mobile-menu" aria-label={text.title}>{navGroups}</nav> : <><div className={mobile ? 'control-panel-mobile-surface' : 'control-panel-shell'}>
+      {mobile ? null : <aside className="control-panel-nav"><div className="control-panel-nav-head"><h1>{text.title}</h1></div>{navGroups}</aside>}
+      <div className={mobile ? 'control-panel-mobile-body' : 'control-panel-main'}>
+      {(mobile ? mobileSection === 'groups' : desktopSection === 'groups') ? groupsPanel : <>
 
     <section className="control-panel-filters" aria-label={text.title}>
       <div className="control-panel-filter-bar">
@@ -485,7 +495,9 @@ export default function ControlPanel({
       </DndContext>
       {!filtered.length ? <p className="control-panel-empty">{text.noResults}</p> : null}
     </div>
-    </>}
+      </>}
+      </div>
+    </div></>}
 
     {drawer ? <ControlPanelDrawer
       title={drawer.kind === 'profile' ? text.profile

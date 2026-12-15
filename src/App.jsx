@@ -493,8 +493,9 @@ export default function App() {
                 onRestart={handleSystemRestart} />
               <SelfUpdatePanel ui={ui} hubManaged={isHubManaged} />
             </>}
-            renderRosterControls={({ label, disabled } = {}) => <RosterControls roster={roster}
+            renderRosterControls={({ label, disabled, open, onOpenChange, hideTrigger } = {}) => <RosterControls roster={roster}
               agents={displayAgents} language={language} buttonLabel={label} disabled={disabled}
+              open={open} onOpenChange={onOpenChange} hideTrigger={hideTrigger}
               presence={offlineMode ? 'offline' : 'online'} />}
             renderAgentRegistry={({ openAddOnMount, key, agentId, action }) => <AgentRegistry
               key={key}

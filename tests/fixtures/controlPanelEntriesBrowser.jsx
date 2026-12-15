@@ -68,8 +68,9 @@ const panel = <ControlPanel
   onOpenChat={() => {}}
   mobile={mobile}
   roster={roster}
-  renderRosterControls={({ label, disabled } = {}) => <RosterControls roster={roster}
-    agents={agents} language="en" buttonLabel={label} disabled={disabled} />}
+  renderRosterControls={({ label, disabled, open, onOpenChange, hideTrigger } = {}) => <RosterControls roster={roster}
+    agents={agents} language="en" buttonLabel={label} disabled={disabled}
+    open={open} onOpenChange={onOpenChange} hideTrigger={hideTrigger} />}
   renderUserProfile={body('PROFILE')}
   renderSystemSettings={body('SYSTEM')}
   renderAnnouncements={body('ANNOUNCEMENTS')}
@@ -80,8 +81,9 @@ const panel = <ControlPanel
   renderAgentRegistry={({ agentId } = {}) => React.createElement('p', null, `REGISTRY-BODY:${agentId || ''}`)}
 />;
 
-createRoot(document.getElementById('root')).render(shell
-  ? <div className="app is-mobile">
+const theme = params.get('theme') || 'bright';
+createRoot(document.getElementById('root')).render(<div className={'app theme-' + theme}>{shell
+  ? <div className="is-mobile">
     <div className="workbench-screen mobile-workspace">
       <div className="mobile-page-heading">
         <button type="button" data-ui-variant="quiet" aria-label="Back">‹</button>
@@ -93,4 +95,4 @@ createRoot(document.getElementById('root')).render(shell
       {['Chats', 'Canvas', 'Console', 'Settings'].map((label) => <button key={label} type="button">{label}</button>)}
     </nav>
   </div>
-  : panel);
+  : panel}</div>);
