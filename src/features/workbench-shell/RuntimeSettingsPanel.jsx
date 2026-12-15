@@ -3,220 +3,187 @@ import {
   useRuntimeSettings,
   classifyRuntimeSettingsFailure,
   buildUpdates,
+  dirtyKeys,
 } from './runtimeSettingsApi.js';
 
+const zh = (language) => String(language || '').toLowerCase().startsWith('zh');
+
+function textFor(setting, language) {
+  if (zh(language)) {
+    return {
+      label: setting.label_zh || setting.label_en || setting.key,
+      description: setting.description_zh || setting.description_en || '',
+    };
+  }
+  return {
+    label: setting.label_en || setting.label_zh || setting.key,
+    description: setting.description_en || setting.description_zh || '',
+  };
+}
+
 /**
- * Schema-driven Runtime Settings panel (HASHI PR #460).
- *
- * Every group and field is rendered from the GET /api/runtime-settings
- * snapshot - this component knows nothing about individual setting keys, so
- * new backend settings appear here without any frontend change.
+ * Schema-driven Runtime Settings panel. Everything shown - groups, fields,
+ * bounds, units, labels - comes from the GET response; this component knows
+ * no setting key. Saving carries the snapshot revision for optimistic
+ * concurrency (409 shows a conflict banner); resetting works per key, per
+ * group and for all overrides.
  */
-
-function pickLocalized(item, language) {
-  if (!item) return '';
-  const zhValue = typeof item.label_zh === 'string' ? item.label_zh.trim() : '';
-  const enValue = typeof item.label_en === 'string' ? item.label_en.trim() : '';
-  return String(language).startsWith('zh') ? (zhValue || enValue) : (enValue || zhValue);
-}
-
-function formatValue(setting, value) {
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return String(value ?? '');
-  if (setting?.type === 'int') return String(Math.round(numeric));
-  return String(Number(numeric.toFixed(6)));
-}
-
-function rangeHint(setting, language) {
-  if (!setting || !Number.isFinite(Number(setting.min)) || !Number.isFinite(Number(setting.max))) return '';
-  const unit = String(setting.unit || '');
-  const separator = language === 'zh' ? '～' : '–';
-  return `${setting.min}${separator}${setting.max}${unit ? ` ${unit}` : ''}`;
-}
-
-function stepFor(setting) {
-  return setting?.type === 'int' ? 1 : 'any';
-}
-
-function groupLabel(group, language, fallbackId) {
-  return pickLocalized(group, language) || fallbackId;
-}
-
-export function RuntimeSettingsPanel({ connectionId = '', language = 'zh-CN', transport }) {
+export function RuntimeSettingsPanel({ language = 'en', connectionId = '', transport }) {
+  const {
+    snapshot, drafts, loading, pending, result,
+    setDraft, discardDraft, save, reset, refresh, revision,
+  } = useRuntimeSettings({ enabled: Boolean(connectionId), connectionId, transport });
   const text = getSystemSettingsText(language);
-  const settings = useRuntimeSettings({ enabled: Boolean(connectionId), transport });
-  const { snapshot, drafts, loading, pending, result, revision } = settings;
+  const dirty = dirtyKeys(drafts, snapshot);
+  const settings = snapshot?.settings || [];
+
+  const keyDirty = (key) => dirty.has(key);
+  // A key is resettable when the operator has a draft on it, or the instance
+  // reports it overridden. A clean draft still resets an overridden setting.
+  const keyResettable = (key, setting) => Boolean(keyDirty(key) || setting?.overridden);
+  const groupDirty = (groupId) => settings.some(
+    (setting) => setting.group === groupId && keyDirty(setting.key),
+  );
+  const groupResettable = (groupId) => settings.some(
+    (setting) => setting.group === groupId
+      && Boolean(keyDirty(setting.key) || setting.overridden),
+  );
+  const allResettable = settings.some(
+    (setting) => Boolean(keyDirty(setting.key) || setting.overridden),
+  );
+
+  // Failed states speak in the failure's own words: auth, unsupported,
+  // conflict and validation each get a distinct message, and a 400/422
+  // carries the backend's validation/constraint text through.
+  const saveFailureMessage = () => {
+    const kind = result?.kind || classifyRuntimeSettingsFailure(result);
+    if (kind === 'unauthorized') return text.runtimeSettingsAuthFailed;
+    if (kind === 'unsupported') return text.runtimeSettingsUnsupported;
+    if (kind === 'conflict') return text.runtimeSettingsConflict;
+    if (kind === 'validation') return result?.message || text.runtimeSettingsValidationFailed;
+    return result?.message || text.runtimeSettingsSaveFailed;
+  };
+
+  const saveDrafts = async () => {
+    const updates = buildUpdates(drafts, snapshot);
+    if (!Object.keys(updates).length) return;
+    await save(updates, revision);
+  };
 
   if (!connectionId) {
-    return (
-      <div className="system-settings-runtime-settings is-empty">
-        <p className="system-settings-hint">{text.runtimeSettingsNoConnection}</p>
-      </div>
-    );
+    return <p className="system-settings-note">{text.runtimeSettingsNoConnection}</p>;
   }
-
   if (loading && !snapshot) {
-    return (
-      <div className="system-settings-runtime-settings">
-        <p className="system-settings-hint" role="status">{text.runtimeSettingsLoading}</p>
-      </div>
-    );
+    return <p className="system-settings-note">{text.runtimeSettingsLoading}</p>;
   }
-
   if (!snapshot) {
-    // A failed load never produced a snapshot, so classify the failure kind
-    // directly instead of round-tripping through a status that may be absent.
-    const kind = result?.kind || classifyRuntimeSettingsFailure({ status: Number(result?.status ?? 0) });
-    const message = kind === 'unsupported'
-      ? text.runtimeSettingsUnsupported
-      : kind === 'unauthorized'
-        ? text.runtimeSettingsUnauthorized
-        : kind === 'unavailable'
-          ? text.runtimeSettingsUnavailable
-          : text.runtimeSettingsReadFailed;
-    return (
-      <div className="system-settings-runtime-settings is-error" role="status">
-        <p className="system-settings-hint is-error">{message}</p>
-        <button type="button" className="system-settings-secondary" onClick={settings.refresh}>
-          {text.settingsRetry}
-        </button>
-      </div>
-    );
+    const kind = result?.kind || classifyRuntimeSettingsFailure(result);
+    if (kind === 'unauthorized') return <p className="system-settings-note">{text.runtimeSettingsUnauthorized}</p>;
+    if (kind === 'unsupported') return <p className="system-settings-note">{text.runtimeSettingsUnsupported}</p>;
+    if (kind === 'conflict') return <p className="system-settings-note">{text.runtimeSettingsConflict}</p>;
+    if (kind === 'validation') return <p className="system-settings-note">{result?.message || text.runtimeSettingsValidationFailed}</p>;
+    return <p className="system-settings-note">{result ? text.runtimeSettingsReadFailed : text.runtimeSettingsUnavailable}</p>;
   }
-
-  const groups = Array.isArray(snapshot.groups) ? snapshot.groups : [];
-  const allSettings = Array.isArray(snapshot.settings) ? snapshot.settings : [];
-  const dirty = new Set();
-  for (const [key, raw] of Object.entries(drafts)) {
-    const setting = allSettings.find((item) => item.key === key);
-    const value = Number(raw);
-    if (setting && Number.isFinite(value) && Math.abs(value - Number(setting.value)) > 1e-9) dirty.add(key);
+  if (!snapshot.groups.length) {
+    return <p className="system-settings-note">{text.runtimeSettingsEmpty}</p>;
   }
 
   return (
-    <div className="system-settings-runtime-settings" data-testid="runtime-settings-panel">
-      <header className="system-settings-section-header">
-        <h4 className="system-settings-section-title">{text.runtimeSettingsTitle}</h4>
-        <p className="system-settings-hint">{text.runtimeSettingsHint}</p>
+    <div className="system-settings-block runtime-settings-panel">
+      <header>
+        <strong>{text.runtimeSettingsTitle}</strong>
+        <span>{text.runtimeSettingsHint}</span>
       </header>
-
-      {result && !result.ok ? (
-        <p className={`system-settings-result${result.ok ? '' : ' is-error'}`} role="status">
-          {result.kind === 'conflict'
-            ? text.runtimeSettingsConflict
-            : result.kind === 'validation'
-              ? text.runtimeSettingsValidationFailed
-              : text.runtimeSettingsSaveFailed}
-          <button type="button" className="system-settings-secondary" onClick={settings.refresh}>
-            {text.runtimeSettingsRefresh}
-          </button>
-        </p>
+      {result?.kind === 'saved' ? (
+        <p className="system-settings-note">{text.runtimeSettingsSaved}</p>
       ) : null}
-      {result && result.ok ? (
-        <p className="system-settings-result" role="status">{text.runtimeSettingsSaved}</p>
+      {result && result.ok === false ? (
+        <div className="system-settings-banner is-error" role="alert">
+          <p>{saveFailureMessage()}</p>
+          {result.kind === 'conflict' ? (
+            <button type="button" onClick={() => refresh()}>{text.runtimeSettingsRefresh}</button>
+          ) : null}
+        </div>
       ) : null}
-
-      {groups.length === 0 ? (
-        <p className="system-settings-hint">{text.runtimeSettingsEmpty}</p>
-      ) : null}
-
-      {groups.map((group) => {
-        const items = allSettings.filter((setting) => setting.group === group.id);
-        if (items.length === 0) return null;
-        return (
-          <section key={group.id} className="system-settings-runtime-group" data-testid={`runtime-settings-group-${group.id}`}>
-            <header className="system-settings-group-header">
-              <h5 className="system-settings-group-title">{groupLabel(group, language, group.id)}</h5>
-              <button
-                type="button"
-                className="system-settings-secondary"
-                disabled={pending}
-                onClick={() => settings.reset('group', group.id, revision)}
-              >
-                {text.runtimeSettingsResetGroup}
-              </button>
-            </header>
-            {items.map((setting) => {
-              const draft = drafts[setting.key];
-              const value = draft === undefined ? setting.value : draft;
-              const isDirty = dirty.has(setting.key);
-              const label = pickLocalized({ label_zh: setting.label_zh, label_en: setting.label_en }, language) || setting.key;
-              const description = pickLocalized(
-                { label_zh: setting.description_zh, label_en: setting.description_en },
-                language,
-              ) || '';
-              const range = rangeHint(setting, language);
-              const defaultValue = setting.default;
-              return (
-                <div key={setting.key} className="system-settings-runtime-field" data-testid={`runtime-setting-${setting.key}`}>
-                  <div className="system-settings-field-head">
-                    <label className="system-settings-label" htmlFor={`runtime-setting-input-${setting.key}`}>
-                      {label}
-                    </label>
-                    {setting.overridden ? (
-                      <span className="system-settings-badge is-overridden" title={text.runtimeSettingsOverriddenHint}>
-                        {text.runtimeSettingsOverridden}
-                      </span>
-                    ) : null}
-                    {setting.hot_reload ? (
-                      <span className="system-settings-badge is-hot">{text.runtimeSettingsHotReload}</span>
-                    ) : null}
-                  </div>
-                  {description ? <p className="system-settings-hint">{description}</p> : null}
-                  <div className="system-settings-field-controls">
-                    <input
-                      id={`runtime-setting-input-${setting.key}`}
-                      type="number"
-                      inputMode={setting.type === 'int' ? 'numeric' : 'decimal'}
-                      step={stepFor(setting)}
-                      min={Number.isFinite(Number(setting.min)) ? setting.min : undefined}
-                      max={Number.isFinite(Number(setting.max)) ? setting.max : undefined}
-                      value={value}
-                      onChange={(event) => settings.setDraft(setting.key, event.target.value)}
-                    />
-                    {setting.unit ? <span className="system-settings-unit">{setting.unit}</span> : null}
-                    <button
-                      type="button"
-                      className="system-settings-secondary"
-                      disabled={!isDirty || pending}
-                      onClick={() => settings.reset('key', setting.key, revision)}
-                    >
-                      {text.runtimeSettingsResetKey}
-                    </button>
-                  </div>
-                  <p className="system-settings-hint is-meta">
-                    {range ? `${text.runtimeSettingsRange}: ${range}` : ''}
-                    {range && defaultValue !== undefined && defaultValue !== null
-                      ? ' · '
-                      : ''}
-                    {defaultValue !== undefined && defaultValue !== null
-                      ? `${text.runtimeSettingsDefault}: ${formatValue(setting, defaultValue)}`
-                      : ''}
-                  </p>
-                </div>
-              );
-            })}
-          </section>
-        );
-      })}
-
-      <footer className="system-settings-runtime-footer">
+      {snapshot.groups.map((group) => (
+        <section key={group.id}>
+          <div className="runtime-settings-group-head">
+            <strong>{group.id}</strong>
+            <button
+              type="button"
+              className="system-settings-secondary"
+              disabled={pending || !groupResettable(group.id)}
+              onClick={() => reset('group', group.id, revision)}
+            >
+              {text.runtimeSettingsResetGroup}
+            </button>
+          </div>
+          {settings.filter((setting) => setting.group === group.id).map((setting) => {
+            const copy = textFor(setting, language);
+            const draftValue = drafts[setting.key] ?? setting.value;
+            const step = setting.type === 'int' ? 1 : 'any';
+            const rangeHint = [setting.min, setting.max].every((bound) => Number.isFinite(bound))
+              ? `${setting.min}–${setting.max}${setting.unit}`
+              : '';
+            return (
+              <label key={setting.key} className="runtime-settings-field">
+                <span className="runtime-settings-field-head">
+                  <span>{copy.label}</span>
+                  {setting.overridden ? <em>{text.runtimeSettingsOverridden}</em> : null}
+                  {setting.hot_reload ? <em>{text.runtimeSettingsHotReload}</em> : null}
+                </span>
+                <span className="runtime-settings-field-controls">
+                  <input
+                    type="number"
+                    value={draftValue ?? ''}
+                    min={setting.min}
+                    max={setting.max}
+                    step={step}
+                    disabled={pending}
+                    onChange={(event) => setDraft(setting.key, event.target.value)}
+                  />
+                  {setting.unit ? <b className="runtime-settings-unit">{setting.unit}</b> : null}
+                  <button
+                    type="button"
+                    className="system-settings-secondary"
+                    disabled={!keyResettable(setting.key, setting)}
+                    onClick={() => reset('key', setting.key, revision).then(() => discardDraft(setting.key))}
+                  >
+                    {text.runtimeSettingsResetKey}
+                  </button>
+                </span>
+                <small>
+                  {copy.description}
+                  {rangeHint ? ` · ${text.runtimeSettingsRange} ${rangeHint}` : ''}
+                  {Number.isFinite(setting.default) ? ` · ${text.runtimeSettingsDefault} ${setting.default}${setting.unit}` : ''}
+                </small>
+              </label>
+            );
+          })}
+        </section>
+      ))}
+      <footer className="runtime-settings-footer">
         <button
           type="button"
           className="system-settings-primary"
           disabled={pending || dirty.size === 0}
-          onClick={() => {
-            const updates = buildUpdates(drafts, snapshot);
-            settings.save(updates, revision);
-          }}
+          onClick={() => saveDrafts()}
         >
           {text.runtimeSettingsSave}
         </button>
         <button
           type="button"
-          className="system-settings-secondary is-danger"
+          className="system-settings-secondary"
           disabled={pending}
-          onClick={() => settings.reset('all', null, revision)}
+          onClick={() => refresh()}
+        >
+          {text.runtimeSettingsRefresh}
+        </button>
+        <button
+          type="button"
+          className="system-settings-secondary is-danger"
+          disabled={pending || !allResettable}
+          onClick={() => reset('all', null, revision)}
         >
           {text.runtimeSettingsResetAll}
         </button>

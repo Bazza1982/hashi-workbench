@@ -6,9 +6,17 @@
  * the snapshot back. No setting key is known or hardcoded here.
  *
  * Mutations are fenced to the connection the browser saw, exactly like every
- * other mutation on this server: the request must name the active connection
- * and its scope, or the connection moved and the mutation is refused (409).
+ * other mutation on this server: the request names its connection, and if the
+ * active connection has moved the request is refused with 409 before anything
+ * reaches another instance.
+ *
+ * Credentials: only the per-connection admin token from the registry is ever
+ * attached, and only when `adminTokenTransportAllowed(connection)` says the
+ * hop is confidential. The process-global BRIDGE_U_ADMIN_TOKEN and the
+ * browser's own Authorization header are never forwarded.
  */
+
+import { adminTokenTransportAllowed } from './hashi_connection_admin_tokens.js';
 
 const MAX_BODY_BYTES = 16 * 1024;
 const UPSTREAM_TIMEOUT_MS = 15_000;
@@ -80,12 +88,30 @@ export function prepareResetBody(body) {
     : { expected_revision: expected, scope, target: target.trim() };
 }
 
-/** Copy only the credentials the gateway layer needs; never invent any. */
-export function runtimeSettingsHeaders(request, adminToken = '') {
+/**
+ * The connection fence the routes need: the connection id plus the fields the
+ * token policy inspects (`remote_url` decides whether an admin token may ride
+ * on the hop). `connectionForRequest` may return a bare `{ id }`; missing
+ * endpoint facts simply mean the token gate stays shut.
+ */
+export function connectionFence(connection) {
+  if (!connection || typeof connection !== 'object') {
+    throw fail('runtime_settings_connection_changed', 409);
+  }
+  const id = String(connection.id || '').trim();
+  if (!id) throw fail('runtime_settings_connection_changed', 409);
+  return { id, remote_url: connection.remote_url || '' };
+}
+
+/**
+ * Copy only the credentials the gateway layer needs. Never the process-global
+ * token, never the browser's Authorization header: the per-connection admin
+ * token rides along only when `adminToken` was already vetted by the caller
+ * (transport allows it).
+ */
+export function runtimeSettingsHeaders(adminToken = '') {
   const headers = { Accept: 'application/json', 'Content-Type': 'application/json' };
-  const authorization = String(request?.headers?.authorization || '').trim();
-  if (authorization) headers.Authorization = authorization;
-  if (adminToken) headers['X-Workbench-Token'] = adminToken;
+  if (adminToken) headers.Authorization = `Bearer ${adminToken}`;
   return headers;
 }
 
@@ -93,14 +119,14 @@ export function runtimeSettingsHeaders(request, adminToken = '') {
  * One forward to the connected HASHI instance. Upstream status codes and the
  * error JSON pass through unchanged; only transport problems are translated.
  */
-export async function forwardRuntimeSettings({ gateway, connectionId, method, path, body, headers }) {
+export async function forwardRuntimeSettings({ gateway, connectionId, method, path, query = '', body, headers }) {
   if (!connectionId || !gateway || typeof gateway.request !== 'function') {
     throw fail('runtime_settings_backend_unavailable', 503);
   }
   const timeout = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
   let response;
   try {
-    response = await gateway.request(path, {
+    response = await gateway.request(`${path}${query}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -129,9 +155,14 @@ export async function forwardRuntimeSettings({ gateway, connectionId, method, pa
 }
 
 /**
- * Mount the three fixed routes. `connectionForRequest(req, label)` must return
- * `{ id, scope }` for the connection the browser saw (409 on a moved
- * connection), mirroring the existing mutation fencing on this server.
+ * Mount the three fixed routes.
+ *
+ * `connectionForRequest(req, method)` returns `{ id, remote_url }` for the
+ * connection the browser saw (throw 409 `runtime_settings_connection_changed`
+ * when the connection moved or is missing). A request that names its
+ * connection (`?connection_id=` on GET, `connection_id` in the JSON body on
+ * PATCH/reset) is fenced to exactly that connection: a mismatch never reaches
+ * another instance.
  */
 export function registerRuntimeSettingsRoutes(app, options = {}) {
   const {
@@ -146,23 +177,40 @@ export function registerRuntimeSettingsRoutes(app, options = {}) {
     .set('Cache-Control', 'no-store')
     .json(payload);
 
-  const run = async (req, res, { method, path, body }) => {
+  const run = async (req, res, { method, path, query = '', body, requestedConnectionId }) => {
     if (!isSameOriginRequest(req)) {
       return reply(res, 403, { ok: false, error_code: 'runtime_settings_origin_denied' });
     }
     let connection;
     try {
-      connection = connectionForRequest(req, 'runtime settings');
+      connection = connectionFence(connectionForRequest(req, method));
     } catch (error) {
       return reply(res, Number(error.status) || 409, { ok: false, error_code: error.code || 'runtime_settings_connection_changed' });
     }
+    // Cross-instance fence: a browser tab that rendered one connection must
+    // not write to whatever became active meanwhile.
+    if (requestedConnectionId && requestedConnectionId !== connection.id) {
+      return reply(res, 409, { ok: false, error_code: 'runtime_settings_connection_changed' });
+    }
     try {
-      const headers = runtimeSettingsHeaders(req, adminTokenFor(connection.id));
+      // A replayable admin token is only offered where the hop is confidential;
+      // over plain HTTP to another host it would be readable on the wire.
+      let adminToken = '';
+      try {
+        adminToken = adminTokenFor(connection);
+      } catch {
+        adminToken = '';
+      }
+      if (adminToken && !adminTokenTransportAllowed(connection.remote_url || '')) {
+        adminToken = '';
+      }
+      const headers = runtimeSettingsHeaders(adminToken);
       const { status, payload } = await forwardRuntimeSettings({
         gateway,
         connectionId: connection.id,
         method,
         path,
+        query,
         body,
         headers,
       });
@@ -179,24 +227,42 @@ export function registerRuntimeSettingsRoutes(app, options = {}) {
     }
   };
 
-  app.get('/api/runtime-settings', (req, res) => run(req, res, {
-    method: 'GET', path: '/api/v1/settings',
-  }));
+  app.get('/api/runtime-settings', (req, res) => {
+    const requested = String(req.query?.connection_id || '').trim();
+    return run(req, res, {
+      method: 'GET',
+      path: '/api/v1/settings',
+      query: requested ? `?connection_id=${encodeURIComponent(requested)}` : '',
+      requestedConnectionId: requested || null,
+    });
+  });
 
-  app.patch('/api/runtime-settings', expressJsonGuard(), (req, res) => {
+  app.patch('/api/runtime-settings', jsonParser, (req, res) => {
     let prepared;
     try { prepared = preparePatchBody(req.body); } catch (error) {
       return reply(res, Number(error.status) || 400, { ok: false, error_code: error.code });
     }
-    return run(req, res, { method: 'PATCH', path: '/api/v1/settings', body: prepared });
+    const requested = String(req.body?.connection_id || '').trim();
+    return run(req, res, {
+      method: 'PATCH',
+      path: '/api/v1/settings',
+      body: prepared,
+      requestedConnectionId: requested || null,
+    });
   });
 
-  app.post('/api/runtime-settings/reset', expressJsonGuard(), (req, res) => {
+  app.post('/api/runtime-settings/reset', jsonParser, (req, res) => {
     let prepared;
     try { prepared = prepareResetBody(req.body); } catch (error) {
       return reply(res, Number(error.status) || 400, { ok: false, error_code: error.code });
     }
-    return run(req, res, { method: 'POST', path: '/api/v1/settings/reset', body: prepared });
+    const requested = String(req.body?.connection_id || '').trim();
+    return run(req, res, {
+      method: 'POST',
+      path: '/api/v1/settings/reset',
+      body: prepared,
+      requestedConnectionId: requested || null,
+    });
   });
 }
 
@@ -206,12 +272,6 @@ export function registerRuntimeSettingsRoutes(app, options = {}) {
  * rather than silently truncated (a partial settings body is not a settings
  * body).
  */
-function expressJsonGuard() {
-  // The parser is local on purpose: the module never depends on the caller's
-  // mount order, so a malformed or oversized body cannot reach the gateway.
-  return jsonParser;
-}
-
 async function jsonParser(req, res, next) {
   const length = Number(req.headers?.['content-length'] || 0);
   if (Number.isFinite(length) && length > MAX_BODY_BYTES) {

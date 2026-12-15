@@ -1,252 +1,338 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+
 import { loadJsxModule } from '../../../tests/helpers/jsx_loader.mjs';
 
+// React decides once, at module load, whether it can rely on the native input
+// event. Install a DOM before importing it so the panel behaves the way it
+// does in a browser (same pattern as AutoUpdateWindowSettings.test.js).
 const bootstrap = new JSDOM('<div></div>', { url: 'http://localhost/' });
 for (const [key, value] of Object.entries({
   window: bootstrap.window,
   document: bootstrap.window.document,
   navigator: bootstrap.window.navigator,
-  IS_REACT_ACT_ENVIRONMENT: true,
 })) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
 const ReactModule = await import('react');
 const React = ReactModule.default;
 const { act } = ReactModule;
 const { createRoot } = await import('react-dom/client');
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
+const api = await loadJsxModule({
+  fromUrl: import.meta.url,
+  contents: "export * from './runtimeSettingsApi.js';",
+});
 const { RuntimeSettingsPanel } = await loadJsxModule({
   fromUrl: import.meta.url,
   contents: "export { RuntimeSettingsPanel } from './RuntimeSettingsPanel.jsx';",
 });
-const api = await import('./runtimeSettingsApi.js');
 
-function snapshot(overrides = {}) {
+// The REAL HASHI envelope (orchestrator/runtime_settings.py snapshot()):
+// `{ ok: true, settings: { revision, values, defaults, overridden, specs } }`
+// with `kind` (not `type`), min/max on the spec, and overridden as a key list.
+function realSnapshot(overrides = {}) {
   return {
     ok: true,
-    revision: 'rev-1',
-    groups: [
-      { id: 'agent', label_en: 'Agent', label_zh: '代理' },
-      { id: 'gpu', label_en: 'GPU', label_zh: 'GPU' },
-    ],
-    settings: [
-      {
-        key: 'agent.max_turns', group: 'agent', type: 'int', value: 8, default: 8,
-        min: 1, max: 64, unit: '', hot_reload: true, overridden: false,
-        label_en: 'Max turns', label_zh: '最大轮数',
-        description_en: 'Upper bound of turns', description_zh: '轮数上限',
+    settings: {
+      revision: overrides.revision ?? 'rev-1',
+      values: { 'agent.max_turns': 8, 'voice.timeout_s': 30, ...(overrides.values ?? {}) },
+      defaults: { 'agent.max_turns': 8, 'voice.timeout_s': 30 },
+      overridden: overrides.overridden ?? [],
+      specs: {
+        'agent.max_turns': {
+          key: 'agent.max_turns',
+          kind: 'int',
+          default: 8,
+          min: 1,
+          max: 64,
+          unit: '',
+          group: 'agent',
+          label_en: 'Max turns',
+          label_zh: '最大轮数',
+          description_en: 'Upper bound of turns',
+          description_zh: '轮数上限',
+          hot_reload: true,
+        },
+        'voice.timeout_s': {
+          key: 'voice.timeout_s',
+          kind: 'float',
+          default: 30,
+          min: 5,
+          max: 120,
+          unit: 's',
+          group: 'voice',
+          label_en: 'Voice timeout',
+          label_zh: '语音超时',
+          description_en: 'Seconds before the voice turn times out',
+          description_zh: '语音轮次超时秒数',
+        },
       },
-      {
-        key: 'gpu.poll_interval', group: 'gpu', type: 'float', value: 2.5, default: 2,
-        min: 0.5, max: 10, unit: 's', hot_reload: false, overridden: true,
-        label_en: 'Poll interval', label_zh: '轮询间隔',
-        description_en: 'Telemetry poll period', description_zh: '遥测轮询周期',
-      },
-    ],
-    ...overrides,
+    },
   };
 }
 
-function transport(overrides = {}) {
-  return {
-    fetchCalls: 0,
-    patches: [],
-    resets: [],
-    fetchResult: { ok: true, status: 200, snapshot: snapshot() },
-    patchResult: { ok: true, status: 200, snapshot: snapshot({ revision: 'rev-2' }) },
-    resetResult: { ok: true, status: 200, snapshot: snapshot({ revision: 'rev-3' }) },
-    async fetch() { this.fetchCalls += 1; return this.fetchResult; },
-    async patch(args) { this.patches.push(args); return this.patchResult; },
-    async reset(args) { this.resets.push(args); return this.resetResult; },
-    ...overrides,
+function makeTransport(payload = realSnapshot()) {
+  const calls = [];
+  // Each mutation echoes the REAL HASHI envelope shape ({ ok, settings }),
+  // like the server does: the hook normalizes it and advances the revision.
+  // So the first reset returns rev-2 and the second reset must carry rev-2 -
+  // a hardcoded 'rev-3' would let a stale-revision bug pass unnoticed.
+  let nextRevision = 'rev-2';
+  const transport = {
+    fetch: async (context = {}) => { calls.push({ op: 'fetch', context }); return { ok: true, snapshot: payload }; },
+    patch: async (context = {}) => { calls.push({ op: 'patch', context }); return { ok: true, snapshot: realSnapshot({ revision: nextRevision }) }; },
+    reset: async (context = {}) => { calls.push({ op: 'reset', context }); return { ok: true, snapshot: realSnapshot({ revision: nextRevision }) }; },
   };
+  return { transport, calls };
 }
 
-async function type(input, value) {
-  const setter = Object.getOwnPropertyDescriptor(bootstrap.window.HTMLInputElement.prototype, 'value').set;
+
+
+async function renderPanel(props = {}) {
+  // A fresh container and root per test: a failed load leaves the panel
+  // empty, and the next test must never read the previous test's DOM.
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const localRoot = createRoot(container);
   await act(async () => {
-    setter.call(input, value);
-    input.dispatchEvent(new bootstrap.window.Event('input', { bubbles: true }));
+    localRoot.render(React.createElement(RuntimeSettingsPanel, {
+      language: 'zh-CN',
+      connectionId: 'hashi4',
+      ...props,
+    }));
   });
-}
-
-async function click(button) {
-  await act(async () => { button.dispatchEvent(new bootstrap.window.Event('click', { bubbles: true })); });
-}
-
-async function render(element) {
-  const host = bootstrap.window.document.createElement('div');
-  bootstrap.window.document.body.appendChild(host);
-  const root = createRoot(host);
-  await act(async () => { root.render(element); });
   return {
-    host,
-    text: () => host.textContent,
-    cleanup: async () => { await act(async () => { root.unmount(); }); host.remove(); },
+    container,
+    buttons: (label) => [...container.querySelectorAll('button')].filter((node) => node.textContent === label),
+    // React 19 ignores a bare value setter on a controlled input; going
+    // through the prototype setter is the documented way to simulate an edit.
+    async type(input, value) {
+      const setter = Object.getOwnPropertyDescriptor(bootstrap.window.HTMLInputElement.prototype, 'value').set;
+      await act(async () => {
+        setter.call(input, value);
+        input.dispatchEvent(new bootstrap.window.Event('input', { bubbles: true }));
+      });
+    },
+    async click(button) { await act(async () => { button.dispatchEvent(new bootstrap.window.Event('click', { bubbles: true })); }); },
   };
 }
 
-function flush() {
-  return act(async () => { await Promise.resolve(); });
-}
+test('renders the real HASHI schema: groups, localized labels, overridden badge', async () => {
+  const { transport } = makeTransport();
+  const page = await renderPanel({ transport });
+  const labels = [...page.container.querySelectorAll('.runtime-settings-field-head span')]
+    .map((node) => node.textContent);
+  assert.ok(labels.includes('最大轮数'), 'zh label from specs');
+  assert.ok(labels.includes('语音超时'));
+  const text = page.container.textContent;
+  assert.ok(text.includes('5–120s'), 'range hint from min/max/unit');
+  assert.ok(text.includes('默认 30s'), 'default hint');
+  assert.ok(!text.includes('已修改'), 'nothing overridden yet');
+  assert.equal(page.container.querySelectorAll('input[type=number]').length, 2);
+});
 
-test('renders groups and fields purely from the snapshot schema', async () => {
-  const t = transport();
-  const view = await render(React.createElement(RuntimeSettingsPanel, {
-    connectionId: 'hashi4', language: 'zh-CN', transport: t,
+test('edit + save PATCHes with expected_revision and connectionId', async () => {
+  const { transport, calls } = makeTransport();
+  const page = await renderPanel({ transport });
+  await page.type(page.container.querySelector('input[type=number]'), '12');
+  const saveButton = page.buttons('保存修改')[0];
+  assert.ok(saveButton, 'save button enabled once dirty');
+  assert.equal(saveButton.disabled, false);
+  await page.click(saveButton);
+  const patch = calls.find((call) => call.op === 'patch');
+  assert.ok(patch, 'PATCH issued');
+  assert.equal(patch.context.expectedRevision, 'rev-1', 'carries the snapshot revision');
+  assert.deepEqual(patch.context.updates, { 'agent.max_turns': 12 });
+  assert.equal(patch.context.connectionId, 'hashi4', 'names the connection it was fenced to');
+});
+
+test('key reset works for overridden settings with a clean draft and for dirty keys', async () => {
+  // `agent.max_turns` is overridden on the instance; the draft is clean.
+  const { transport, calls } = makeTransport(realSnapshot({
+    values: { 'agent.max_turns': 24, 'voice.timeout_s': 30 },
+    overridden: ['agent.max_turns'],
   }));
+  const page = await renderPanel({ transport });
+  assert.ok(page.container.textContent.includes('已修改'), 'overridden badge shown');
+  // The first field is the overridden `agent.max_turns`; its Reset is enabled
+  // even with a clean draft (this was the QC finding).
+  const overriddenReset = page.container.querySelectorAll('label.runtime-settings-field button')[0];
+  assert.equal(overriddenReset.textContent, '重置');
+  assert.equal(overriddenReset.disabled, false);
+  await page.click(overriddenReset);
+  assert.equal(calls.filter((call) => call.op === 'reset').length, 1);
+  assert.deepEqual(calls.at(-1).context, {
+    expectedRevision: 'rev-1', scope: 'key', target: 'agent.max_turns', connectionId: 'hashi4',
+  });
+
+  // Now dirty a clean key (voice, the second field) and reset it too.
+  await page.type(page.container.querySelectorAll('input[type=number]')[1], '45');
+  const buttons = page.container.querySelectorAll('label.runtime-settings-field button');
+  await page.click(buttons[1]);
+  const resets = calls.filter((call) => call.op === 'reset');
+  assert.equal(resets.length, 2, 'both key resets fire');
+  // The second reset carries the revision from the first reset's snapshot.
+  assert.deepEqual(resets.at(-1).context, {
+    expectedRevision: 'rev-2', scope: 'key', target: 'voice.timeout_s', connectionId: 'hashi4',
+  });
+});
+
+test('group reset and reset-all are enabled only while something is resettable', async () => {
+  const { transport, calls } = makeTransport();
+  const page = await renderPanel({ transport });
+  const groupButtons = page.buttons('重置分组');
+  assert.ok(groupButtons.every((node) => node.disabled), 'clean groups cannot reset');
+  const resetAll = page.buttons('全部重置')[0];
+  assert.equal(resetAll.disabled, true, 'nothing resettable yet');
+  await page.type(page.container.querySelector('input[type=number]'), '9');
+  assert.equal(page.buttons('重置分组')[0].disabled, false, 'group with a dirty setting can reset');
+  assert.equal(page.buttons('全部重置')[0].disabled, false, 'reset-all enabled with a dirty setting');
+  await page.click(page.buttons('全部重置')[0]);
+  assert.deepEqual(calls.at(-1).context, { expectedRevision: 'rev-1', scope: 'all', target: null, connectionId: 'hashi4' });
+});
+
+test('a 404 load shows the unsupported fallback, 401/403 the auth message', async () => {
+  const unsupported = { fetch: async () => ({ ok: false, status: 404, code: 'settings_unsupported' }), patch: async () => {}, reset: async () => {} };
+  let page = await renderPanel({ transport: unsupported });
+  assert.ok(page.container.textContent.includes('不支持'), 'unsupported fallback for old instances');
+
+  const unauthorized = { fetch: async () => ({ ok: false, status: 401, code: 'unauthorized' }), patch: async () => {}, reset: async () => {} };
+  page = await renderPanel({ transport: unauthorized });
+  assert.ok(page.container.textContent.includes('拒绝'), 'auth failure has its own message');
+});
+
+test('a save conflict shows the conflict banner with Refresh', async () => {
+  const transport = {
+    fetch: async () => ({ ok: true, snapshot: realSnapshot() }),
+    patch: async () => ({ ok: false, status: 409, code: 'settings_revision_conflict' }),
+    reset: async () => ({ ok: true, snapshot: realSnapshot() }),
+  };
+  const page = await renderPanel({ transport });
+  await page.type(page.container.querySelector('input[type=number]'), '12');
+  await page.click(page.buttons('保存修改')[0]);
+  const banner = page.container.querySelector('.system-settings-banner.is-error');
+  assert.ok(banner, 'conflict banner shown');
+  assert.ok(banner.textContent.includes('刷新'), 'banner offers refresh');
+});
+
+test('a 400/422 validation failure shows the backend message', async () => {
+  const transport = {
+    fetch: async () => ({ ok: true, snapshot: realSnapshot() }),
+    patch: async () => ({ ok: false, status: 422, code: 'settings_constraint_failed', message: 'voice.timeout_s exceeds max' }),
+    reset: async () => ({ ok: true, snapshot: realSnapshot() }),
+  };
+  const page = await renderPanel({ transport });
+  await page.type(page.container.querySelector('input[type=number]'), '999');
+  await page.click(page.buttons('保存修改')[0]);
+  const banner = page.container.querySelector('.system-settings-banner.is-error');
+  assert.ok(banner.textContent.includes('voice.timeout_s exceeds max'), 'backend message passes through');
+});
+
+test('default transport fires exactly one GET on mount (no render loop)', async () => {
+  const original = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return new Response(JSON.stringify(realSnapshot()), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
   try {
-    await flush();
-    assert.ok(view.host.querySelector('[data-testid="runtime-settings-panel"]'));
-    // Both schema groups appear, with zh labels from the snapshot.
-    assert.match(view.text(), /代理/);
-    assert.match(view.text(), /最大轮数/);
-    assert.match(view.text(), /轮询间隔/);
-    assert.match(view.text(), /遥测轮询周期/);
-    // Numeric inputs carry the schema's step/min/max/unit.
-    const turnsInput = view.host.querySelector('#runtime-setting-input-agent\\.max_turns')
-      || view.host.querySelector('[id="runtime-setting-input-agent.max_turns"]');
-    const pollInput = view.host.querySelector('[id="runtime-setting-input-gpu.poll_interval"]');
-    assert.ok(turnsInput && pollInput, 'one input per schema setting');
-    assert.equal(turnsInput.step, '1');
-    assert.equal(turnsInput.min, '1');
-    assert.equal(turnsInput.max, '64');
-    assert.equal(pollInput.step, 'any');
-    assert.equal(pollInput.min, '0.5');
-    assert.equal(pollInput.max, '10');
-    assert.match(view.text(), /范围/);
-    assert.match(view.text(), /默认/);
-    // The overridden badge rides on the schema flag, not a hardcoded key.
-    const pollField = view.host.querySelector('[data-testid="runtime-setting-gpu.poll_interval"]');
-    assert.match(pollField.textContent, /已修改/);
-    const turnsField = view.host.querySelector('[data-testid="runtime-setting-agent.max_turns"]');
-    assert.doesNotMatch(turnsField.textContent, /已修改/);
+    // No transport override: the hook's module-level default transport runs.
+    const page = await renderPanel();
+    assert.equal(calls, 1, 'exactly one GET per mount');
+    assert.ok(page.container.textContent.includes('最大轮数'));
   } finally {
-    await view.cleanup();
+    globalThis.fetch = original;
   }
 });
 
-test('edit + save sends a PATCH payload with expected_revision', async () => {
-  const t = transport();
-  const view = await render(React.createElement(RuntimeSettingsPanel, {
-    connectionId: 'hashi4', language: 'zh-CN', transport: t,
-  }));
+test('switching connectionId clears drafts and ignores stale in-flight responses', async () => {
+  const calls = [];
+  let resolveStaleOld = null;
+  let resolveNew = null;
+  let hashi4Calls = 0;
+  const oldPayload = realSnapshot({ revision: 'old-rev', values: { 'agent.max_turns': 8, 'voice.timeout_s': 30 } });
+  const staleOldPayload = realSnapshot({ revision: 'stale-rev', values: { 'agent.max_turns': 64, 'voice.timeout_s': 99 } });
+  const newPayload = realSnapshot({ revision: 'new-rev', values: { 'agent.max_turns': 16, 'voice.timeout_s': 45 } });
+  const transport = {
+    fetch: (context = {}) => {
+      calls.push(context.connectionId || '');
+      if (context.connectionId === 'hashi4') {
+        hashi4Calls += 1;
+        if (hashi4Calls === 1) return Promise.resolve({ ok: true, snapshot: oldPayload });
+        return new Promise((resolve) => {
+          resolveStaleOld = () => resolve({ ok: true, snapshot: staleOldPayload });
+        });
+      }
+      return new Promise((resolve) => {
+        resolveNew = () => resolve({ ok: true, snapshot: newPayload });
+      });
+    },
+    patch: async () => ({ ok: true, snapshot: newPayload }),
+    reset: async () => ({ ok: true, snapshot: newPayload }),
+  };
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
   try {
-    await flush();
-    const input = view.host.querySelector('[id="runtime-setting-input-agent.max_turns"]');
-    await type(input, '12');
-    const saveButton = [...view.host.querySelectorAll('button')]
-      .find((button) => button.textContent.includes('保存修改'));
-    assert.ok(saveButton);
-    assert.equal(saveButton.disabled, false);
-    await click(saveButton);
-    await flush();
-    assert.equal(t.patches.length, 1);
-    assert.deepEqual(t.patches[0], {
-      expectedRevision: 'rev-1',
-      updates: { 'agent.max_turns': 12 },
+    await act(async () => {
+      root.render(React.createElement(RuntimeSettingsPanel, { language: 'zh-CN', connectionId: 'hashi4', transport }));
     });
-    assert.match(view.text(), /已保存/);
+    const input = container.querySelector('input[type=number]');
+    assert.ok(input, 'the settled old snapshot rendered the schema fields');
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    await act(async () => {
+      setter.call(input, '77');
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+    assert.equal(input.value, '77', 'draft applied on old connection');
+
+    // Start a slow refresh on hashi4 so an old-connection response is in flight.
+    const refreshButton = [...container.querySelectorAll('button')].find((btn) => /刷新|Refresh/i.test(btn.textContent || ''));
+    assert.ok(refreshButton, 'refresh button present');
+    await act(async () => {
+      refreshButton.click();
+    });
+    assert.equal(typeof resolveStaleOld, 'function', 'stale hashi4 fetch is in flight');
+
+    // Switch connection before the stale hashi4 fetch settles: drafts clear and hashi5 loads.
+    await act(async () => {
+      root.render(React.createElement(RuntimeSettingsPanel, { language: 'zh-CN', connectionId: 'hashi5', transport }));
+    });
+    assert.equal(typeof resolveNew, 'function', 'hashi5 fetch started');
+
+    // Settle hashi5 first, then let the stale hashi4 response arrive late - it must be ignored.
+    await act(async () => { resolveNew(); });
+    await act(async () => { resolveStaleOld(); });
+
+    assert.deepEqual(calls, ['hashi4', 'hashi4', 'hashi5'], 'reloaded for the new connection');
+    const inputs = [...container.querySelectorAll('input[type=number]')];
+    assert.deepEqual(inputs.map((node) => node.value), ['16', '45'], 'draft cleared, new snapshot rendered, stale old response ignored');
   } finally {
-    await view.cleanup();
+    await act(async () => root.unmount());
+    container.remove();
   }
 });
 
-test('reset buttons send the scoped POST payloads with expected_revision', async () => {
-  const t = transport();
-  const view = await render(React.createElement(RuntimeSettingsPanel, {
-    connectionId: 'hashi4', language: 'zh-CN', transport: t,
-  }));
-  try {
-    await flush();
-    const keyButtons = [...view.host.querySelectorAll('button')]
-      .filter((button) => button.textContent.trim() === '重置' && !button.disabled);
-    const allButtons = [...view.host.querySelectorAll('button')]
-      .filter((button) => button.textContent.trim() === '重置');
-    assert.equal(allButtons.length, 2, 'per-key reset rendered for every schema setting');
-    // Both start disabled: no dirty drafts means there is nothing to reset.
-    assert.equal(keyButtons.length, 0, 'per-key reset stays disabled while clean');
-    // Each reset returns the next revision so we can prove every later call
-    // carries the revision from the snapshot the previous reset produced.
-    let resetRev = 1;
-    t.reset = async (args) => {
-      t.resets.push(args);
-      resetRev += 1;
-      return { ok: true, status: 200, snapshot: snapshot({ revision: `rev-${resetRev}` }) };
-    };
-    const input = view.host.querySelector('[id="runtime-setting-input-agent.max_turns"]');
-    await type(input, '9');
-    await flush();
-    const dirtyKeyButton = [...view.host.querySelectorAll('button')]
-      .filter((button) => button.textContent.trim() === '重置' && !button.disabled);
-    assert.equal(dirtyKeyButton.length, 1, 'per-key reset enables once its draft is dirty');
-    await click(dirtyKeyButton[0]);
-    await flush();
-    const groupButton = [...view.host.querySelectorAll('button')]
-      .find((button) => button.textContent.includes('重置分组'));
-    await click(groupButton);
-    await flush();
-    const allButton = [...view.host.querySelectorAll('button')]
-      .find((button) => button.textContent.includes('全部重置'));
-    await click(allButton);
-    await flush();
-    assert.equal(t.resets.length, 3, 'key, group and all resets all fired');
-    // Each call rides the revision of the snapshot its previous reset returned.
-    assert.deepEqual(t.resets[0], { expectedRevision: 'rev-1', scope: 'key', target: 'agent.max_turns' });
-    assert.deepEqual(t.resets[1], { expectedRevision: 'rev-2', scope: 'group', target: 'agent' });
-    assert.deepEqual(t.resets[2], { expectedRevision: 'rev-3', scope: 'all', target: null });
-  } finally {
-    await view.cleanup();
-  }
+test('normalizeSettingsSnapshot maps the real envelope and rejects junk', async () => {
+  const snapshot = api.normalizeSettingsSnapshot(realSnapshot());
+  assert.equal(snapshot.revision, 'rev-1');
+  assert.deepEqual(snapshot.groups.map((group) => group.id), ['agent', 'voice']);
+  const spec = snapshot.settings[0];
+  assert.equal(spec.type, 'int');
+  assert.equal(spec.max, 64);
+  assert.equal(spec.overridden, false);
+  assert.equal(api.normalizeSettingsSnapshot({ ok: true, settings: null }), null);
+  assert.equal(api.normalizeSettingsSnapshot(null), null);
+  assert.equal(api.normalizeSettingsSnapshot({ ok: true }), null);
 });
 
-test('409 conflict shows a refresh banner and 404 shows the unsupported fallback', async () => {
-  const conflict = transport({
-    patchResult: { ok: false, status: 409, code: 'settings_revision_conflict' },
-  });
-  const view = await render(React.createElement(RuntimeSettingsPanel, {
-    connectionId: 'hashi4', language: 'zh-CN', transport: conflict,
-  }));
-  try {
-    await flush();
-    const input = view.host.querySelector('[id="runtime-setting-input-gpu.poll_interval"]');
-    await type(input, '3');
-    const saveButton = [...view.host.querySelectorAll('button')]
-      .find((button) => button.textContent.includes('保存修改'));
-    await click(saveButton);
-    await flush();
-    assert.match(view.text(), /其他会话中变更/);
-    assert.match(view.text(), /刷新/);
-  } finally {
-    await view.cleanup();
-  }
-
-  const unsupported = transport({
-    fetchResult: { ok: false, status: 404, code: 'runtime_settings_http_404' },
-  });
-  const fallback = await render(React.createElement(RuntimeSettingsPanel, {
-    connectionId: 'hashi4', language: 'zh-CN', transport: unsupported,
-  }));
-  try {
-    await flush();
-    assert.match(fallback.text(), /暂不支持/);
-  } finally {
-    await fallback.cleanup();
-  }
-});
-
-test('pure policies: buildUpdates clamps to schema bounds, dirtyKeys tracks drafts', async () => {
-  const snap = snapshot();
-  assert.deepEqual(
-    api.buildUpdates({ 'agent.max_turns': '999', 'gpu.poll_interval': '0.1' }, snap),
-    { 'agent.max_turns': 64, 'gpu.poll_interval': 0.5 },
-  );
-  assert.deepEqual(api.dirtyKeys({}, snap), new Set());
-  assert.deepEqual(
-    [...api.dirtyKeys({ 'agent.max_turns': '12' }, snap)],
-    ['agent.max_turns'],
-  );
+test('pure policies: buildUpdates clamps and rounds; failure kinds classify', async () => {
+  const snapshot = api.normalizeSettingsSnapshot(realSnapshot());
+  const updates = api.buildUpdates({ 'agent.max_turns': '12.4', 'voice.timeout_s': '999' }, snapshot);
+  assert.deepEqual(updates, { 'agent.max_turns': 12, 'voice.timeout_s': 120 });
   assert.equal(api.classifyRuntimeSettingsFailure({ status: 404 }), 'unsupported');
+  assert.equal(api.classifyRuntimeSettingsFailure({ status: 401 }), 'unauthorized');
   assert.equal(api.classifyRuntimeSettingsFailure({ status: 409 }), 'conflict');
   assert.equal(api.classifyRuntimeSettingsFailure({ status: 422 }), 'validation');
   assert.equal(api.classifyRuntimeSettingsFailure({ status: 503 }), 'unavailable');

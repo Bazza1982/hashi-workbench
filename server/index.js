@@ -1221,7 +1221,16 @@ registerRuntimeSettingsRoutes(app, {
     }
     return { id: connection.id, scope: 'active' };
   },
-  adminTokenFor: () => BRIDGE_U_ADMIN_TOKEN,
+  // Per-connection admin token only, resolved by connection id - never the
+  // process-global BRIDGE_U_ADMIN_TOKEN. The proxy additionally refuses to
+  // attach it unless the hop is confidential (adminTokenTransportAllowed).
+  adminTokenFor: (connection) => {
+    try {
+      return connection?.id ? (hashiConnections.adminToken(connection.id) || '') : '';
+    } catch {
+      return '';
+    }
+  },
   debugLog,
 });
 // Parse the sensitive SDP envelope with its qualified bound before the
