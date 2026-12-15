@@ -290,12 +290,6 @@
   inset-block-start: var(--ui-space-4);
   inset-inline-start: var(--ui-space-3);
 }
-.app.is-mobile .mobile-page-chat .panel > .run-question-dock {
-  grid-row: 4; grid-column: 1 / -1;
-  min-width: 0;
-  max-height: min(45dvh, 420px);
-  padding-inline: 0;
-}
 .app.is-mobile .mobile-page-chat .panel > .chat-runtime-notice {
   grid-row: 5; grid-column: 1 / -1;
   min-width: 0; overflow-wrap: anywhere;
@@ -557,7 +551,7 @@
   /* The expanded composer owns its flex column, including above a keyboard. */
   .app.is-mobile .mobile-page-chat .panel:not(.composer-expanded) {
     grid-template-rows: var(--short-live, 0px) var(--short-notice, 0px) minmax(64px, 1fr)
-      var(--short-question, 0px) var(--short-runtime, 0px) var(--short-voice, 0px)
+      0px var(--short-runtime, 0px) var(--short-voice, 0px)
       var(--short-attachments, 0px) 0px var(--short-error, 0px)
       var(--short-conflict, 0px) var(--short-queue, 0px) var(--short-command-picker, 0px) auto;
   }
@@ -565,8 +559,6 @@
   .app.is-mobile .mobile-page-chat .panel > .live-call-panel-owner:not([hidden]) { min-height: 0; max-height: 100%; overflow: auto; margin-block: 0; }
   .app.is-mobile .mobile-page-chat .panel:has(> .chat-notice-stack:not(:empty):not([hidden])) { --short-notice: minmax(0, 0.12fr); }
   .app.is-mobile .mobile-page-chat .panel > .chat-notice-stack:not(:empty):not([hidden]) { min-height: 0; max-height: 100%; overflow: auto; margin-block: 0; }
-  .app.is-mobile .mobile-page-chat .panel:has(> .run-question-dock:not([hidden])) { --short-question: minmax(0, 0.12fr); }
-  .app.is-mobile .mobile-page-chat .panel > .run-question-dock:not([hidden]) { min-height: 0; max-height: 100%; overflow: auto; margin-block: 0; }
   .app.is-mobile .mobile-page-chat .panel:has(> .chat-runtime-notice:not([hidden])) { --short-runtime: minmax(0, 0.12fr); }
   .app.is-mobile .mobile-page-chat .panel > .chat-runtime-notice:not([hidden]) { min-height: 0; max-height: 100%; overflow: auto; margin-block: 0; }
   /* Voice status lines carry actions (finish/cancel, send again/discard, confirm),

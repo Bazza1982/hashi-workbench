@@ -25,6 +25,7 @@ function Fixture() {
   // screenshot suite can capture the single stop button. Default stays false,
   // which is what every IME and draft test relies on.
   const replying = new URLSearchParams(globalThis.location?.search || '').get('replying') === '1';
+  const questions = new URLSearchParams(location.search).has('questions');
   const layout = useMobileWorkbench();
   const rootRef = useRef(null);
   window.fixture.layout = layout.layoutMode;
@@ -32,9 +33,14 @@ function Fixture() {
     className={'app theme-light is-' + layout.layoutMode + (layout.mobile ? ' is-mobile' : '')}>
     <main className="workbench-screen mobile-page-chat">
       <AgentPanel agent={agent} connectionId={connectionId}
+        connectionScope={questions ? 'fixture-scope' : ''}
         ui={{ ...WORKBENCH_UI_TEXT.en, ...getChatExperienceText('en') }}
         backendCatalogue={{}} commands={[]} mobileComposer={layout.mobile} composerPlaceholder="Draft"
-        state={{ sessionId: 'session-ime', contextGeneration: 1, messages: [], isTyping: replying }}
+        state={{ sessionId: 'session-ime', contextGeneration: 1, messages: questions ? [
+          { role: 'user', content: 'First request', requestId: 'r1', messageRef: 'first' },
+          { role: 'assistant', content: 'First result', requestId: 'r1', messageRef: 'result' },
+          { role: 'user', content: 'Show me updates', requestId: 'r2', messageRef: 'second' },
+        ] : [], isTyping: replying }}
         onSend={async (source, text) => { window.fixture.sends.push({ agent: source.id, text }); }} />
     </main>
   </div>;

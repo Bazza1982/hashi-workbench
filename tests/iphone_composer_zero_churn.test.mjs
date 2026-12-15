@@ -452,3 +452,104 @@ test('chromium: explicit native IME confirmation survives blur during compositio
   }
   assert.deepEqual(page.errors, []);
 });
+
+for (const [engine, mobile] of [[chromium, false], [webkit, true]]) {
+  test(engine.name() + ': inline run questions stay in the turn and submit without a new chat message', async t => {
+    const page = await open(t, engine, mobile);
+    const question = {
+      question_id: 'q2', request_id: 'r2', session_id: 'session-ime', agent_id: 'ime-fixture',
+      context_generation: 1, state: 'pending', question: 'Which topic?',
+      allow_free_text: true, options: [{ id: 'ai', label: 'AI news', description: 'New models and research' }],
+    };
+    const posts = [];
+    await page.route('**/api/workbench/events', route => route.fulfill({
+      contentType: 'text/event-stream', body: ': connected\n\n',
+    }));
+    await page.route('**/api/run-questions/**', async route => {
+      if (route.request().method() === 'POST') {
+        posts.push(route.request().postDataJSON());
+        if (mobile && posts.length === 1) return route.abort();
+        question.answer = posts.at(-1);
+        question.state = 'consumed';
+        return route.fulfill({ json: { ok: true, question } });
+      }
+      await route.fulfill({ json: { ok: true, questions: [
+        { ...question, question_id: 'q1', request_id: 'r1', state: 'consumed', question: 'Earlier?',
+          answer: { option_id: 'ai' } },
+        { ...question, question_id: 'foreign', context_generation: 2 }, question,
+      ] } });
+    });
+    await page.goto(address + '/?questions=1&replying=1');
+    const chat = page.locator('.chat');
+    const pending = chat.locator('form.run-question-card');
+    await pending.waitFor({ timeout: 2500 });
+    assert.equal(await page.locator('.chat-decision-dock .run-question-card, .typing-indicator').count(), 0);
+    assert.equal(await chat.locator('.run-question-card').count(), 2);
+    const transcript = await chat.innerText();
+    assert.ok(transcript.indexOf('AI news') > transcript.indexOf('First request'));
+    assert.ok(transcript.indexOf('AI news') < transcript.indexOf('First result'));
+    assert.ok(await pending.evaluate(el => el.clientHeight >= el.scrollHeight - 1 && el.closest('.chat').scrollWidth <= el.closest('.chat').clientWidth));
+    const send = pending.locator('[type=submit]');
+    await expect(send).toBeDisabled();
+    await page.getByTestId('composer-input').fill('untouched draft');
+    if (mobile) {
+      await pending.locator('[data-custom-answer]').tap();
+      await pending.locator('textarea').fill('Ocean science');
+      await send.tap();
+      await pending.locator('[role=status]').waitFor();
+      await send.tap();
+    } else {
+      await pending.locator('label').first().click();
+      await send.click();
+    }
+    const saved = chat.locator('details.run-question-card').last();
+    await expect(saved.locator('summary')).toContainText(mobile ? 'Ocean science' : 'AI news');
+    await saved.locator('summary').click();
+    await expect(saved).toContainText('Which topic?');
+    await expect(chat.locator('.typing-indicator')).toBeVisible();
+    assert.equal(posts.length, mobile ? 2 : 1);
+    if (mobile) assert.deepEqual(posts[0], posts[1]);
+    assert.equal(posts[0].option_id, mobile ? null : 'ai');
+    assert.equal(posts[0].text, mobile ? 'Ocean science' : '');
+    await expect(page.getByTestId('composer-input')).toHaveValue('untouched draft');
+    assert.deepEqual(await page.evaluate(() => window.fixture.sends), []);
+    assert.deepEqual(page.errors, []);
+  });
+}
+
+test('a tall question starts at its prompt and the Stop action excludes an earlier draft', async t => {
+  const page = await open(t, chromium, true);
+  const options = Array.from({ length: 14 }, (_, i) => ({ id: String(i), label: 'Item ' + i }));
+  options.push({ id: 'stop:1', label: 'Stop', system_action: 'stop' });
+  const question = {
+    question_id: 'q3', request_id: 'r2', session_id: 'session-ime', agent_id: 'ime-fixture',
+    context_generation: 1, state: 'pending', question: 'Choose the next step', allow_free_text: true, options,
+  };
+  let posted;
+  await page.route('**/api/run-questions/**', async route => {
+    if (route.request().method() === 'POST') {
+      posted = route.request().postDataJSON();
+      question.state = 'answered';
+      question.answer = { option_id: posted.option_id, system_action: 'stop', text: 'internal instruction' };
+      return route.fulfill({ json: { ok: true, question } });
+    }
+    return route.fulfill({ json: { ok: true, questions: [question] } });
+  });
+  await page.goto(address + '/?questions=1&replying=1');
+  const card = page.locator('form.run-question-card');
+  await expect(card.locator('legend')).toBeInViewport();
+  await card.hover();
+  const chat = page.locator('.chat');
+  const initial = await chat.evaluate(el => el.scrollTop);
+  await page.mouse.wheel(0, 80);
+  await expect.poll(() => chat.evaluate(el => el.scrollTop)).toBeGreaterThan(initial);
+  await card.locator('[data-custom-answer]').tap();
+  await card.locator('textarea').fill('discarded text');
+  await card.locator('[data-action="stop"]').tap();
+  await card.locator('[type=submit]').tap();
+  const summary = page.locator('details.run-question-card');
+  await expect(summary).toContainText('Stop immediately');
+  assert.equal(posted.option_id, 'stop:1');
+  assert.equal(posted.text, '');
+  assert.doesNotMatch(await summary.textContent(), /internal instruction/);
+});

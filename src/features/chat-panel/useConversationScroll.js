@@ -17,6 +17,20 @@ function scrollDiagnostic(event, details = {}) {
   catch { /* scrolling must never depend on diagnostics */ }
 }
 
+// When a question is taller than the viewport, show the prompt first.
+// Keep the normal follow policy for readers who have scrolled away.
+function followPosition(element) {
+  if (element.dataset?.questionPending) {
+    const card = element.querySelector('form.run-question-card');
+    if (card) {
+      if (card.contains(element.ownerDocument.activeElement)) return element.scrollTop;
+      const top = card.getBoundingClientRect().top - element.getBoundingClientRect().top;
+      return Math.min(element.scrollHeight, element.scrollTop + top - 8);
+    }
+  }
+  return element.scrollHeight;
+}
+
 function assignScrollTop(element, value, reason, details = {}) {
   if (!element) return;
   const before = element.scrollTop;
@@ -141,7 +155,8 @@ export function useConversationScroll(
   const pointerHeld = useRef(false);
   const isLeavingLatest = useCallback((element) => (
     Date.now() <= gestureUntil.current
-    && (gestureLeavesLatest.current || element.scrollTop < gestureStartTop.current - LATEST_EDGE_TOLERANCE)
+    && (gestureLeavesLatest.current || element.dataset?.questionPending === 'true'
+      || element.scrollTop < gestureStartTop.current - LATEST_EDGE_TOLERANCE)
   ), []);
 
   const onScroll = useCallback(() => {
@@ -193,7 +208,7 @@ export function useConversationScroll(
         following.current = true;
         return;
       }
-      assignScrollTop(element, element.scrollHeight, 'follow_passive_growth', {
+      assignScrollTop(element, followPosition(element), 'follow_passive_growth', {
         distance_from_latest: Math.round(distance),
         message_count: liveWindow.length,
       });
@@ -321,7 +336,7 @@ export function useConversationScroll(
       resume('external_scroll_request');
     }
     if (following.current && !isLeavingLatest(element)) {
-      assignScrollTop(element, element.scrollHeight, 'follow_new_content', {
+      assignScrollTop(element, followPosition(element), 'follow_new_content', {
         message_count: messages.length,
         is_typing: Boolean(isTyping),
       });
@@ -337,7 +352,7 @@ export function useConversationScroll(
     const observer = new ResizeObserver(() => {
       if (!element.clientHeight || !following.current || isLeavingLatest(element)) return;
       if (isComposerInputProtected(element.closest?.('[data-chat-agent-id]') || element)) return;
-      assignScrollTop(element, element.scrollHeight, 'resize_follow', {
+      assignScrollTop(element, followPosition(element), 'resize_follow', {
         message_count: messages.length,
       });
     });
