@@ -517,39 +517,68 @@ for (const [engine, mobile] of [[chromium, false], [webkit, true]]) {
   });
 }
 
-test('a tall question starts at its prompt and the Stop action excludes an earlier draft', async t => {
-  const page = await open(t, chromium, true);
-  const options = Array.from({ length: 14 }, (_, i) => ({ id: String(i), label: 'Item ' + i }));
-  options.push({ id: 'stop:1', label: 'Stop', system_action: 'stop' });
-  const question = {
-    question_id: 'q3', request_id: 'r2', session_id: 'session-ime', agent_id: 'ime-fixture',
-    context_generation: 1, state: 'pending', question: 'Choose the next step', allow_free_text: true, options,
-  };
-  let posted;
-  await page.route('**/api/run-questions/**', async route => {
-    if (route.request().method() === 'POST') {
-      posted = route.request().postDataJSON();
-      question.state = 'answered';
-      question.answer = { option_id: posted.option_id, system_action: 'stop', text: 'internal instruction' };
-      return route.fulfill({ json: { ok: true, question } });
+for (const count of [1, 2]) {
+  test('a tall question keeps Submit visible after scrolling with ' + count + ' pending', async t => {
+    const page = await open(t, chromium, true);
+    const options = Array.from({ length: 14 }, (_, i) => ({ id: String(i), label: 'Item ' + i }));
+    options.push({ id: 'stop:1', label: 'Stop', system_action: 'stop' });
+    const question = {
+      question_id: 'q3', request_id: 'r2', session_id: 'session-ime', agent_id: 'ime-fixture',
+      context_generation: 1, state: 'pending', question: 'Choose the next step', allow_free_text: true, options,
+    };
+    const questions = count === 1 ? [question] : [
+      { ...question, question_id: 'first', question: 'First question', options: options.slice(0, 2) },
+      question,
+    ];
+    let posted;
+    await page.route('**/api/run-questions/**', async route => {
+      if (route.request().method() === 'POST') {
+        posted = route.request().postDataJSON();
+        question.state = 'answered';
+        question.answer = { option_id: posted.option_id, system_action: 'stop', text: 'internal instruction' };
+        return route.fulfill({ json: { ok: true, question } });
+      }
+      return route.fulfill({ json: { ok: true, questions } });
+    });
+    await page.goto(address + '/?questions=1&replying=1');
+    const cards = page.locator('form.run-question-card');
+    await expect(cards).toHaveCount(count);
+    await expect(cards.first().locator('legend')).toBeInViewport();
+    const card = cards.last();
+    const chat = page.locator('.chat');
+    if (count === 2) {
+      await card.locator('label').first().tap();
+      await expect(card.locator('input').first()).toBeChecked();
+      // Move focus off the radio so focus protection cannot mask a jump.
+      await chat.focus();
     }
-    return route.fulfill({ json: { ok: true, questions: [question] } });
+    await chat.hover();
+    const step = 120;
+    const remaining = await chat.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
+    assert.ok(remaining > step);
+    for (let moved = 0; moved < remaining; moved += step) {
+      const before = await chat.evaluate(el => el.scrollTop);
+      await page.mouse.wheel(0, step);
+      await page.waitForFunction(top => document.querySelector('.chat').scrollTop !== top, before);
+    }
+    // Let React resume following and the browser finish layout before any locator can scroll.
+    await chat.evaluate(async () => {
+      for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame);
+    });
+    assert.ok(await chat.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop <= 1));
+    await expect(card.locator('[type=submit]')).toBeInViewport({ ratio: 1 });
+    if (count === 2) {
+      await expect(card.locator('input').first()).toBeChecked();
+      return;
+    }
+    await card.locator('[data-custom-answer]').tap();
+    await card.locator('textarea').fill('discarded text');
+    await card.locator('[data-action="stop"]').tap();
+    await card.locator('[type=submit]').tap();
+    const summary = page.locator('details.run-question-card');
+    await expect(summary).toContainText('Stop immediately');
+    assert.equal(posted.option_id, 'stop:1');
+    assert.equal(posted.text, '');
+    assert.doesNotMatch(await summary.textContent(), /internal instruction/);
   });
-  await page.goto(address + '/?questions=1&replying=1');
-  const card = page.locator('form.run-question-card');
-  await expect(card.locator('legend')).toBeInViewport();
-  await card.hover();
-  const chat = page.locator('.chat');
-  const initial = await chat.evaluate(el => el.scrollTop);
-  await page.mouse.wheel(0, 80);
-  await expect.poll(() => chat.evaluate(el => el.scrollTop)).toBeGreaterThan(initial);
-  await card.locator('[data-custom-answer]').tap();
-  await card.locator('textarea').fill('discarded text');
-  await card.locator('[data-action="stop"]').tap();
-  await card.locator('[type=submit]').tap();
-  const summary = page.locator('details.run-question-card');
-  await expect(summary).toContainText('Stop immediately');
-  assert.equal(posted.option_id, 'stop:1');
-  assert.equal(posted.text, '');
-  assert.doesNotMatch(await summary.textContent(), /internal instruction/);
-});
+}

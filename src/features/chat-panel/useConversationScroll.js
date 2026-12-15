@@ -25,7 +25,7 @@ function followPosition(element) {
     if (card) {
       if (card.contains(element.ownerDocument.activeElement)) return element.scrollTop;
       const top = card.getBoundingClientRect().top - element.getBoundingClientRect().top;
-      return Math.min(element.scrollHeight, element.scrollTop + top - 8);
+      return element.scrollTop + Math.max(0, top - 8);
     }
   }
   return element.scrollHeight;
