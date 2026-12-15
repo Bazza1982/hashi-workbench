@@ -269,3 +269,26 @@ test('on a phone the command page keeps the back button reachable', async () => 
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
+
+test('closing the embedded command panel returns to the section that was open', async () => {
+  const desktop = await open({ width: 1280, height: 800 });
+  try {
+    await desktop.page.locator('[data-testid="control-panel-nav-commands"]').click();
+    await desktop.page.waitForSelector('[data-testid="control-panel-surface-commands"]');
+    await desktop.page.locator('.command-panel header button[aria-label]').click();
+    await desktop.page.waitForSelector('[data-testid="control-panel-nav-agents"].is-active');
+    assert.equal(await desktop.page.locator('[data-testid="control-panel-surface-commands"]').count(), 0, 'the command surface is gone once it closes');
+    assert.equal(await desktop.page.locator('.control-panel-surface').count(), 0, 'closing does not leave an empty surface');
+    assert.deepEqual(desktop.errors, []);
+  } finally { await desktop.context.close(); }
+
+  const phone = await open({ width: 390, height: 844, mobile: true });
+  try {
+    await phone.page.locator('[data-testid="control-panel-menu-commands"]').click();
+    await phone.page.waitForSelector('[data-testid="control-panel-surface-commands"]');
+    await phone.page.locator('.command-panel header button[aria-label]').click();
+    await phone.page.waitForSelector('[data-testid="control-panel-mobile-menu"]');
+    assert.equal(await phone.page.locator('[data-testid="control-panel-surface-commands"]').count(), 0, 'the phone leaves the command page when the panel closes');
+    assert.deepEqual(phone.errors, []);
+  } finally { await phone.context.close(); }
+});
