@@ -62,7 +62,11 @@ const body = (label) => () => React.createElement('p', null, `${label}-BODY`);
 
 window.__refreshCount = 0;
 
-const panel = <ControlPanel
+// A save whose answer comes back as a revision conflict: the editor must keep
+// its draft and recovery controls while the write is pending and after it fails.
+const conflict = params.get('conflict') === '1';
+let notifyHarness = () => {};
+const buildPanel = (rosterLive) => <ControlPanel
   agents={agents}
   stateMap={{}}
   unreadByAgent={{}}
@@ -74,8 +78,8 @@ const panel = <ControlPanel
   onOpenChat={() => {}}
   mobile={mobile}
   readOnly={readOnly}
-  roster={roster}
-  renderRosterControls={({ label, disabled, open, onOpenChange, hideTrigger } = {}) => <RosterControls roster={roster}
+  roster={rosterLive}
+  renderRosterControls={({ label, disabled, open, onOpenChange, hideTrigger } = {}) => <RosterControls roster={rosterLive}
     agents={agents} language="en" buttonLabel={label} disabled={disabled}
     open={open} onOpenChange={onOpenChange} hideTrigger={hideTrigger} />}
   renderUserProfile={body('PROFILE')}
@@ -92,6 +96,31 @@ const panel = <ControlPanel
   renderAgentRegistry={({ agentId } = {}) => React.createElement('p', null, `REGISTRY-BODY:${agentId || ''}`)}
 />;
 
+// The roster client normally owns saving:true. Mutating the fixture roster and
+// re-rendering keeps that behaviour without pulling in the real client.
+const liveRoster = () => ({
+  ...roster,
+  save: async (layout) => {
+    window.__rosterSaveCalls = (window.__rosterSaveCalls || 0) + 1;
+    roster.saving = true;
+    notifyHarness();
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      if (conflict) return { ok: false, code: 'roster_revision_conflict' };
+      return { ok: true, layout };
+    } finally {
+      roster.saving = false;
+      notifyHarness();
+    }
+  },
+});
+
+function Harness() {
+  const [, force] = React.useReducer((count) => count + 1, 0);
+  React.useEffect(() => { notifyHarness = force; return () => { notifyHarness = () => {}; }; }, []);
+  return buildPanel(liveRoster());
+}
+
 const theme = params.get('theme') || 'bright';
 createRoot(document.getElementById('root')).render(<div className={'app theme-' + theme}>{shell
   ? <div className="is-mobile">
@@ -100,10 +129,10 @@ createRoot(document.getElementById('root')).render(<div className={'app theme-' 
         <button type="button" data-ui-variant="quiet" aria-label="Back">‹</button>
         <h1>Workspace</h1>
       </div>
-      {panel}
+      <Harness />
     </div>
     <nav className="mobile-bottom-nav" aria-label="Sections">
       {['Chats', 'Canvas', 'Console', 'Settings'].map((label) => <button key={label} type="button">{label}</button>)}
     </nav>
   </div>
-  : panel}</div>);
+  : <Harness />}</div>);

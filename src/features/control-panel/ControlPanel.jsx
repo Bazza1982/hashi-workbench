@@ -267,6 +267,14 @@ export default function ControlPanel({
     && !roster?.saving
     && Boolean(roster?.layout)
     && !readOnly;
+  // Opening stays gated on a settled roster, but an editor that is already open
+  // must outlive a save in flight: rosterClient publishes saving:true the moment
+  // Save is pressed, and the draft plus the conflict recovery controls live
+  // inside that editor. Only a stale roster, a lost layout, a read-only
+  // workbench or a connection change may close it.
+  const rosterDraftable = roster?.status === 'ready'
+    && Boolean(roster?.layout)
+    && !readOnly;
   const selectedAgent = drawer?.kind === 'identity'
     ? agents.find((agent) => agent.id === drawer.agentId) : null;
   const selectedState = selectedAgent ? stateMap[selectedAgent.id] : null;
@@ -383,7 +391,7 @@ export default function ControlPanel({
     <section className="control-panel-groups" data-testid="control-panel-groups" aria-label={text.groups}>
       <h2 className="control-panel-section-heading">{text.groups}</h2>
       {renderRosterControls({ label: text.groups, disabled: !rosterEditable,
-        open: groupsOpen && rosterEditable, onOpenChange: setGroupsOpen, hideTrigger: true })}
+        open: groupsOpen && rosterDraftable, onOpenChange: setGroupsOpen, hideTrigger: true })}
     </section>
   ) : null;
 
@@ -399,8 +407,8 @@ export default function ControlPanel({
   }, [canAdjustGroups]);
 
   useEffect(() => {
-    if (!rosterEditable) setGroupsOpen(false);
-  }, [rosterEditable]);
+    if (!rosterDraftable) setGroupsOpen(false);
+  }, [rosterDraftable]);
 
   useEffect(() => {
     if (!openSystemSettingsRequest) return;

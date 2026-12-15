@@ -47,12 +47,12 @@ after(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-async function open({ width, height, mobile = false, theme = 'bright', readOnly = false, stale = false }) {
+async function open({ width, height, mobile = false, theme = 'bright', readOnly = false, stale = false, conflict = false }) {
   const context = await browser.newContext({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1 });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto(`${origin}/?theme=${theme}${mobile ? '&mobile=1' : ''}${readOnly ? '&readOnly=1' : ''}${stale ? '&stale=1' : ''}`, { waitUntil: 'load' });
+  await page.goto(`${origin}/?theme=${theme}${mobile ? '&mobile=1' : ''}${readOnly ? '&readOnly=1' : ''}${stale ? '&stale=1' : ''}${conflict ? '&conflict=1' : ''}`, { waitUntil: 'load' });
   await page.waitForSelector('[data-testid="control-panel"]');
   return { context, page, errors };
 }
@@ -292,3 +292,32 @@ test('closing the embedded command panel returns to the section that was open', 
     assert.deepEqual(phone.errors, []);
   } finally { await phone.context.close(); }
 });
+for (const surface of [
+  { name: 'desktop', width: 1280, height: 800, mobile: false, row: 'control-panel-nav-groups' },
+  { name: 'phone', width: 390, height: 844, mobile: true, row: 'control-panel-menu-groups' },
+]) {
+test(`a save in flight keeps the roster draft and the conflict recovery options (${surface.name})`, async () => {
+  const { context, page, errors } = await open({ width: surface.width, height: surface.height, mobile: surface.mobile, conflict: true });
+  try {
+    await page.locator(`[data-testid="${surface.row}"]`).click();
+    await page.waitForSelector('.roster-editor');
+    await page.locator('.roster-editor-create input').fill('Draft group');
+    await page.locator('.roster-editor-create button').click();
+    const draftHasGroup = () => page.evaluate(() => [...document.querySelectorAll('.roster-editor input')].some((el) => el.value === 'Draft group'));
+    assert.equal(await draftHasGroup(), true, 'the new group joins the draft');
+    const save = page.locator('.roster-editor-footer button[data-ui-variant="primary"]');
+    await save.click();
+    await page.waitForFunction(() => document.querySelector('.roster-editor')
+      && document.querySelector('.roster-editor-footer button[data-ui-variant="primary"]')?.disabled === true);
+    assert.equal(await page.locator('.roster-editor').isVisible(), true, 'the editor stays open while the write is pending');
+    assert.equal(await draftHasGroup(), true, 'the draft is still on screen while saving');
+    await page.locator('.roster-editor-alert').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('.roster-editor').isVisible(), true, 'the editor survives the conflict answer');
+    assert.equal(await page.locator('.roster-editor-alert-actions button').count(), 2, 'reload and reapply stay offered after the conflict');
+    assert.equal(await save.isDisabled(), true, 'the conflict keeps duplicate saves disabled');
+    assert.equal(await draftHasGroup(), true, 'the draft survives the conflict answer');
+    assert.equal(await page.evaluate(() => window.__rosterSaveCalls), 1, 'one save was submitted');
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+}
