@@ -18,6 +18,7 @@ import {
   handleCommandUIProxy, commandConnectionKey,
 } from './command_ui_proxy.js';
 import { handleCommandCatalogProxy } from './command_catalog_proxy.js';
+import { registerRuntimeSettingsRoutes } from './runtime_settings_proxy.js';
 import { registerLiveVoiceRoutes } from './live_voice_proxy.js';
 import { attachTranslateMediaWsProxy } from './translate_media_ws_proxy.js';
 import { registerMediaServiceRoutes } from './media_service_proxy.js';
@@ -1205,6 +1206,24 @@ app.get('/api/remotedesktop/capabilities', (_req, res) => {
   });
 });
 registerMediaServiceRoutes(app,{registry:hashiConnections,gateway:hashiGateway,connectionKeyFor:commandConnectionKey});
+// Runtime Settings (HASHI PR #460): a thin schema-forwarding proxy. The
+// setting schema lives entirely on the HASHI side; Workbench forwards the
+// fixed GET/PATCH/reset operations to the active connection and echoes the
+// snapshot. Same-origin only; no setting key is known here.
+registerRuntimeSettingsRoutes(app, {
+  gateway: hashiGateway,
+  connectionForRequest: () => {
+    const connection = activeHashiConnection();
+    if (!connection?.id) {
+      throw Object.assign(new Error('no active HASHI connection'), {
+        code: 'runtime_settings_backend_unavailable', status: 503,
+      });
+    }
+    return { id: connection.id, scope: 'active' };
+  },
+  adminTokenFor: () => BRIDGE_U_ADMIN_TOKEN,
+  debugLog,
+});
 // Parse the sensitive SDP envelope with its qualified bound before the
 // legacy 64 MiB application parser can consume it.
 registerLiveVoiceRoutes(app, {

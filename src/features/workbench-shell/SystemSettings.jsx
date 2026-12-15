@@ -12,6 +12,7 @@ import { HerProviderSettings } from './HerProviderSettings.jsx';
 import { getSystemSettingsText } from './systemSettingsText.js';
 import { AutoUpdateWindowSettings } from './AutoUpdateWindowSettings.jsx';
 import { useAutoUpdateWindow } from './autoUpdateSettings.js';
+import { RuntimeSettingsPanel } from './RuntimeSettingsPanel.jsx';
 import MemoryPortability from './MemoryPortability.jsx';
 import './system-settings.css';
 
@@ -209,6 +210,9 @@ export function SystemSettingsPanel({
       ) : null}
       {!hubManaged && autoUpdate ? (
         <AutoUpdateWindowSettings language={language} settings={autoUpdate} />
+      ) : null}
+      {!hubManaged ? (
+        <RuntimeSettingsPanel language={language.startsWith('zh') ? 'zh-CN' : language} connectionId={connectionId} />
       ) : null}
     </div>
   );
