@@ -304,3 +304,28 @@ test('foreign absolute workspace paths retain their source syntax and are never 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('managed model selector resolves the actual Worker engine through the compact Agent roster', async () => {
+  const { workbenchConfigAgent } = await import('./agents.js');
+  const { backendCatalogueForAgent, providerModelChoicesForBackend, findMatchingProviderModelChoice } =
+    await import('../src/features/chat-panel/modelCataloguePolicy.js');
+  const model = 'hashi-deepseek-flash';
+  const provider = { available: true, engine: 'openai-compatible', label: 'OpenAI-compatible', models: [model] };
+  const select = (providers, managed = true) => {
+    const view = workbenchConfigAgent({ id: 'tutor', active_backend: 'her-v3',
+      allowed_backends: [{ engine: 'her-v3' }],
+      backend_catalogue: { ok: true, backends: { 'her-v3': { available: true, providers } } } });
+    return providerModelChoicesForBackend(backendCatalogueForAgent({}, view.allowedBackends), 'her-v3', managed);
+  };
+  const choices = select({ hub: provider });
+  assert.equal(choices.length, 1);
+  assert.equal(findMatchingProviderModelChoice(choices, 'OpenAI-compatible', model)?.provider, 'hub');
+  assert.equal(choices[0].label, 'DeepSeek Flash');
+  assert.equal(select({ hub: provider }, false)[0].label, 'OpenAI-compatible · ' + model);
+  assert.equal(findMatchingProviderModelChoice(choices, 'removed', model, { exact: true }), null);
+  const multiple = select({ hub: provider, another: provider });
+  assert.equal(multiple.length, 2);
+  assert.notEqual(multiple[0].label, multiple[1].label);
+  assert.equal(findMatchingProviderModelChoice(multiple, 'openai-compatible', model), null);
+  assert.equal(findMatchingProviderModelChoice(multiple, 'another', model, { exact: true }).provider, 'another');
+});

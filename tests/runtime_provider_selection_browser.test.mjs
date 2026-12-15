@@ -27,7 +27,7 @@ const onRunCommand = (_, __, { runtimeSelection }) => applyRuntimeSelection({
   }),
 });
 createRoot(document.querySelector('#root')).render(
-  <AgentPanel agent={agent} state={{messages:[]}} ui={{...WORKBENCH_UI_TEXT.en, ...getChatExperienceText('en')}}
+  <AgentPanel hubManaged={location.hash === '#hub'} agent={agent} state={{messages:[]}} ui={{...WORKBENCH_UI_TEXT.en, ...getChatExperienceText('en')}}
     language="en" backendCatalogue={{}} commands={['model','effort']} onRunCommand={onRunCommand}/>,
 );
 `;
@@ -37,8 +37,36 @@ test('Chromium renders and applies projected Provider IDs through the real Agent
     bundle: true, write: false, format: 'esm', target: 'es2022', jsx: 'automatic', logLevel: 'silent',
     loader: { '.css': 'empty' },
     define: { 'import.meta.env.BASE_URL': '"/"' } });
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH });
   t.after(() => browser.close());
+  await t.test('Hub gateway with a named provider has one selected, usable model after reload', async () => {
+    const model = 'hashi-deepseek-flash';
+    const agent = workbenchConfigAgent({
+      id: 'tutor', name: 'tutor', type: 'flex', activeBackend: 'her-v3', online: true,
+      provider: a, model, allowed_backends: [{ engine: 'her-v3', provider: a }],
+      backend_catalogue: { ok: true, backends: { 'her-v3': { available: true, providers: {
+        'hub-gateway': { available: true, engine: a, label: 'OpenAI-compatible', models: [model] },
+      } } } },
+    });
+    const page = await browser.newPage();
+    try {
+      await page.route('http://workbench.test/**', route => {
+        const path = new URL(route.request().url()).pathname;
+        if (path === '/') return route.fulfill({ contentType: 'text/html',
+          body: '<div id="root"></div><script type="module" src="/bundle.js"></script>' });
+        if (path === '/bundle.js') return route.fulfill({ contentType: 'text/javascript', body: outputFiles[0].text });
+        return route.fulfill({ json: path === '/api/config' ? { agents: [agent] } : { ok: true } });
+      });
+      await page.goto('http://workbench.test/#hub');
+      for (let visit = 0; visit < 2; visit++) {
+        if (visit) await page.reload();
+        const picker = page.getByRole('combobox', { name: 'Model', exact: true });
+        const options = await picker.evaluate(select => Array.from(select.options,
+          item => [item.text, item.value, item.selected, item.disabled]), null, { timeout: 6000 });
+        assert.deepEqual(options, [['DeepSeek Flash', encodeModelChoice('her-v3', model, 'hub-gateway'), true, false]]);
+      }
+    } finally { await page.close(); }
+  });
   for (const [name, from, to, stale, disabled, legacy] of [
     ['forward switch', a, b, false, false, false],
     ['reverse switch', b, a, false, false, false],

@@ -2857,7 +2857,7 @@ export function AgentPanel({
   const modelChoices = useMemo(
     () => (isHerSelection
       ? []
-      : isHerV3Selection ? providerModelChoicesForBackend(agentBackendCatalogue, activeBackendKey) : modelChoicesForAgent(
+      : isHerV3Selection ? providerModelChoicesForBackend(agentBackendCatalogue, activeBackendKey, hubManaged) : modelChoicesForAgent(
           backendCatalogue,
           supportsBackend
             ? agent.allowedBackends
@@ -2865,7 +2865,7 @@ export function AgentPanel({
           activeBackendKey,
           selectedModel,
         )),
-    [activeBackendKey, agent.allowedBackends, agentBackendCatalogue, backendCatalogue, isHerSelection, isHerV3Selection, selectedModel, supportsBackend],
+    [activeBackendKey, agent.allowedBackends, agentBackendCatalogue, backendCatalogue, hubManaged, isHerSelection, isHerV3Selection, selectedModel, supportsBackend],
   );
   const configuredProviderIds = useMemo(
     () => Object.keys(agentBackendCatalogue['her-v3']?.providers || {}),

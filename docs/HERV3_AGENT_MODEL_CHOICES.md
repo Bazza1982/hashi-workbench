@@ -11,3 +11,18 @@ The real AgentPanel uses these compact Agent-specific choices for both Provider/
 This consumer fix does not repair or widen legacy persisted permissions. A legacy configuration repair must recover its intended grants and retain the existing revision/owner checks; missing policy alone is not evidence of the intended models or Providers.
 
 Validation includes initial/runtime projection boundaries, separate global and Agent model sets in the real React panel, absent/revoked/unavailable grants, exact empty effort lists, and existing creation and selection regressions.
+
+## Compact provider identity on Hub
+
+The provider map key selects the configured route. Its public `engine`
+field retains the worker's engine name, falling back to the key only when
+the engine is absent. A legacy engine selection can resolve to a single
+eligible provider for that model. Ambiguous or revoked selections keep
+the existing unavailable state. The compact projection never grants a model.
+
+In a managed Hub panel, `hashi-deepseek-flash` displays as **DeepSeek Flash**.
+Colliding labels retain the provider identifier to distinguish routes.
+Standalone labels and serialized selection identifiers keep their existing
+format. Test both the compact server projection in `server/agents.test.js`
+and the rendered React selector on first load and reload in
+`tests/runtime_provider_selection_browser.test.mjs`.

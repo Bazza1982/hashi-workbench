@@ -400,7 +400,7 @@ export function findMatchingProviderModelChoice(choices, provider, model, { exac
   return engineMatches.length === 1 ? engineMatches[0] : null;
 }
 
-export function providerModelChoicesForBackend(catalogue, engine) {
+export function providerModelChoicesForBackend(catalogue, engine, hubManaged = false) {
   const deduped = new Map();
   for (const provider of creationProviderOptions(catalogue, engine)) {
     const rawLabel = typeof provider.label === 'string' ? provider.label.trim() : '';
@@ -426,7 +426,16 @@ export function providerModelChoicesForBackend(catalogue, engine) {
       }
     }
   }
-  return [...deduped.values()].map(entry => entry.choice);
+  const choices = [...deduped.values()].map(entry => entry.choice);
+  if (!hubManaged) return choices;
+  // Never use the display title as a wire id. Keep distinct configured
+  // providers selectable even when their labels and models are identical.
+  const titles = choices.map(({ model }) =>
+    model === 'hashi-deepseek-flash' ? 'DeepSeek Flash' : model);
+  const collisions = new Set(titles.filter((title, i) => titles.indexOf(title) !== i));
+  return choices.map((choice, i) => ({
+    ...choice, label: collisions.has(titles[i]) ? titles[i] + ' · ' + choice.provider : titles[i],
+  }));
 }
 
 export function creationEffortsForBackend(catalogue, engine) {
