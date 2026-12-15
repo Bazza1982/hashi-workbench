@@ -440,7 +440,7 @@ export default function App() {
       ) : null}
       {renderedView === 'workspace' ? (
         <div className="workbench-screen mobile-workspace">
-          {adaptive ? (
+          {mobile ? (
             <div className="mobile-page-heading">
               <button type="button" data-ui-variant="quiet" onClick={() => back({ tab: 'settings' })} aria-label={mobileText.back}>‹</button>
               <h1>{ui.layoutWorkspace}</h1>
@@ -456,7 +456,8 @@ export default function App() {
             language={language}
             refreshing={refreshing}
             onRefresh={offlineMode ? undefined : refreshAgents}
-            mobile={adaptive}
+            readOnly={offlineMode}
+            mobile={mobile}
             onOpenChat={openChat}
             showInactiveAgents={showInactiveAgents}
             onShowInactiveAgentsChange={setShowInactiveAgents}
@@ -466,7 +467,7 @@ export default function App() {
             roster={roster}
             commandPanelLabel={globalCommandPanelLabel}
             renderCommandPanel={offlineMode ? null : ({ close } = {}) => <CommandPanel
-              open panel="global" language={language}
+              open embedded panel="global" language={language}
               connectionId={displayConnectionId || ''}
               connectionBusy={hashiSelecting === true}
               scopeLabel={getCommandPanelText(language).commandPanelScopeGlobal}
@@ -493,8 +494,9 @@ export default function App() {
                 onRestart={handleSystemRestart} />
               <SelfUpdatePanel ui={ui} hubManaged={isHubManaged} />
             </>}
-            renderRosterControls={({ label, disabled } = {}) => <RosterControls roster={roster}
+            renderRosterControls={({ label, disabled, open, onOpenChange, hideTrigger } = {}) => <RosterControls roster={roster}
               agents={displayAgents} language={language} buttonLabel={label} disabled={disabled}
+              open={open} onOpenChange={onOpenChange} hideTrigger={hideTrigger}
               presence={offlineMode ? 'offline' : 'online'} />}
             renderAgentRegistry={({ openAddOnMount, key, agentId, action }) => <AgentRegistry
               key={key}

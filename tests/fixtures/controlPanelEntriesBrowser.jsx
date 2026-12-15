@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import ControlPanel from '../../src/features/control-panel/ControlPanel.jsx';
+import CommandPanel from '../../src/features/command-menu/CommandPanel.jsx';
 import { RosterControls } from '../../src/features/roster/RosterSections.jsx';
 import { projectAgentMembers } from '../../src/features/roster/rosterPolicy.js';
 import '../../src/design-system/tokens.generated.css';
@@ -10,12 +11,17 @@ import '../../src/design-system/patterns/mobile-workbench.css';
 // height, so without it a short surface would clip the panel instead of letting
 // the entry list scroll.
 import '../../src/styles.css';
+import '../../src/features/command-menu/command-panel.css';
 
 // Real component, real stylesheet, no backend: this harness exists to measure
 // the one thing unit tests cannot — whether the top bar and the phone menu
 // actually fit the viewport.
 const params = new URLSearchParams(window.location.search);
 const mobile = params.get('mobile') === '1';
+// Offline read-only mode disables anything that would write roster state.
+const readOnly = params.get('readOnly') === '1';
+// A cached layout whose live read went stale: the editor must stay shut.
+const stale = params.get('stale') === '1';
 // The real app puts the panel inside the mobile screen: a page heading above it
 // and the bottom navigation below it. `shell=1` reproduces that so a short
 // surface (phone landscape) clips exactly the way the product does.
@@ -39,7 +45,7 @@ const agents = Array.from({ length: 6 }, (_, index) => ({
 const SCOPE = 'instance:hashi8';
 const roster = {
   key: SCOPE,
-  status: 'ready',
+  status: stale ? 'stale' : 'ready',
   saving: false,
   layout: {
     schema_version: 1,
@@ -56,7 +62,11 @@ const body = (label) => () => React.createElement('p', null, `${label}-BODY`);
 
 window.__refreshCount = 0;
 
-const panel = <ControlPanel
+// A save whose answer comes back as a revision conflict: the editor must keep
+// its draft and recovery controls while the write is pending and after it fails.
+const conflict = params.get('conflict') === '1';
+let notifyHarness = () => {};
+const buildPanel = (rosterLive) => <ControlPanel
   agents={agents}
   stateMap={{}}
   unreadByAgent={{}}
@@ -67,30 +77,62 @@ const panel = <ControlPanel
   onRefresh={() => { window.__refreshCount += 1; }}
   onOpenChat={() => {}}
   mobile={mobile}
-  roster={roster}
-  renderRosterControls={({ label, disabled } = {}) => <RosterControls roster={roster}
-    agents={agents} language="en" buttonLabel={label} disabled={disabled} />}
+  readOnly={readOnly}
+  roster={rosterLive}
+  renderRosterControls={({ label, disabled, open, onOpenChange, hideTrigger } = {}) => <RosterControls roster={rosterLive}
+    agents={agents} language="en" buttonLabel={label} disabled={disabled}
+    open={open} onOpenChange={onOpenChange} hideTrigger={hideTrigger} />}
   renderUserProfile={body('PROFILE')}
   renderSystemSettings={body('SYSTEM')}
   renderAnnouncements={body('ANNOUNCEMENTS')}
-  renderCommandPanel={body('COMMANDS')}
+  renderCommandPanel={({ close } = {}) => <CommandPanel
+    open embedded panel="global" language="en"
+    connectionId="hashi8" connectionBusy={false} scopeLabel="Global"
+    onRun={() => {}} onClose={close}
+    fetchCatalog={async () => ({ ok: true, payload: { ok: true, panel: 'global', locale: 'en', commands: [] } })} />}
   commandPanelLabel="Commands"
   agentManagementRequest={agentManagementRequest}
   onAgentManagementRequestHandled={() => {}}
   renderAgentRegistry={({ agentId } = {}) => React.createElement('p', null, `REGISTRY-BODY:${agentId || ''}`)}
 />;
 
-createRoot(document.getElementById('root')).render(shell
-  ? <div className="app is-mobile">
+// The roster client normally owns saving:true. Mutating the fixture roster and
+// re-rendering keeps that behaviour without pulling in the real client.
+const liveRoster = () => ({
+  ...roster,
+  save: async (layout) => {
+    window.__rosterSaveCalls = (window.__rosterSaveCalls || 0) + 1;
+    roster.saving = true;
+    notifyHarness();
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      if (conflict) return { ok: false, code: 'roster_revision_conflict' };
+      return { ok: true, layout };
+    } finally {
+      roster.saving = false;
+      notifyHarness();
+    }
+  },
+});
+
+function Harness() {
+  const [, force] = React.useReducer((count) => count + 1, 0);
+  React.useEffect(() => { notifyHarness = force; return () => { notifyHarness = () => {}; }; }, []);
+  return buildPanel(liveRoster());
+}
+
+const theme = params.get('theme') || 'bright';
+createRoot(document.getElementById('root')).render(<div className={'app theme-' + theme}>{shell
+  ? <div className="is-mobile">
     <div className="workbench-screen mobile-workspace">
       <div className="mobile-page-heading">
         <button type="button" data-ui-variant="quiet" aria-label="Back">‹</button>
         <h1>Workspace</h1>
       </div>
-      {panel}
+      <Harness />
     </div>
     <nav className="mobile-bottom-nav" aria-label="Sections">
       {['Chats', 'Canvas', 'Console', 'Settings'].map((label) => <button key={label} type="button">{label}</button>)}
     </nav>
   </div>
-  : panel);
+  : <Harness />}</div>);

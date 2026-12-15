@@ -6,20 +6,38 @@ import { captureRosterAnchor, restoreRosterAnchor } from './rosterScrollPolicy.j
 import RosterEditor from './RosterEditor.jsx';
 import './roster.css';
 
-export function RosterControls({ roster, agents, language, buttonLabel, disabled = false, presence = 'online' }) {
-  const text = getRosterText(language); const [open, setOpen] = useState(false);
+export function RosterControls({ roster, agents, language, buttonLabel, disabled = false, presence = 'online',
+  open: openProp, onOpenChange, hideTrigger = false }) {
+  const text = getRosterText(language);
+  // A host (the Control Panel's grouped navigation) may own the open state: its
+  // Groups row is the trigger, so the toolbar button disappears while the editor
+  // stays the real one.
+  const [openState, setOpenState] = useState(false);
+  const open = openProp === undefined ? openState : openProp;
+  const setOpen = (next) => { setOpenState(next); onOpenChange?.(next); };
   const members = useMemo(() => projectAgentMembers(agents, roster?.layout?.scope_id), [agents, roster?.layout?.scope_id]);
   // A connection change and a group-source change both invalidate an open draft:
   // the draft belongs to the previous authority, so it is closed rather than
   // carried over and saved somewhere it was never opened against.
-  useEffect(() => { setOpen(false); }, [roster?.key, roster?.source]);
+  // The first reading is not a change of authority: the panel may mount with
+  // the Groups editor already open, and closing then would undo the row click.
+  // A later connection or group-source change still closes the old draft.
+  const rosterAuthority = useRef(null);
+  useEffect(() => {
+    const next = { key: roster?.key ?? '', source: roster?.source ?? '' };
+    const previous = rosterAuthority.current;
+    rosterAuthority.current = next;
+    if (!previous || !previous.key) return;
+    if (previous.key === next.key && previous.source === next.source) return;
+    setOpen(false);
+  }, [roster?.key, roster?.source]);
   if (!roster) return null;
   const message = roster.status === 'unsupported' ? text.unsupported
     : roster.status === 'loading' || roster.status === 'idle' ? text.loading
       : roster.status === 'stale' ? text.stale : roster.status === 'error' ? text.unavailable : '';
   return <div className="roster-controls roster-controls-toolbar">
-    <button type="button" data-ui-variant="secondary" disabled={disabled || roster.status !== 'ready' || roster.saving}
-      onClick={() => setOpen(true)}>{buttonLabel || text.manage}</button>
+    {hideTrigger ? null : <button type="button" data-ui-variant="secondary" disabled={disabled || roster.status !== 'ready' || roster.saving}
+      onClick={() => setOpen(true)}>{buttonLabel || text.manage}</button>}
     {message ? <><small role="status">{message}</small><button type="button" disabled={roster.saving || roster.status === 'unsupported'} onClick={() => void roster.refresh()}>{text.retry}</button></> : null}
     {open && roster.layout ? <RosterEditor key={`${roster.key}:${roster.source || ''}`} roster={roster} members={members} language={language}
       presence={presence} onClose={() => setOpen(false)} /> : null}
