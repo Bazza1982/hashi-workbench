@@ -212,7 +212,7 @@ export function SystemSettingsPanel({
         <AutoUpdateWindowSettings language={language} settings={autoUpdate} />
       ) : null}
       {!hubManaged ? (
-        <RuntimeSettingsPanel language={language.startsWith('zh') ? 'zh-CN' : language} connectionId={connectionId} />
+        <RuntimeSettingsPanel language={language} connectionId={connectionId} connectionScope={connectionScope} />
       ) : null}
     </div>
   );

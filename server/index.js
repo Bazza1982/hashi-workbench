@@ -1211,6 +1211,8 @@ registerMediaServiceRoutes(app,{registry:hashiConnections,gateway:hashiGateway,c
 // fixed GET/PATCH/reset operations to the active connection and echoes the
 // snapshot. Same-origin only; no setting key is known here.
 registerRuntimeSettingsRoutes(app, {
+  mutationConnectionForRequest: (req, label) =>
+    requireMutationConnection(mutationConnectionForRequest(req, label), label),
   gateway: hashiGateway,
   connectionForRequest: () => {
     const connection = activeHashiConnection();

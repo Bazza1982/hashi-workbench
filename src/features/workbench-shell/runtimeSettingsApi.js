@@ -6,11 +6,16 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { fingerprintText } from '../../../shared/chat_draft_contract.js';
 
 export const RUNTIME_SETTINGS_FETCH_TIMEOUT_MS = 15_000;
 
-function jsonHeaders(extra = {}) {
-  return { Accept: 'application/json', 'Content-Type': 'application/json', ...extra };
+function connectionHeaders(connectionId, connectionScope) {
+  const scope = connectionScope.trim();
+  return {
+    'X-Workbench-Connection-Id': connectionId.trim(),
+    'X-Workbench-Connection-Scope': scope ? fingerprintText(scope) : '',
+  };
 }
 
 async function requestJson(path, options = {}) {
@@ -85,27 +90,24 @@ export function normalizeSettingsSnapshot(payload) {
   };
 }
 
-export function fetchRuntimeSettings({ connectionId = '' } = {}) {
-  const query = connectionId ? `?connection_id=${encodeURIComponent(connectionId)}` : '';
-  return requestJson(`/api/runtime-settings${query}`);
+export function fetchRuntimeSettings({ connectionId = '', connectionScope = '' } = {}) {
+  return requestJson('/api/runtime-settings', { headers: connectionHeaders(connectionId, connectionScope) });
 }
 
-export function patchRuntimeSettings({ expectedRevision, updates, connectionId = '' }) {
+export function patchRuntimeSettings({ expectedRevision, updates, connectionId = '', connectionScope = '' }) {
   const body = { expected_revision: expectedRevision ?? null, updates };
-  if (connectionId) body.connection_id = connectionId;
   return requestJson('/api/runtime-settings', {
     method: 'PATCH',
-    headers: jsonHeaders(),
+    headers: { ...connectionHeaders(connectionId, connectionScope), 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
 }
 
-export function resetRuntimeSettings({ expectedRevision, scope, target = null, connectionId = '' }) {
+export function resetRuntimeSettings({ expectedRevision, scope, target = null, connectionId = '', connectionScope = '' }) {
   const body = { expected_revision: expectedRevision ?? null, scope, target };
-  if (connectionId) body.connection_id = connectionId;
   return requestJson('/api/runtime-settings/reset', {
     method: 'POST',
-    headers: jsonHeaders(),
+    headers: { ...connectionHeaders(connectionId, connectionScope), 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
 }
@@ -121,56 +123,35 @@ export function classifyRuntimeSettingsFailure(result) {
   return 'failed';
 }
 
-/**
- * Merge a fresh snapshot into the draft map: keep the server's value for keys
- * the operator has not touched, and drop drafts for keys the server no longer
- * reports. Dirty drafts of keys that still exist survive the merge.
- */
+// Keep incomplete input visible. HASHI validates the combined settings on PATCH.
+export function draftNumber(raw, setting) {
+  const text = String(raw).trim();
+  if (!/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(text)) return null;
+  const value = Number(text);
+  if (!Number.isFinite(value) || (setting.type === 'int' && !Number.isSafeInteger(value))
+      || value < setting.min || value > setting.max) return null;
+  return value;
+}
+
 export function mergeDrafts(drafts, snapshot) {
-  const known = new Set((snapshot?.settings || []).map((setting) => setting.key));
   const merged = {};
-  for (const [key, value] of Object.entries(drafts || {})) {
-    if (known.has(key)) merged[key] = value;
+  for (const setting of snapshot?.settings || []) {
+    const raw = drafts[setting.key];
+    if (raw !== undefined && draftNumber(raw, setting) !== setting.value) merged[setting.key] = raw;
   }
   return merged;
 }
 
-/** Draft map reduced to the numeric PATCH payload, clamped to min/max. */
 export function buildUpdates(drafts, snapshot) {
-  const byKey = new Map((snapshot?.settings || []).map((setting) => [setting.key, setting]));
   const updates = {};
-  for (const [key, raw] of Object.entries(drafts || {})) {
-    const setting = byKey.get(key);
-    if (!setting) continue;
-    const value = Number(raw);
-    if (!Number.isFinite(value)) continue;
-    if (setting.type === 'int') {
-      updates[key] = clamp(Math.round(value), setting.min, setting.max);
-    } else {
-      updates[key] = clamp(value, setting.min, setting.max);
-    }
+  for (const setting of snapshot?.settings || []) {
+    const raw = drafts[setting.key];
+    if (raw === undefined) continue;
+    const value = draftNumber(raw, setting);
+    if (value === null) return null;
+    if (value !== setting.value) updates[setting.key] = value;
   }
   return updates;
-}
-
-function clamp(value, min, max) {
-  let result = value;
-  if (Number.isFinite(min)) result = Math.max(min, result);
-  if (Number.isFinite(max)) result = Math.min(max, result);
-  return result;
-}
-
-/** Keys whose draft differs from the server value (after clamping). */
-export function dirtyKeys(drafts, snapshot) {
-  const byKey = new Map((snapshot?.settings || []).map((setting) => [setting.key, setting]));
-  const dirty = new Set();
-  for (const [key, raw] of Object.entries(drafts || {})) {
-    const setting = byKey.get(key);
-    const value = Number(raw);
-    if (!setting || !Number.isFinite(value)) continue;
-    if (Math.abs(value - Number(setting.value)) > 1e-9) dirty.add(key);
-  }
-  return dirty;
 }
 
 /**
@@ -188,12 +169,13 @@ export const defaultRuntimeSettingsTransport = {
  * React hook: load the snapshot once per mount/connection, keep a draft map
  * and revision, and expose save/reset with the same conflict/validation
  * vocabulary as the auto-update panel. `transport` is injectable for tests;
- * switching `connectionId` clears drafts, invalidates in-flight responses
+ * switching the connection id or endpoint clears drafts, invalidates in-flight responses
  * (generation counter) and reloads for the new connection.
  */
 export function useRuntimeSettings({
   enabled = true,
   connectionId = '',
+  connectionScope = '',
   transport = defaultRuntimeSettingsTransport,
 } = {}) {
   const [snapshot, setSnapshot] = useState(null);
@@ -219,7 +201,7 @@ export function useRuntimeSettings({
     const seq = ++generation.current;
     setLoading(true);
     setResult(null);
-    const outcome = await transport.fetch({ connectionId });
+    const outcome = await transport.fetch({ connectionId, connectionScope });
     if (seq !== generation.current) return outcome;
     setLoading(false);
     if (!outcome.ok) {
@@ -231,7 +213,7 @@ export function useRuntimeSettings({
     }
     apply(normalizeSettingsSnapshot(outcome.snapshot));
     return outcome;
-  }, [enabled, transport, apply, connectionId]);
+  }, [enabled, transport, apply, connectionId, connectionScope]);
 
   useEffect(() => {
     // A connection switch invalidates everything: drop the old snapshot and
@@ -247,19 +229,18 @@ export function useRuntimeSettings({
   }, [enabled, refresh]);
 
   const setDraft = useCallback((key, raw) => {
-    setDrafts((current) => ({ ...current, [key]: raw }));
-  }, []);
-
-  const discardDraft = useCallback((key) => {
+    const setting = snapshot?.settings.find((item) => item.key === key);
     setDrafts((current) => {
       const next = { ...current };
-      delete next[key];
+      if (raw === String(setting?.value)) delete next[key];
+      else next[key] = raw;
       return next;
     });
-  }, []);
+  }, [snapshot]);
 
   const run = useCallback(async (operation, draftFilter) => {
-    const seq = generation.current;
+    if (loading || pending) return;
+    const seq = ++generation.current;
     setPending(true);
     let outcome;
     try {
@@ -277,25 +258,25 @@ export function useRuntimeSettings({
     apply(normalizeSettingsSnapshot(outcome.snapshot), draftFilter);
     setResult({ ok: true, kind: 'saved' });
     return outcome;
-  }, [apply]);
+  }, [apply, loading, pending]);
 
   const save = useCallback((updates, expectedRevision) => {
     const submittedKeys = Object.keys(updates || {});
     if (!submittedKeys.length) return Promise.resolve({ ok: false, code: 'runtime_settings_no_changes' });
     const submitted = new Set(submittedKeys);
     return run(
-      () => transport.patch({ expectedRevision, updates, connectionId }),
+      () => transport.patch({ expectedRevision, updates, connectionId, connectionScope }),
       (current) => {
         const next = { ...current };
         for (const key of submitted) delete next[key];
         return next;
       },
     );
-  }, [run, transport, connectionId]);
+  }, [run, transport, connectionId, connectionScope]);
 
   const reset = useCallback((scope, target, expectedRevision) => {
     return run(
-      () => transport.reset({ expectedRevision, scope, target, connectionId }),
+      () => transport.reset({ expectedRevision, scope, target, connectionId, connectionScope }),
       (current, nextSnapshot) => {
         if (scope === 'all') return {};
         const next = { ...current };
@@ -312,11 +293,17 @@ export function useRuntimeSettings({
         return next;
       },
     );
-  }, [run, transport, connectionId]);
+  }, [run, transport, connectionId, connectionScope]);
 
   return useMemo(() => ({
     snapshot, drafts, loading, pending, result,
-    setDraft, discardDraft, save, reset, refresh,
+    setDraft, save, reset,
+    refresh: () => {
+      if (loading || pending) return;
+      // Compare against the old revision before replacing it (e.g. 30.0 equals 30).
+      setDrafts((current) => mergeDrafts(current, snapshot));
+      return refresh();
+    },
     revision: snapshot?.revision ?? null,
-  }), [snapshot, drafts, loading, pending, result, setDraft, discardDraft, save, reset, refresh]);
+  }), [snapshot, drafts, loading, pending, result, setDraft, save, reset, refresh]);
 }

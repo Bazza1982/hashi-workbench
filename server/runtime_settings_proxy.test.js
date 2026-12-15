@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
+import { fingerprintText } from '../shared/chat_draft_contract.js';
 import {
   registerRuntimeSettingsRoutes,
   preparePatchBody,
@@ -9,6 +10,12 @@ import {
 } from './runtime_settings_proxy.js';
 
 const SAME_ORIGIN = { 'sec-fetch-site': 'same-origin' };
+
+const SCOPED = {
+  ...SAME_ORIGIN,
+  'x-workbench-connection-id': 'hashi4',
+  'x-workbench-connection-scope': fingerprintText('http://127.0.0.1:8773'),
+};
 
 // One shared server for the whole file (house style, cf. live_voice_proxy.test.js):
 // the process must exit right after the last assertion, so each fake response is
@@ -57,6 +64,14 @@ registerRuntimeSettingsRoutes(app, {
     },
   },
   connectionForRequest: () => activeConnection(),
+  mutationConnectionForRequest(req) {
+    const active = activeConnection();
+    if (req.get('x-workbench-connection-id') !== active.id
+        || req.get('x-workbench-connection-scope') !== fingerprintText(active.remote_url)) {
+      throw Object.assign(new Error('stale endpoint'), { status: 409, code: 'hashi_connection_changed' });
+    }
+    return active;
+  },
   adminTokenFor: (connection) => (connection?.id === 'hashi4' ? adminToken() : ''),
 });
 
@@ -121,7 +136,7 @@ test('PATCH validates the body, then forwards expected_revision and updates', as
   upstream = () => ({ status: 200, payload: { ok: true, settings: { revision: 'rev-2', values: {}, defaults: {}, overridden: [], specs: {} } }, fail: null });
   const response = await fetch(`${origin}/api/runtime-settings`, {
     method: 'PATCH',
-    headers: { 'content-type': 'application/json', ...SAME_ORIGIN },
+    headers: { 'content-type': 'application/json', ...SCOPED },
     body: JSON.stringify({ expected_revision: 'rev-1', updates: { 'agent.max_turns': 12 } }),
   });
   assert.equal(response.status, 200);
@@ -139,7 +154,7 @@ test('reset forwards scope, target and expected_revision', async () => {
   upstream = () => ({ status: 200, payload: { ok: true, settings: { revision: 'rev-3' } }, fail: null });
   const response = await fetch(`${origin}/api/runtime-settings/reset`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...SAME_ORIGIN },
+    headers: { 'content-type': 'application/json', ...SCOPED },
     body: JSON.stringify({ expected_revision: 'rev-2', scope: 'group', target: 'g1' }),
   });
   assert.equal(response.status, 200);
@@ -149,6 +164,21 @@ test('reset forwards scope, target and expected_revision', async () => {
   assert.deepEqual(JSON.parse(call.init.body), {
     expected_revision: 'rev-2', scope: 'group', target: 'g1',
   });
+});
+
+test('same ID at a new endpoint or missing connection headers rejects writes before the gateway', async () => {
+  for (const [method, suffix, payload] of [['PATCH', '', { updates: { k: 1 } }], ['POST', '/reset', { scope: 'all' }]]) {
+    for (const headers of [SAME_ORIGIN, { ...SCOPED, 'x-workbench-connection-id': '' },
+      { ...SCOPED, 'x-workbench-connection-scope': '' }, SCOPED]) {
+      activeConnection = () => ({ id: 'hashi4', remote_url: headers === SCOPED ? 'https://new.test' : 'http://127.0.0.1:8773' });
+      const response = await fetch(origin + '/api/runtime-settings' + suffix, {
+        method, headers, body: JSON.stringify({ ...payload, connection_id: 'hashi4' }),
+      });
+      assert.equal(response.status, 409);
+      assert.equal((await response.json()).error_code, 'hashi_connection_changed');
+    }
+  }
+  assert.equal(callLog.length, 0);
 });
 
 test('a stale connection_id on GET is fenced with 409 before any gateway call', async () => {
@@ -161,7 +191,7 @@ test('a stale connection_id on GET is fenced with 409 before any gateway call', 
 test('a stale connection_id on PATCH and reset is fenced with 409', async () => {
   const patch = await fetch(`${origin}/api/runtime-settings`, {
     method: 'PATCH',
-    headers: { 'content-type': 'application/json', ...SAME_ORIGIN },
+    headers: { 'content-type': 'application/json', ...SCOPED },
     body: JSON.stringify({ connection_id: 'other-instance', expected_revision: 'r', updates: { k: 1 } }),
   });
   assert.equal(patch.status, 409);
@@ -169,7 +199,7 @@ test('a stale connection_id on PATCH and reset is fenced with 409', async () => 
 
   const reset = await fetch(`${origin}/api/runtime-settings/reset`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...SAME_ORIGIN },
+    headers: { 'content-type': 'application/json', ...SCOPED },
     body: JSON.stringify({ connection_id: 'other-instance', scope: 'all' }),
   });
   assert.equal(reset.status, 409);
@@ -196,7 +226,7 @@ test('cross-site requests are refused before any gateway call', async () => {
 test('invalid mutation bodies answer 400 without touching the gateway', async () => {
   const patch = await fetch(`${origin}/api/runtime-settings`, {
     method: 'PATCH',
-    headers: { 'content-type': 'application/json', ...SAME_ORIGIN },
+    headers: { 'content-type': 'application/json', ...SCOPED },
     body: JSON.stringify({ expected_revision: 'r', updates: { k: 'not-a-number' } }),
   });
   assert.equal(patch.status, 400);
@@ -204,21 +234,21 @@ test('invalid mutation bodies answer 400 without touching the gateway', async ()
 
   const empty = await fetch(`${origin}/api/runtime-settings`, {
     method: 'PATCH',
-    headers: { 'content-type': 'application/json', ...SAME_ORIGIN },
+    headers: { 'content-type': 'application/json', ...SCOPED },
     body: JSON.stringify({ updates: {} }),
   });
   assert.equal(empty.status, 400);
 
   const malformed = await fetch(`${origin}/api/runtime-settings`, {
     method: 'PATCH',
-    headers: { 'content-type': 'application/json', ...SAME_ORIGIN },
+    headers: { 'content-type': 'application/json', ...SCOPED },
     body: '{not json',
   });
   assert.equal(malformed.status, 400);
 
   const badScope = await fetch(`${origin}/api/runtime-settings/reset`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...SAME_ORIGIN },
+    headers: { 'content-type': 'application/json', ...SCOPED },
     body: JSON.stringify({ scope: 'everywhere' }),
   });
   assert.equal(badScope.status, 400);
@@ -226,7 +256,7 @@ test('invalid mutation bodies answer 400 without touching the gateway', async ()
 
   const missingTarget = await fetch(`${origin}/api/runtime-settings/reset`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...SAME_ORIGIN },
+    headers: { 'content-type': 'application/json', ...SCOPED },
     body: JSON.stringify({ scope: 'key' }),
   });
   assert.equal(missingTarget.status, 400);
@@ -236,7 +266,7 @@ test('invalid mutation bodies answer 400 without touching the gateway', async ()
 test('oversized mutation bodies are refused with 413', async () => {
   const response = await fetch(`${origin}/api/runtime-settings`, {
     method: 'PATCH',
-    headers: { 'content-type': 'application/json', ...SAME_ORIGIN },
+    headers: { 'content-type': 'application/json', ...SCOPED },
     body: JSON.stringify({ expected_revision: null, updates: { k: 1, pad: 'x'.repeat(32 * 1024) } }),
   });
   assert.equal(response.status, 413);
@@ -252,7 +282,7 @@ test('upstream 409 revision conflict passes through with its error contract', as
   });
   const response = await fetch(`${origin}/api/runtime-settings`, {
     method: 'PATCH',
-    headers: { 'content-type': 'application/json', ...SAME_ORIGIN },
+    headers: { 'content-type': 'application/json', ...SCOPED },
     body: JSON.stringify({ expected_revision: 'old', updates: { k: 1 } }),
   });
   assert.equal(response.status, 409);

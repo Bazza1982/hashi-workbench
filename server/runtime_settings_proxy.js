@@ -157,17 +157,14 @@ export async function forwardRuntimeSettings({ gateway, connectionId, method, pa
 /**
  * Mount the three fixed routes.
  *
- * `connectionForRequest(req, method)` returns `{ id, remote_url }` for the
- * connection the browser saw (throw 409 `runtime_settings_connection_changed`
- * when the connection moved or is missing). A request that names its
- * connection (`?connection_id=` on GET, `connection_id` in the JSON body on
- * PATCH/reset) is fenced to exactly that connection: a mismatch never reaches
- * another instance.
+ * All writes and scoped reads use the standard Workbench connection headers.
+ * Legacy connection_id parameters, when present, must match as well.
  */
 export function registerRuntimeSettingsRoutes(app, options = {}) {
   const {
     gateway,
     connectionForRequest,
+    mutationConnectionForRequest,
     adminTokenFor = () => '',
     debugLog = null,
   } = options;
@@ -183,7 +180,11 @@ export function registerRuntimeSettingsRoutes(app, options = {}) {
     }
     let connection;
     try {
-      connection = connectionFence(connectionForRequest(req, method));
+      // Only legacy, unscoped GETs may omit the endpoint fingerprint.
+      const scoped = method !== 'GET' || req.get('x-workbench-connection-id') || req.get('x-workbench-connection-scope');
+      connection = connectionFence(scoped
+        ? mutationConnectionForRequest(req, 'runtime settings')
+        : connectionForRequest(req, method));
     } catch (error) {
       return reply(res, Number(error.status) || 409, { ok: false, error_code: error.code || 'runtime_settings_connection_changed' });
     }

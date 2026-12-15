@@ -3,7 +3,8 @@ import {
   useRuntimeSettings,
   classifyRuntimeSettingsFailure,
   buildUpdates,
-  dirtyKeys,
+  draftNumber,
+  mergeDrafts,
 } from './runtimeSettingsApi.js';
 
 const zh = (language) => String(language || '').toLowerCase().startsWith('zh');
@@ -28,22 +29,21 @@ function textFor(setting, language) {
  * concurrency (409 shows a conflict banner); resetting works per key, per
  * group and for all overrides.
  */
-export function RuntimeSettingsPanel({ language = 'en', connectionId = '', transport }) {
+export function RuntimeSettingsPanel({ language = 'en', connectionId = '', connectionScope = '', transport }) {
   const {
     snapshot, drafts, loading, pending, result,
     setDraft, save, reset, refresh, revision,
-  } = useRuntimeSettings({ enabled: Boolean(connectionId), connectionId, transport });
+  } = useRuntimeSettings({ enabled: Boolean(connectionId), connectionId, connectionScope, transport });
   const text = getSystemSettingsText(language);
-  const dirty = dirtyKeys(drafts, snapshot);
+  const busy = loading || pending;
+  const dirty = mergeDrafts(drafts, snapshot);
+  const updates = buildUpdates(dirty, snapshot);
   const settings = snapshot?.settings || [];
 
-  const keyDirty = (key) => dirty.has(key);
+  const keyDirty = (key) => Object.hasOwn(dirty, key);
   // A key is resettable when the operator has a draft on it, or the instance
   // reports it overridden. A clean draft still resets an overridden setting.
   const keyResettable = (key, setting) => Boolean(keyDirty(key) || setting?.overridden);
-  const groupDirty = (groupId) => settings.some(
-    (setting) => setting.group === groupId && keyDirty(setting.key),
-  );
   const groupResettable = (groupId) => settings.some(
     (setting) => setting.group === groupId
       && Boolean(keyDirty(setting.key) || setting.overridden),
@@ -62,12 +62,6 @@ export function RuntimeSettingsPanel({ language = 'en', connectionId = '', trans
     if (kind === 'conflict') return text.runtimeSettingsConflict;
     if (kind === 'validation') return result?.message || text.runtimeSettingsValidationFailed;
     return result?.message || text.runtimeSettingsSaveFailed;
-  };
-
-  const saveDrafts = async () => {
-    const updates = buildUpdates(drafts, snapshot);
-    if (!Object.keys(updates).length) return;
-    await save(updates, revision);
   };
 
   if (!connectionId) {
@@ -101,7 +95,7 @@ export function RuntimeSettingsPanel({ language = 'en', connectionId = '', trans
         <div className="system-settings-banner is-error" role="alert">
           <p>{saveFailureMessage()}</p>
           {result.kind === 'conflict' ? (
-            <button type="button" onClick={() => refresh()}>{text.runtimeSettingsRefresh}</button>
+            <button type="button" disabled={busy} onClick={() => refresh()}>{text.runtimeSettingsRefresh}</button>
           ) : null}
         </div>
       ) : null}
@@ -112,7 +106,7 @@ export function RuntimeSettingsPanel({ language = 'en', connectionId = '', trans
             <button
               type="button"
               className="system-settings-secondary"
-              disabled={pending || !groupResettable(group.id)}
+              disabled={busy || !groupResettable(group.id)}
               onClick={() => reset('group', group.id, revision)}
             >
               {text.runtimeSettingsResetGroup}
@@ -121,7 +115,7 @@ export function RuntimeSettingsPanel({ language = 'en', connectionId = '', trans
           {settings.filter((setting) => setting.group === group.id).map((setting) => {
             const copy = textFor(setting, language);
             const draftValue = drafts[setting.key] ?? setting.value;
-            const step = setting.type === 'int' ? 1 : 'any';
+            const invalid = draftNumber(draftValue, setting) === null;
             const rangeHint = [setting.min, setting.max].every((bound) => Number.isFinite(bound))
               ? `${setting.min}–${setting.max}${setting.unit}`
               : '';
@@ -134,24 +128,26 @@ export function RuntimeSettingsPanel({ language = 'en', connectionId = '', trans
                 </span>
                 <span className="runtime-settings-field-controls">
                   <input
-                    type="number"
+                    type="text"
+                    inputMode={setting.type === 'int' ? 'numeric' : 'decimal'}
                     value={draftValue ?? ''}
-                    min={setting.min}
-                    max={setting.max}
-                    step={step}
-                    disabled={pending}
+                    aria-invalid={invalid}
+                    disabled={busy}
                     onChange={(event) => setDraft(setting.key, event.target.value)}
                   />
                   {setting.unit ? <b className="runtime-settings-unit">{setting.unit}</b> : null}
                   <button
                     type="button"
                     className="system-settings-secondary"
-                    disabled={pending || !keyResettable(setting.key, setting)}
+                    disabled={busy || !keyResettable(setting.key, setting)}
                     onClick={() => reset('key', setting.key, revision)}
                   >
                     {text.runtimeSettingsResetKey}
                   </button>
                 </span>
+                {invalid ? (
+                  <span role="alert">{setting.type === 'int' ? text.runtimeSettingsInteger : text.runtimeSettingsNumber} {rangeHint}</span>
+                ) : null}
                 <small>
                   {copy.description}
                   {rangeHint ? ` · ${text.runtimeSettingsRange} ${rangeHint}` : ''}
@@ -166,15 +162,15 @@ export function RuntimeSettingsPanel({ language = 'en', connectionId = '', trans
         <button
           type="button"
           className="system-settings-primary"
-          disabled={pending || dirty.size === 0}
-          onClick={() => saveDrafts()}
+          disabled={busy || !updates || !Object.keys(updates).length}
+          onClick={() => save(updates, revision)}
         >
           {text.runtimeSettingsSave}
         </button>
         <button
           type="button"
           className="system-settings-secondary"
-          disabled={pending}
+          disabled={busy}
           onClick={() => refresh()}
         >
           {text.runtimeSettingsRefresh}
@@ -182,7 +178,7 @@ export function RuntimeSettingsPanel({ language = 'en', connectionId = '', trans
         <button
           type="button"
           className="system-settings-secondary is-danger"
-          disabled={pending || !allResettable}
+          disabled={busy || !allResettable}
           onClick={() => reset('all', null, revision)}
         >
           {text.runtimeSettingsResetAll}
