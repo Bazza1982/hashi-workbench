@@ -340,7 +340,9 @@ function compactHerProviders(catalogue) {
     .map(([id, provider]) => {
       const models = strings(provider.models);
       return [id, {
-        engine: id,
+        // Provider ids route requests. The engine identifies a legacy runtime
+        // selection only when it resolves to one configured provider.
+        engine: typeof provider.engine === 'string' && provider.engine.trim() ? provider.engine.trim() : id,
         label: typeof provider.label === 'string' ? provider.label : id,
         available: provider.available === true,
         status: typeof provider.status === 'string' ? provider.status : '',
