@@ -269,14 +269,17 @@ function createProbe(target, options = {}) {
       openCompositionAt = entry.at;
       lastActivityAt = entry.at;
       if (!entry.field_state) entry.field_state = 'composing';
-    } else if (event === 'composition_update') {
-      lastActivityAt = entry.at;
     } else if (event === 'composition_end' || event === 'composition_end_late' || event === 'composition_recover') {
       if (openCompositionAt !== null) entry.elapsed_ms = Math.max(0, entry.at - openCompositionAt);
-      openCompositionAt = null;
     }
+    // 停顿要用事件更新之前的状态判定：先判、再推进，否则 end / recover / update 上的停顿会漏报。
     const kind = detectIncident(entry, openCompositionAt, lastActivityAt);
     if (kind) emitIncident(entry, kind);
+    if (event === 'composition_update') {
+      lastActivityAt = entry.at;
+    } else if (event === 'composition_end' || event === 'composition_end_late' || event === 'composition_recover') {
+      openCompositionAt = null;
+    }
     entries.push(entry);
     if (entries.length > RING_LIMIT) entries.splice(0, entries.length - RING_LIMIT);
     lastEvent = entry;

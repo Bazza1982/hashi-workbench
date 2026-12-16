@@ -136,3 +136,80 @@ test('a new marked update clears final-input evidence from the interrupted edit'
   assert.deepEqual(commits, [['abcpinyin', false]]);
   assert.equal(guard.unconfirmed, true);
 });
+
+test('an apostrophe added by native confirmation still confirms through a blurred end', async t => {
+  const { guard, field, commits, input, end, blur } = await mountGuard(t);
+  await act(async () => {
+    input('I dont', 'dont', 'insertCompositionText', true);
+    field.value = "I don't";
+    end("don't");
+    blur();
+    await nextTask();
+  });
+  assert.deepEqual(commits, [["I don't", true]]);
+  assert.equal(guard.active || guard.unconfirmed, false);
+});
+
+test('a trailing space added by native confirmation is not a stripped separator', async t => {
+  const { guard, field, commits, input, end, blur } = await mountGuard(t);
+  await act(async () => {
+    input('abcpin', 'pin', 'insertCompositionText', true);
+    field.value = 'abcpin ';
+    end('pin ');
+    blur();
+    await nextTask();
+  });
+  assert.deepEqual(commits, [['abcpin ', true]]);
+  assert.equal(guard.active || guard.unconfirmed, false);
+});
+
+test('blur that strips pinyin separators never confirms the unfinished composition', async t => {
+  const { guard, field, commits, input, end, blur } = await mountGuard(t);
+  await act(async () => {
+    input('abczhi qi', 'zhi qi', 'insertCompositionText', true);
+    field.value = 'abczhiqi';
+    end('zhi qi');
+    blur();
+    await nextTask();
+  });
+  assert.deepEqual(commits, [['abczhiqi', false]]);
+  assert.equal(guard.unconfirmed, true);
+});
+
+test('a separator-only native input turn is not final selection evidence', async t => {
+  const { guard, field, commits, input, end, blur } = await mountGuard(t);
+  await act(async () => {
+    input('abczhi qi', 'zhi qi', 'insertCompositionText', true);
+    guard.nativeInputTurn = { separatorOnly: true };
+    field.value = 'abczhiqi';
+    end('zhi qi');
+    blur();
+    await nextTask();
+  });
+  assert.deepEqual(commits, [['abczhiqi', false]]);
+  assert.equal(guard.unconfirmed, true);
+});
+
+test('a real Chinese selection still confirms after a blurred end', async t => {
+  const { guard, commits, input, end, blur } = await mountGuard(t);
+  await act(async () => {
+    input('abc知其', '知其', 'insertCompositionText', true);
+    guard.nativeInputTurn = { separatorOnly: false };
+    end('知其');
+    blur();
+    await nextTask();
+  });
+  assert.deepEqual(commits, [['abc知其', true]]);
+  assert.equal(guard.active || guard.unconfirmed, false);
+});
+
+test('confirming English text after pinyin still commits it', async t => {
+  const { commits, input, blur } = await mountGuard(t);
+  await act(async () => {
+    input('abchello', 'hello', 'insertCompositionText', true);
+    input('hello', 'hello', 'insertText', false);
+    blur();
+    await nextTask();
+  });
+  assert.deepEqual(commits, [['hello', true]]);
+});
