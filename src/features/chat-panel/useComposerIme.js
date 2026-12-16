@@ -2,6 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { beginComposerDraftComposition } from './composerDraftSync.js';
 import { recordComposerImeDiagnostic as diagnose } from './composerImeDiagnostics.js';
 
+// iOS removes the pinyin syllable separators when the field loses focus
+// ("zhi qi" becomes "zhiqi"). Marked text that differs only by such separators
+// is still the same unfinished composition, never a confirmed selection.
+const MARKED_SEPARATORS = /[\s'\u2019\u02bb\u02bc]/g;
+function sameMarkedText(a, b) {
+  if (a === b) return true;
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  return a.replace(MARKED_SEPARATORS, '') === b.replace(MARKED_SEPARATORS, '');
+}
+
 // iOS raises the software keyboard asynchronously after focus. Layout writes in
 // that window can abort the native input session before compositionstart ever
 // fires, so the same deferral that protects an active composition also covers a
@@ -122,7 +132,9 @@ export function useComposerIme(scope, key) {
         const marked = current.markedInput;
         // Focus loss can end composition with the same data and value as the
         // last marked input. Keep both tentative until a final edit is observed.
-        const stillMarked = marked && node?.value === marked.value
+        const sameMarked = node?.value === marked?.value
+          || (current.blurredDuringEnd && sameMarkedText(node?.value, marked?.value));
+        const stillMarked = marked && sameMarked
           && ((current.endData && marked.data !== current.endData)
             || (current.blurredDuringEnd && !current.finalInputObserved));
         finish(recover, false, Boolean(node && !node.readOnly && !stillMarked));
@@ -197,7 +209,12 @@ export function useComposerIme(scope, key) {
         return true;
       }
       if (current.active && native?.isComposing === false) {
-        if (!current.blurredDuringEnd) current.finalInputObserved = true;
+        const pendingMarked = current.markedInput;
+        // Dropping the pinyin separators is not a selection: the field still
+        // holds the marked text, so it cannot confirm the composition.
+        const separatorsOnly = Boolean(pendingMarked) && node.value !== pendingMarked.value
+          && sameMarkedText(node.value, pendingMarked.value);
+        if (!current.blurredDuringEnd && !separatorsOnly) current.finalInputObserved = true;
         settle(true);
       } else if (native) current.confirmEdit();
       return false;
@@ -229,7 +246,7 @@ export function useComposerIme(scope, key) {
         return;
       }
       current.endData = event.data;
-      current.finalInputObserved ||= current.nativeInputTurn !== null;
+      current.finalInputObserved ||= current.nativeInputTurn !== null && !current.nativeInputTurn.separatorOnly;
       settle();
     };
     current.focus = event => {
@@ -275,7 +292,11 @@ export function useComposerIme(scope, key) {
       // Chromium delivers the final native input before compositionend, even
       // when the selected value is unchanged and React skips onChange.
       if (!guard.active || !event.isTrusted || event.target !== guard.ref.current) return;
-      const turn = {};
+      const marked = guard.markedInput;
+      const value = event.target.value;
+      const turn = {
+        separatorOnly: Boolean(marked) && value !== marked.value && sameMarkedText(value, marked.value),
+      };
       guard.nativeInputTurn = turn;
       setTimeout(() => {
         if (guard.nativeInputTurn === turn) guard.nativeInputTurn = null;

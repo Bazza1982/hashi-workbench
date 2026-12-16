@@ -1747,7 +1747,7 @@ export function AgentPanel({
     if (!pending || composerIme.active || composerIme.unconfirmed) return;
     pendingRemoteDraftRef.current = null;
     if (pending.edited || inputRef.current !== pending.baseline) return;
-    diagnoseIme(composerRef.current, 'remote_adoption', 'applied_deferred');
+    diagnoseIme(composerRef.current, 'remote_adoption', 'applied');
     simpleOfferHeldRef.current = false;
     setSimpleDraftAvailable(null);
     commitComposerSnapshot(pending.text, attachmentsRef.current);
