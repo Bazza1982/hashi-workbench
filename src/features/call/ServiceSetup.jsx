@@ -182,6 +182,8 @@ export default function ServiceSetup({scope,entrypoint,language='en',busy=false,
     {pending?<p role="status">{t.loading}</p>:null}
     <p role="status">{busy?t.busy:entrypoint==='call' && availabilityState?t[callAvailabilityKey]
       :canStart || status?.configured?t.configured:t.notConnected}</p>
+    {entrypoint==='call' && status?.configured && !canStart && !busy && !pending && !locked && (!availabilityState || availabilityState.status==='verified')
+      ?<p role="status">{t.callRouteNotReady}</p>:null}
     {capability?.unavailable_reason || capability?.availability?.reason
       ?<p role="status">{liveCallAvailabilityText(capability,language)}</p>:null}
     {status?.services?.map(service=><p key={service.id}><strong>{service.label || service.id}</strong>
@@ -221,7 +223,7 @@ export default function ServiceSetup({scope,entrypoint,language='en',busy=false,
       <button type="button" disabled={pending || locked || !status} onClick={()=>void run({operation:'test'})}>{t.test}</button>
       {result?.results?.map(item=><p key={item.id} role={item.ok?'status':'alert'}>{item.label || item.id}: {item.ok?t.passed:serviceSetupError(item.error_code || '',language)}</p>)}
     </section>
-    <footer><button type="button" disabled={pending} onClick={()=>void load()}>{t.refresh}</button>
+    <footer><button type="button" disabled={pending} onClick={()=>{onChanged?.();void load();}}>{t.refresh}</button>
       <button type="button" onClick={onClose}>{t.close}</button>
       <button type="button" disabled={pending || busy || locked || !canStart} onClick={()=>void start()}>{t.start}</button></footer>
   </dialog>;

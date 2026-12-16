@@ -418,3 +418,30 @@ test('CallDock drops the redundant tag on spoken agent captions while keeping ta
   const user = document.querySelector('.call-caption-text.is-user');
   assert.ok(user.querySelector('.call-caption-tag'), 'the user line keeps its tag');
 });
+
+test('CallDock shows slow-wait hint when waiting exceeds threshold and clears it when speaking starts', async t => {
+  const { root } = setupDom(t);
+  await act(async () => {
+    root.render(React.createElement(CallDock, {
+      call: makeCall({ stage: 'thinking', turn: { turn_id: 'opening-1', phase: 'thinking' } }),
+      language: 'zh-CN',
+      slowWaitMs: 30,
+    }));
+  });
+  assert.ok(!(document.body.textContent || '').includes('本地模型可能正在加载或显卡较忙'),
+    'no slow-wait notice before threshold elapses');
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
+  assert.ok((document.body.textContent || '').includes('本地模型可能正在加载或显卡较忙'),
+    'slow-wait notice appears when reply wait exceeds threshold');
+  // Streaming playback can enter stage='speaking' while turn.phase is still 'thinking';
+  // the slow-wait notice must still clear immediately once speech starts.
+  await act(async () => {
+    root.render(React.createElement(CallDock, {
+      call: makeCall({ stage: 'speaking', turn: { turn_id: 'opening-1', phase: 'thinking' } }),
+      language: 'zh-CN',
+      slowWaitMs: 30,
+    }));
+  });
+  assert.ok(!(document.body.textContent || '').includes('本地模型可能正在加载或显卡较忙'),
+    'slow-wait notice clears immediately once streaming playback begins even while turn.phase is thinking');
+});
