@@ -1,3 +1,4 @@
+import { CAPTURE_FAILURE_LIMIT, needsDesktopSession } from '../shared/remote_desktop_recovery.js';
 import { WebSocket, WebSocketServer } from 'ws';
 import { isLocalWorkbenchRequest } from './local_workbench_request.js';
 import { RemoteDesktopFrameEncoder } from './remote_desktop_frame_encoder.js';
@@ -213,6 +214,7 @@ export function attachRemoteDesktopStream({ server, proxy, enabled = true, delta
     const effectiveProfile = () => requestedProfile === 'auto' ? automatic.profile : requestedProfile;
 
     const stream = async currentGeneration => {
+      let captureFailures = 0;
       while (socket.readyState === WebSocket.OPEN && currentGeneration === generation && base) {
         if (unackedPayloads.size >= MAX_IN_FLIGHT_PAYLOADS || socket.bufferedAmount > MAX_BUFFERED_BYTES / 2) {
           if (!stallStartedAt) stallStartedAt = now();
@@ -253,6 +255,7 @@ export function attachRemoteDesktopStream({ server, proxy, enabled = true, delta
         catch { result = { status: 503, body: { error_code: 'desktop_connection_unavailable', layer: 'workbench', retryable: true }, headers: new Map() }; }
         if (currentGeneration !== generation || socket.readyState !== WebSocket.OPEN) return;
         if (captureRevision !== engineRevision) continue;
+        captureFailures = result.status >= 500 ? captureFailures + 1 : 0;
         if (![200, 204].includes(result.status)) {
           // A capture that raced a view switch is not a failure: the switch
           // already happened, so the next round simply captures the new view.
@@ -274,11 +277,13 @@ export function attachRemoteDesktopStream({ server, proxy, enabled = true, delta
             await wait(200);
             continue;
           }
-          if (!retry) { send(publicError(result)); return; }
-          // A locked desktop is a state the client must act on. A busy,
-          // throttled or failed capture is not: never report it as a stream
-          // failure. The socket, the session, the lease and the last frame all
-          // survive and the next round simply asks again.
+          // Only the client can discover a replacement session. Retrying
+          // this socket's pinned id would keep asking for a dead desktop.
+          if (!retry || needsDesktopSession(result.body?.error_code) || captureFailures >= CAPTURE_FAILURE_LIMIT) {
+            send(publicError(result));
+            return;
+          }
+          // Keep the stream on contention or an isolated missed capture.
           if (result.status === 423) send(publicError(result));
           // Stagger competing captures so multiple tabs do not retry in lockstep.
           const delay = viewChanged ? 50

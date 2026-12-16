@@ -258,3 +258,59 @@ test('createRemoteDesktopApi marks idempotent heartbeat 502 and network failures
     err => err.message === 'desktop_connection_unavailable' && err.retryable === true,
   );
 });
+
+test('repeated capture failures pause stale input and a new picture restores it', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let broken = false;
+  const inputs = [];
+  const client = new RemoteDesktopClient(async (op, args) => {
+    if (op === 'frame') {
+      if (broken) throw Object.assign(new Error('desktop_secure_host_unavailable'), { status: 503 });
+      return { meta:{frame_id:'fresh', view_revision:'v', age_ms:0}, blob:{ fresh:true } };
+    }
+    if (op === 'control') return { lease_id:'lease', controlling:true };
+    if (op === 'input') { inputs.push(args.event); return { seq:args.event.seq, injected:true }; }
+    return {};
+  }, () => {});
+  try {
+    client.state = { ...client.state, session:{ session_id:'a' } };
+    await client.poll(client.epoch);
+    await client.acquire();
+    broken = true;
+    for (let i = 0; i < 3; i++) await client.poll(client.epoch);
+    assert.equal(client.state.inputPaused, true);
+    assert.equal(client.state.error, 'desktop_capture_failed');
+    assert.equal(client.input({kind:'down', button:'left'}), false);
+    assert.equal(inputs.length, 0);
+    await client.acceptFrame({meta:client.state.meta, visible:false, blob:null}, client.epoch);
+    assert.equal(client.state.inputPaused, true, 'an unchanged receipt cannot unlock a stale picture');
+    broken = false;
+    await client.poll(client.epoch);
+    assert.equal(client.state.error, '');
+    assert.equal(client.input({kind:'down', button:'left'}), true);
+    assert.equal(inputs.length, 1);
+  } finally { client.dispose(); }
+});
+
+test('a switch during probe keeps forcing discovery until the current console answers', async t => {
+  t.mock.timers.enable({ apis:['setTimeout'] });
+  const probes = [];
+  const client = new RemoteDesktopClient(async (op, args) => {
+    if (op === 'targets') {
+      probes.push(args.revalidate);
+      if (probes.length === 1) throw Object.assign(new Error('desktop_no_active_session'), { retryable:true });
+      return { targets:[] };
+    }
+    if (op === 'frame') throw new Error('desktop_session_expired');
+    return {};
+  }, () => {});
+  try {
+    client.state.session = {session_id:'old'};
+    await client.poll(client.epoch);
+    for (const ms of [1, 1100]) {
+      t.mock.timers.tick(ms);
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    assert.deepEqual(probes, [true, true]);
+  } finally { client.dispose(); }
+});

@@ -1,3 +1,4 @@
+import { CAPTURE_FAILURE_LIMIT, needsDesktopSession } from '../../../shared/remote_desktop_recovery.js';
 import { createInputQueue, chunkText, isRefusedInput } from './remoteDesktopPolicy.js';
 import { frameDisplayIds, normalizeDisplaySelection, viewOptionsForDisplayIds } from './remoteDesktopDisplayPolicy.js';
 import { ENGINE_CLASSIC, ENGINE_GPU_VIDEO, ENGINE_PREFERENCE_KEY, ENGINE_TURBO_TILES, createFrameMetrics, isDesktopEngine, normalizeEngine } from './remoteDesktopEngine.js';
@@ -7,13 +8,6 @@ const fastProfile = profile => profile === 'smooth' || profile === 'ultra_smooth
 // Auto must feel immediate too: throttle pointer moves to ~30 Hz instead of
 // the slow-profile 10 Hz, without changing the stream profile semantics.
 const moveThrottleMs = profile => (profile === 'smooth' || profile === 'ultra_smooth' || profile === 'auto') ? 33 : 100;
-// Only a changed desktop identity needs a new session. A single unavailable,
-// busy or failed capture never does.
-const sessionRecoveryErrors = new Set([
-  'desktop_target_changed',
-  'desktop_display_changed',
-  'desktop_connection_changed',
-]);
 // A refused credential is the one frame answer that stops the frame loop.
 const controlStoppingFrameErrors = new Set([
   'desktop_auth_required', 'desktop_session_forbidden', 'desktop_sign_in_required',
@@ -81,6 +75,7 @@ export class RemoteDesktopClient {
     this.pollPromise = null; this.refreshPending = false; this.interactionUntil = 0;
     this.streamFailures = 0;
     this.active = true; this.foreground = true; this.enabled = true; this.connectionWanted = true;
+    this.rebinding = false;
     this.viewDispatch = null; this.viewRequest = null; this.viewSequence = 0;
   }
   update(patch) {
@@ -146,6 +141,24 @@ export class RemoteDesktopClient {
       this.heartbeat(this.epoch, this.state.session.session_id, this.lease, 0);
     } else this.scheduleAutoControl(0);
   }
+  pauseCapture(error) {
+    clearTimeout(this.moveTimer); this.moveTimer = null; this.pendingMove = null;
+    this.forceKeyframe = true;
+    this.update({ inputPaused:true, error:'desktop_capture_failed', errorDetail:detailFor(error, 'frame') });
+  }
+  recoverSession(error) {
+    if (!needsDesktopSession(error?.message)) return false;
+    // Invalidate the epoch and drop pending input before rediscovery.
+    // Old lease cleanup must not delay binding to the current console.
+    void this.disconnect({ intentional:false, reason:error.message });
+    this.update({ error:'desktop_session_expired', errorDetail:detailFor(error, 'session') });
+    // A console can disappear briefly during a switch. Revalidate until
+    // the first usable picture, pacing repeated losses during startup.
+    const delay = this.rebinding ? 1000 : 0;
+    this.rebinding = true;
+    this.scheduleDiscovery(delay);
+    return true;
+  }
   scheduleDiscovery(delay = 2000) {
     clearTimeout(this.discoveryTimer);
     if (!this.canRecover() || this.state.session) return;
@@ -153,7 +166,7 @@ export class RemoteDesktopClient {
   }
   scheduleAutoControl(delay = 0) {
     if (this.controlRetryTimer) return;
-    if (!this.autoControl || !this.canRecover() || !this.state.session || this.state.controlling) return;
+    if (!this.autoControl || !this.canRecover() || !this.state.session || this.state.controlling || this.rebinding) return;
     // Targeted suppression only: a confirmed control failure (heartbeat
     // release, failed or unknown acquisition outcome) is never silently
     // replayed just because a fresh frame arrived. Initial connection and
@@ -246,7 +259,7 @@ export class RemoteDesktopClient {
     // when the user returns.
     if (wasIdle) this.requestFreshFrame();
   }
-  async discover(force = false) {
+  async discover(force = this.rebinding) {
     if (this.state.busy || this.state.session || !this.canRecover()) return;
     const epoch = ++this.epoch; this.update({ busy: true, error: '', targets: [] });
     try {
@@ -266,7 +279,11 @@ export class RemoteDesktopClient {
         if (this.terminateDisabled(e,'targets')) return;
         this.update({ error:e.message,errorDetail:{layer:e.layer,retryable:e.retryable === true,...e.failureDetail} });
         this.discoveryFailures=(this.discoveryFailures || 0)+1;
-        if (e.retryable === true && !permanentDiscoveryErrors.has(e.message)) this.scheduleDiscovery(Math.min(10000, 1000 * (2 ** Math.min(3, this.discoveryFailures - 1))));
+        // A forced probe can invalidate the old binding with a 409. A
+        // fresh discovery then builds the new one, even without retryable.
+        if ((needsDesktopSession(e.message) || e.retryable === true) && !permanentDiscoveryErrors.has(e.message)) {
+          this.scheduleDiscovery(Math.min(10000, 1000 * (2 ** Math.min(3, this.discoveryFailures - 1))));
+        }
       }
     }
     finally { if (epoch === this.epoch) this.update({ busy: false }); }
@@ -350,7 +367,11 @@ export class RemoteDesktopClient {
     if (r.engineRequestId !== undefined && r.engineRequestId !== this.engineRequestId) return false;
     // A patch encoded against a baseline this client no longer holds cannot be
     // applied; the next poll restarts from a keyframe without blanking the view.
-    if (r.needsKeyframe) { this.forceKeyframe = true; return false; }
+    // An unchanged receipt contains no pixels to restore a lost picture.
+    if (r.needsKeyframe || (r.visible === false && (this.rebinding || this.forceKeyframe))) {
+      this.forceKeyframe = true;
+      return false;
+    }
     const requested = this.viewRequest;
     if (requested) {
       if (!requested.acknowledged) return false;
@@ -365,6 +386,8 @@ export class RemoteDesktopClient {
       if (matches && requested.persist) this.onDisplaySelection(actual, this.state.session?.binding);
     }
     if (this.disposed || epoch !== this.epoch) return null;
+    this.rebinding = false;
+    this.frameFailures = 0;
     const receivedAt = performance.now();
     // HTTP age excludes request transit. WebSocket is already a pushed frame,
     // so only the server-provided age is counted there.
@@ -446,8 +469,8 @@ export class RemoteDesktopClient {
       this.update({ transport: 'websocket' });
       return true;
     } catch (error) {
-      if (this.terminateDisabled(error,'stream')) return false;
       if (!this.disposed && epoch === this.epoch && this.state.session) {
+        if (this.terminateDisabled(error,'stream') || this.recoverSession(error)) return false;
         this.streamFailures = (this.streamFailures || 0) + 1;
         this.lifecycle('transport_fallback', { from: 'websocket', to: 'http', error_code: error.message });
         this.useHttpFallback();
@@ -461,7 +484,8 @@ export class RemoteDesktopClient {
   }
   handleStreamFailure(error, epoch) {
     if (this.disposed || epoch !== this.epoch || !this.state.session || !this.stream) return;
-    if (this.terminateDisabled(error,'stream')) return;
+    if (this.terminateDisabled(error,'stream') || this.recoverSession(error)) return;
+    if (error?.status >= 500) this.pauseCapture(error);
     const stream = this.stream;
     this.stream = null;
     stream.close();
@@ -525,7 +549,6 @@ export class RemoteDesktopClient {
       if (engineRequestId !== this.engineRequestId) { this.refreshPending = true; return; }
       const inputReady = await this.acceptFrame({ ...r, engine, engineRequestId }, epoch, started);
       if (inputReady === null) return;
-      this.frameFailures = 0;
       const activeInterval = this.refreshProfile === 'economy' && performance.now() < this.interactionUntil ? 500 : this.interval;
       const suggestedDelay = Number(r.meta.next_poll_ms);
       const delay = Math.max(activeInterval, Number.isFinite(suggestedDelay) && suggestedDelay >= 0 ? suggestedDelay : 500);
@@ -550,15 +573,7 @@ export class RemoteDesktopClient {
         this.pollTimer = setTimeout(() => this.poll(epoch), 0);
         return;
       }
-      if (e.message === 'desktop_session_expired') {
-        await this.release('desktop_session_expired');
-        if (epoch !== this.epoch || this.disposed) return;
-        this.frameFailures = 0; this.controlFailure = false; this.refreshPending = false;
-        this.update({ session:null, meta:null, blob:null, frame:null, receivedAt:0, inputPaused:false,
-          error:'desktop_session_expired', errorDetail:detailFor(e, 'frame') });
-        this.scheduleDiscovery(0);
-        return;
-      }
+      if (this.recoverSession(e)) return;
       if (fastProfile(requestedProfile) && this.refreshProfile === requestedProfile && ['desktop_invalid_fields', 'desktop_invalid_request', 'desktop_invalid_refresh_profile'].includes(e.message)) {
         const unsupported = requestedProfile;
         this.setRefreshProfile('standard');
@@ -583,15 +598,6 @@ export class RemoteDesktopClient {
           this.pollTimer = setTimeout(() => this.poll(epoch), 2000);
           return;
       }
-      // Only a changed desktop identity replaces the session. Every other
-      // failed frame - unavailable, throttled, a broken worker - is one missed
-      // picture: keep that picture, the session, the lease and the loop, and
-      // simply ask again next round.
-      if (sessionRecoveryErrors.has(e.message)) {
-        await this.disconnect({ intentional:false, reason:e.message });
-        this.scheduleDiscovery(0);
-        return;
-      }
       // A refused credential is not a hiccup: say so and stop the loop.
       if (controlStoppingFrameErrors.has(e.message)) {
         await this.release('frame_failed');
@@ -599,6 +605,7 @@ export class RemoteDesktopClient {
         return;
       }
       this.frameFailures = (this.frameFailures || 0) + 1;
+      if (this.frameFailures === CAPTURE_FAILURE_LIMIT) this.pauseCapture(e);
       const retryDelay = Math.min(5000, 500 * (2 ** Math.min(3, this.frameFailures - 1)));
       this.pollTimer = setTimeout(() => this.poll(epoch), retryDelay);
     } finally {
@@ -686,7 +693,7 @@ export class RemoteDesktopClient {
         request.acknowledged = true; request.deadline = performance.now() + 5000;
         this.update({ meta:null,blob:null,frame:null,inputPaused:true });
       } catch (error) {
-        if (!current() || this.terminateDisabled(error,'view')) return;
+        if (!current() || this.terminateDisabled(error,'view') || this.recoverSession(error)) return;
         request.acknowledged = true; request.readbackOnly = true; request.deadline = 0;
         this.update({ requestedDisplayIds:[], viewError:error.message,meta:null,blob:null,frame:null,
           errorDetail:detailFor(error,'view'), inputPaused:true });
@@ -714,7 +721,7 @@ export class RemoteDesktopClient {
       const lease = this.lease;
       this.queue = createInputQueue(event => this.operation('input', { session_id: sid, lease_id: lease, event }), e => {
         if (epoch !== this.epoch || this.lease !== lease || this.disposed) return false;
-        if (this.terminateDisabled(e,'input')) return false;
+        if (this.terminateDisabled(e,'input') || this.recoverSession(e)) return false;
         if (e.message === 'desktop_stale_frame') {
           this.requestFreshFrame();
           return true;
@@ -727,12 +734,12 @@ export class RemoteDesktopClient {
         this.update({ errorDetail:{layer:e.layer,retryable:e.retryable === true,...e.failureDetail}, error: e.message }); void this.release('input_failed');
         return false;
       });
-      this.update({ controlling: true, inputPaused: Boolean(this.viewRequest) });
+      this.update({ controlling: true, inputPaused: this.state.inputPaused || Boolean(this.viewRequest) });
       this.lifecycle('control_acquired', { automatic });
       this.noteInteraction();
       this.heartbeat(epoch, sid, lease);
     } catch (e) { if (epoch === this.epoch) {
-      if (this.terminateDisabled(e,'control')) return;
+      if (this.terminateDisabled(e,'control') || this.recoverSession(e)) return;
       this.controlFailure = true;
       this.update({ errorDetail:{layer:e.layer,retryable:e.retryable === true,...e.failureDetail}, error: e.message });
       // A failed acquisition is never automatically replayed: re-acquiring is
@@ -749,7 +756,7 @@ export class RemoteDesktopClient {
         if (!r.controlling) throw new Error('desktop_control_expired');
         if (epoch === this.epoch && this.lease === lease) this.heartbeat(epoch, sid, lease);
       } catch (e) { if (epoch === this.epoch && this.lease === lease) {
-        if (this.terminateDisabled(e,'control')) return;
+        if (this.terminateDisabled(e,'control') || this.recoverSession(e)) return;
         // A single busy, timeout or missed heartbeat is ignored: wait for
         // the next round. Only an explicit session/lease loss gives up
         // control; the input path surfaces that when it matters.
@@ -809,7 +816,7 @@ export class RemoteDesktopClient {
   _clipboardScope() {
     const sid = this.state.session?.session_id;
     const lease = this.lease;
-    return sid && lease ? { session_id: sid, lease_id: lease } : null;
+    return sid && lease && !this.state.inputPaused ? { session_id: sid, lease_id: lease } : null;
   }
   async sendClipboard({ kind, text = '', imageBase64 = '', mime = '', autoPaste = true } = {}) {
     const scope = this._clipboardScope();
@@ -900,16 +907,17 @@ export class RemoteDesktopClient {
   }
   async disconnect({ intentional = true, reason = 'user_disconnect' } = {}) {
     if (intentional) this.connectionWanted = false;
-    this.controlFailure = false; this.streamFailures = 0; this.viewRequest = null;
+    this.controlFailure = false; this.streamFailures = 0; this.frameFailures = 0; this.viewRequest = null;
     ++this.epoch; clearTimeout(this.pollTimer); clearTimeout(this.discoveryTimer); clearTimeout(this.controlRetryTimer); clearTimeout(this.streamRetryTimer); this.controlRetryTimer = null; this.streamRetryTimer = null; this.frameAbort?.abort();
+    this.pollPromise = null; this.streamStarting = null;
     this.refreshPending = false; this.interactionUntil = 0;
     const sid = this.state.session?.session_id;
     const releasing = this.release(reason);
     this.stopStream();
     this.engine = ENGINE_CLASSIC; this.engineNotice = false;
-    this.update({ session: null, meta: null, blob: null, frame:null, transport:'http', engine: ENGINE_CLASSIC, effectiveEngine:null, hudTransport:null, hud:null, engineNotice: false, gpuFallbackReason: null, selectedDisplayIds:[], requestedDisplayIds:[], viewError:'', inputPaused:false, busy: false, error: '' });
+    this.update({ session: null, meta: null, blob: null, frame:null, receivedAt:0, transport:'http', engine: ENGINE_CLASSIC, effectiveEngine:null, hudTransport:null, hud:null, engineNotice: false, gpuFallbackReason: null, selectedDisplayIds:[], requestedDisplayIds:[], viewError:'', inputPaused:false, busy: false, error: '' });
     await releasing;
-    if (sid) await this.api('close', { session_id: sid }, { keepalive: true }).catch(() => {});
+    if (sid && reason !== 'desktop_session_expired') await this.api('close', { session_id: sid }, { keepalive: true }).catch(() => {});
     if (sid) this.lifecycle('session_closed', { reason, intentional });
   }
   async reconnect() {

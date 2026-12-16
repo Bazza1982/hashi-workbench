@@ -544,3 +544,58 @@ test('engine preference is restored after reopening and stale engine replies do 
   assert.equal(reopened.state.engineNotice, true);
   assert.deepEqual([...values.values()], ['turbo_tiles']);
 });
+
+test('late cleanup from the old session cannot replace the newly discovered connection key', async () => {
+  let key = 'a'.repeat(64), finishClose, openedWith;
+  const fetchImpl = async (_, { body }) => {
+    const request = JSON.parse(body);
+    if (request.operation === 'close') await new Promise(resolve => { finishClose = resolve; });
+    if (request.operation === 'open') openedWith = request.connection_key;
+    return Response.json({ok:true, connection_key:request.operation === 'targets' ? key : request.connection_key});
+  };
+  const api = createRemoteDesktopApi({ connectionId:'local-desktop', clientId:'a', fetchImpl });
+  await api('targets');
+  const close = api('close', { session_id:'old' });
+  key = 'b'.repeat(64);
+  await api('targets', { revalidate:true });
+  finishClose();
+  await close;
+  await api('open', { target:{} });
+  assert.equal(openedWith, key);
+});
+
+test('lost control during a switch drops queued input and ignores late frames from the old stream', async t => {
+  t.mock.timers.enable({ apis:['setTimeout'] });
+  const sent = [];
+  let lose, callbacks;
+  const api = async () => ({});
+  api.openStream = async config => {
+    callbacks = config;
+    return {
+      close() {},
+      operation: async (op, args) => {
+        if (op === 'control') return { controlling:true, lease_id:'old-lease' };
+        sent.push(args.event.kind);
+        return new Promise((_, reject) => { lose = reject; });
+      },
+    };
+  };
+  const client = new RemoteDesktopClient(api, () => {});
+  try {
+    client.state.session = {session_id:'old'};
+    await client.startStream();
+    const old = {meta:{frame_id:'old-picture', view_revision:'a', age_ms:0}, frame:{revision:1}};
+    callbacks.onFrame(old);
+    await client.acquire();
+    client.input({kind:'down', button:'left'});
+    client.input({kind:'key_down', key:'Enter'});
+    lose(Object.assign(new Error('desktop_target_changed'), {status:409}));
+    await new Promise(resolve => setImmediate(resolve));
+    callbacks.onFrame(old);
+    assert.deepEqual(sent, ['down']);
+    assert.equal(client.state.controlling, false);
+    assert.equal(client.state.session, null);
+    assert.equal(client.state.frame, null);
+    assert.ok(client.discoveryTimer);
+  } finally { client.dispose(); }
+});
