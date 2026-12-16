@@ -470,6 +470,23 @@ test('chromium: an apostrophe added by native confirmation confirms the draft th
   assert.deepEqual(page.errors, []);
 });
 
+test('chromium: a space removed by native confirmation still confirms the draft through blur', async t => {
+  const page = await open(t, chromium);
+  const composer = page.locator('.composer-field textarea');
+  const cdp = await page.context().newCDPSession(page);
+  await composer.fill('I use ');
+  await composer.press('End');
+  await cdp.send('Input.imeSetComposition', { text: 'data base', selectionStart: 9, selectionEnd: 9 });
+  await expect(composer).toHaveValue('I use data base');
+  await composer.evaluate(node => {
+    node.addEventListener('compositionend', () => node.blur(), { once: true });
+  });
+  await cdp.send('Input.insertText', { text: 'database' });
+  await expect(composer).not.toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.fixture.readDraft())).toBe('I use database');
+  assert.deepEqual(page.errors, []);
+});
+
 for (const [engine, mobile] of [[chromium, false], [webkit, true]]) {
   test(engine.name() + ': inline run questions stay in the turn and submit without a new chat message', async t => {
     const page = await open(t, engine, mobile);

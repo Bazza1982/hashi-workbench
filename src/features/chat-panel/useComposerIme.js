@@ -304,8 +304,16 @@ export function useComposerIme(scope, key) {
       if (!guard.active || !event.isTrusted || event.target !== guard.ref.current) return;
       const marked = guard.markedInput;
       const value = event.target.value;
+      // A commit such as "data base" -> "database" also lands on a subsequence
+      // of the marked text, but its input event carries new composition data
+      // while the field still has focus. Only a turn that repeats the marked
+      // data, or lands after focus was lost, is a stripped separator.
+      const focused = event.target.ownerDocument?.activeElement === event.target;
+      const sameCompositionData = event.data == null || event.data === '' || event.data === marked?.data;
       const turn = {
-        separatorOnly: Boolean(marked) && value !== marked.value && markedWithSeparatorsDropped(value, marked.value),
+        separatorOnly: Boolean(marked) && value !== marked.value
+          && (sameCompositionData || !focused)
+          && markedWithSeparatorsDropped(value, marked.value),
       };
       guard.nativeInputTurn = turn;
       setTimeout(() => {
