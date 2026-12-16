@@ -250,6 +250,7 @@ export default function ControlPanel({
   const [optimisticLayout, setOptimisticLayout] = useState(null);
   const [movePending, setMovePending] = useState(false);
   const [moveNotice, setMoveNotice] = useState(null);
+  const [inspectedAgentId, setInspectedAgentId] = useState(null);
   const [drawer, setDrawer] = useState(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   // On phones the panel opens on a sub-menu list; the Agent cards are one entry
@@ -261,14 +262,17 @@ export default function ControlPanel({
     useSensor(KeyboardSensor),
   );
   const activeLayout = optimisticLayout || roster?.layout;
+  const groupLabels = useMemo(() => controlPanelGroupLabels(agents, activeLayout, text.ungrouped),
+    [agents, activeLayout, text.ungrouped]);
   const filtered = useMemo(
     () => selectControlPanelAgents(agents, stateMap, {
       query,
       status,
       sort: arrangement === 'grouped' ? 'manual' : sort,
       internetReachable,
+      groupLabels,
     }),
-    [agents, stateMap, query, status, sort, arrangement, internetReachable],
+    [agents, stateMap, query, status, sort, arrangement, internetReachable, groupLabels],
   );
   const sections = useMemo(
     () => arrangement === 'sorted'
@@ -278,8 +282,6 @@ export default function ControlPanel({
         }),
     [filtered, activeLayout, text.ungrouped, arrangement, adjustingGroups],
   );
-  const groupLabels = useMemo(() => controlPanelGroupLabels(agents, activeLayout, text.ungrouped),
-    [agents, activeLayout, text.ungrouped]);
   const [groupFilter, setGroupFilter] = useState('');
   const filterGroups = activeLayout?.groups?.length ? [...activeLayout.groups, { id: UNGROUPED_ID, name: text.ungrouped }] : [];
   const selectedGroup = filterGroups.some(group => group.id === groupFilter) ? groupFilter : '';
@@ -307,7 +309,7 @@ export default function ControlPanel({
     && !readOnly;
   const first = visibleSections.find(section => section.agents.length)?.agents[0];
   const selectedAgent = visibleSections.flatMap(section => section.agents)
-    .find(agent => agent.id === drawer?.agentId) || first;
+    .find(agent => agent.id === inspectedAgentId) || first;
   const canAdd = !readOnly && creationBackendOptions(creationCatalogue).length > 0;
   const selectedState = selectedAgent ? stateMap[selectedAgent.id] : null;
   const selectedPreview = controlPanelPreview(selectedState);
@@ -464,8 +466,8 @@ export default function ControlPanel({
         if (mobile) setMobileSection('menu');
         else setDesktopSection('agents');
       } else {
-        setDrawer({ kind: 'agents', add: false, nonce: Date.now(),
-          agentId: agentManagementRequest.agentId, action: agentManagementRequest.action });
+        setInspectedAgentId(agentManagementRequest.agentId);
+        setDrawer({ kind: 'agents', add: false, nonce: Date.now(), action: agentManagementRequest.action });
       }
     }
     onAgentManagementRequestHandled?.();
@@ -501,7 +503,10 @@ export default function ControlPanel({
             closeDrawer(); onOpenChat?.(selectedAgent.id);
           }}>{text.openChat}</button>
           <button type="button" data-ui-variant="secondary"
-            onClick={() => setDrawer({ kind: 'agents', add: false, agentId: selectedAgent.id, nonce: Date.now() })}>{text.manage}</button>
+            onClick={() => {
+              setInspectedAgentId(selectedAgent.id);
+              setDrawer({ kind: 'agents', add: false, nonce: Date.now() });
+            }}>{text.manage}</button>
         </div>
       </div>
   ) : null;
@@ -612,13 +617,16 @@ export default function ControlPanel({
       </div> : null}
       <DndContext sensors={sensors} collisionDetection={directoryCollision} onDragEnd={moveAgent}>
         {visibleSections.map((section) => <AgentSection key={section.id}
-          currentId={docked ? selectedAgent?.id : drawer?.agentId} selected={selected} onSelectionChange={onSelectionChange}
+          currentId={docked ? selectedAgent?.id : inspectedAgentId} selected={selected} onSelectionChange={onSelectionChange}
           section={section} adjustingGroups={adjustingGroups} dragDisabled={dragDisabled} readOnly={readOnly}
           groupLabels={arrangement === 'sorted' ? groupLabels : null} text={text} statusText={statusText}
           internetReachable={internetReachable}
           connectionId={connectionId} connectionScope={connectionScope}
           density={density} language={language}
-          onDetails={(selected) => setDrawer({ kind: 'identity', agentId: selected.id })}
+          onDetails={(selected) => {
+            setInspectedAgentId(selected.id);
+            if (!docked) setDrawer({ kind: 'identity' });
+          }}
           stateMap={stateMap} unreadByAgent={unreadByAgent} />)}
       </DndContext>
       {!visibleSections.some(section => section.agents.length) ? <p className="control-panel-empty">{text.noResults}</p> : null}
@@ -639,7 +647,7 @@ export default function ControlPanel({
       title={drawer.kind === 'identity' ? text.identity : drawer.add ? text.addAgent : text.manage}
       text={text} onClose={closeDrawer}>
       {drawer.kind === 'agents' ? <>
-        {renderAgentRegistry?.({ openAddOnMount: drawer.add, key: drawer.nonce, agentId: drawer.agentId, action: drawer.action })}
+        {renderAgentRegistry?.({ openAddOnMount: drawer.add, key: drawer.nonce, agentId: drawer.add ? undefined : inspectedAgentId, action: drawer.action })}
       </> : null}
       {drawer.kind === 'identity' ? identity : null}
     </ControlPanelDrawer> : null}

@@ -105,6 +105,7 @@
 .control-panel-filter-options {
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));
+  grid-auto-rows:max-content;
   align-items:end;
   gap:var(--ui-space-2);
   max-height:min(40vh,320px);
@@ -494,7 +495,6 @@
   .mobile-page-heading + .control-panel .control-panel-heading h1 { display:none; }
   .control-panel-heading { flex-direction:column; }
   .control-panel-actions { justify-content:flex-start; }
-  .control-panel-filter-options > .control-panel-segmented { grid-column:1/-1; }
 }
 @media (max-width:560px) {
   .control-panel { padding:var(--ui-space-2); }
@@ -615,7 +615,7 @@
 .control-panel-nav-row.is-active { background:var(--ui-surface-selected); }
 .control-panel-nav-icon { display:inline-flex; align-items:center; justify-content:center; flex:none; width:var(--ui-icon-size-small); height:var(--ui-icon-size-small); color:var(--ui-text-secondary); }
 .control-panel-nav-icon svg { width:100%; height:100%; display:block; }
-.control-panel-nav-row.is-active .control-panel-nav-icon { color:var(--ui-brand-primary); }
+.control-panel-nav-row.is-active .control-panel-nav-icon { color:var(--ui-brand-foreground); }
 .control-panel-nav-name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .control-panel-nav-badge { flex:none; padding:0 var(--ui-space-2); border-radius:var(--ui-radius-pill); background:var(--ui-surface-control); color:var(--ui-text-secondary); font-size:var(--ui-font-size-metadata); line-height:1.7; }
 .control-panel-nav-chevron { flex:none; color:var(--ui-text-secondary); }
@@ -638,6 +638,7 @@
 .cp-heading > button:first-of-type { margin-inline-start:auto; }
 .cp-group-filter { max-width:27%; min-width:0; }
 .control-panel-filter-bar .cp-view button { display:grid; place-items:center; padding:var(--ui-space-2); }
+.control-panel-filter-options > .control-panel-segmented,
 .control-panel-filter-options .control-panel-inactive-preference { grid-column:1/-1; }
 .control-panel-filter-options { max-height:35dvh; overflow:auto; }
 .cp-inspector { display:none; }

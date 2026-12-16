@@ -47,12 +47,12 @@ after(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-async function open({ width, height, mobile = false, shell = false, theme = 'bright', readOnly = false, stale = false, conflict = false }) {
+async function open({ width, height, mobile = false, shell = false, theme = 'bright', language = 'en', readOnly = false, stale = false, conflict = false }) {
   const context = await browser.newContext({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1 });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto(`${origin}/?theme=${theme}${shell ? '&shell=1' : ''}${mobile ? '&mobile=1' : ''}${readOnly ? '&readOnly=1' : ''}${stale ? '&stale=1' : ''}${conflict ? '&conflict=1' : ''}`, { waitUntil: 'load' });
+  await page.goto(`${origin}/?theme=${theme}&language=${language}${shell ? '&shell=1' : ''}${mobile ? '&mobile=1' : ''}${readOnly ? '&readOnly=1' : ''}${stale ? '&stale=1' : ''}${conflict ? '&conflict=1' : ''}`, { waitUntil: 'load' });
   await page.waitForSelector('[data-testid="control-panel"]');
   return { context, page, errors };
 }
@@ -489,6 +489,44 @@ for (const mobile of [false, true]) {
   });
 }
 
+for (const [width, height, mobile] of [[360, 740, true], [390, 844, true], [1280, 800, false]]) {
+  test(`Chinese directory filters keep status and inactive visibility independent at ${width}×${height}`, async () => {
+    const { page, context, errors } = await open({ width, height, mobile, shell: mobile, language: 'zh-CN' });
+    try {
+      page.setDefaultTimeout(4000);
+      if (mobile) await page.getByTestId('control-panel-menu-agents').tap();
+      await page.getByRole('button', { name: '筛选', exact: true }).click();
+      const options = page.locator('.control-panel-filter-options');
+      const status = options.getByRole('group', { name: '全部' });
+      const toggle = options.getByRole('checkbox', { name: '在聊天列表中显示停用的智能体' });
+      const label = options.locator('.control-panel-inactive-preference');
+      for (const mode of ['分组显示', '全局排序']) {
+        await options.getByRole('button', { name: mode }).click();
+        await label.scrollIntoViewIfNeeded();
+        const box = await label.boundingBox();
+        assert.ok(box.y + box.height <= (await status.boundingBox()).y, mode + ' status overlaps the preference');
+        if (mobile) {
+          assert.equal(await toggle.isChecked(), true);
+          for (const [target, expected] of [[toggle, false], [label.locator('span'), true]]) {
+            await target.tap();
+            assert.equal(await toggle.isChecked(), expected);
+            assert.equal(await status.locator('[aria-pressed=true]').innerText(), '全部');
+          }
+        } else {
+          const lines = await status.getByRole('button').evaluateAll(buttons => buttons.map(button => {
+            const range = document.createRange();
+            range.selectNodeContents(button);
+            return range.getClientRects().length;
+          }));
+          assert.deepEqual(lines, [1, 1, 1, 1], mode + ' wraps a status label');
+        }
+      }
+      assert.equal(await status.getByRole('button', { name: '已启用' }).count(), 1);
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+}
+
 test('directory quick drag saves only when the target group is visible', async () => {
   const { context, page, errors } = await open({ width: 1280, height: 520 });
   try {
@@ -509,6 +547,13 @@ test('directory quick drag saves only when the target group is visible', async (
     await page.waitForFunction(() => window.__saved);
     assert.equal(await page.evaluate(() => window.__rosterSaveCalls), 1);
     assert.equal(await page.evaluate(() => window.__saved.groups[0].member_ids.length), 1);
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    await page.locator('.control-panel-search input').fill('core');
+    assert.equal(await list.locator('.control-panel-agent-card').count(), 1);
+    assert.equal(await core.locator('.control-panel-agent-card').getAttribute('data-agent-id'), 'agent-0');
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
+    await page.getByRole('button', { name: 'Sorted', exact: true }).click();
+    assert.equal(await list.locator('.control-panel-agent-card').getAttribute('data-agent-id'), 'agent-0');
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
@@ -520,6 +565,7 @@ test('one directory handles search, density, selection, management and creation'
     await page.locator('.cp-view button').last().click();
     await page.locator('.density-compact .control-panel-search input').fill('agent-3');
     await page.locator('.control-panel-agent-card').click();
+    await page.locator('.control-panel-search input').clear();
     await page.locator('.cp-inspector input[type=checkbox]').click();
     assert.deepEqual(await page.evaluate(() => window.__selection), { id: 'agent-3', checked: true });
     await page.locator('.cp-inspector .control-panel-identity-actions button').last().click();
@@ -530,6 +576,8 @@ test('one directory handles search, density, selection, management and creation'
     assert.equal(await row.locator('.agent-actions-trigger').count(), 0, 'no second Manage click');
     await page.screenshot({ path: path.join(shots, 'manage.png') });
     await page.locator('.control-panel-drawer-heading button').click();
+    assert.equal(await page.locator('.cp-inspector h3').innerText(), 'Agent 3');
+    assert.equal(await page.locator('.control-panel-agent-card[aria-pressed=true]').getAttribute('data-agent-id'), 'agent-3');
     await page.locator('.cp-heading button[data-ui-variant="primary"]').click();
     await page.locator('.agent-create-dialog').waitFor();
     assert.deepEqual(errors, []);

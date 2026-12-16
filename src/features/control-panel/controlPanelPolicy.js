@@ -30,7 +30,7 @@ export function controlPanelPreview(state) {
   };
 }
 
-function searchable(agent) {
+function searchable(agent, groupLabel) {
   return [
     agent?.displayName,
     agent?.display_name,
@@ -40,13 +40,14 @@ function searchable(agent) {
     agent?.activeBackend,
     agent?.engine,
     agent?.model,
+    groupLabel,
   ].filter(Boolean).join(' ').toLocaleLowerCase();
 }
 
 export function selectControlPanelAgents(
   agents,
   stateMap,
-  { query = '', status = 'all', sort = 'status', internetReachable = true } = {},
+  { query = '', status = 'all', sort = 'status', internetReachable = true, groupLabels } = {},
 ) {
   const wanted = String(query || '').trim().toLocaleLowerCase();
   const statusRank = { active: 0, starting: 1, no_internet: 2, degraded: 3, stopped: 4, inactive: 5 };
@@ -57,7 +58,7 @@ export function selectControlPanelAgents(
       || status === agentStatus
       || (status === 'active' && agent.isActive && agentStatus !== 'stopped')
       || (status === 'inactive' && ['stopped', 'inactive'].includes(agentStatus));
-    return matchesStatus && (!wanted || searchable(agent).includes(wanted));
+    return matchesStatus && (!wanted || searchable(agent, groupLabels?.get(agent.id)).includes(wanted));
   }).sort((left, right) => {
     if (sort === 'manual') return 0;
     if (sort === 'name') {

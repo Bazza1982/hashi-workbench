@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { WORKBENCH_UI_TEXT } from '../../src/features/workbench-shell/workbenchText.js';
+import { getChatExperienceText } from '../../src/features/chat-mode/chatExperienceText.js';
 import AgentRegistry from '../../src/features/agent-registry/AgentRegistry.jsx';
 import ControlPanel from '../../src/features/control-panel/ControlPanel.jsx';
 import CommandPanel from '../../src/features/command-menu/CommandPanel.jsx';
@@ -24,6 +25,7 @@ import '../../src/features/command-menu/command-panel.css';
 // the one thing unit tests cannot — whether the top bar and the phone menu
 // actually fit the viewport.
 const params = new URLSearchParams(window.location.search);
+const language = params.get('language') || 'en';
 const mobile = params.get('mobile') === '1';
 // Offline read-only mode disables anything that would write roster state.
 const readOnly = params.get('readOnly') === '1';
@@ -96,7 +98,7 @@ const runtimeTransport = {
 // its draft and recovery controls while the write is pending and after it fails.
 const conflict = params.get('conflict') === '1';
 let notifyHarness = () => {};
-const buildPanel = (rosterLive) => <ControlPanel
+const buildPanel = (rosterLive, showInactive, setShowInactive) => <ControlPanel
   agents={agents}
   creationCatalogue={catalogue}
   selected={[]} onSelectionChange={(id, checked) => { window.__selection = { id, checked }; }}
@@ -104,7 +106,10 @@ const buildPanel = (rosterLive) => <ControlPanel
   unreadByAgent={{}}
   connectionId="hashi8"
   connectionScope="instance"
-  language="en"
+  language={language}
+  showInactiveAgents={showInactive}
+  onShowInactiveAgentsChange={setShowInactive}
+  showInactiveAgentsLabel={getChatExperienceText(language).chatShowInactiveAgents}
   refreshing={false}
   onRefresh={() => { window.__refreshCount += 1; }}
   onOpenChat={() => {}}
@@ -142,8 +147,9 @@ const liveRoster = () => ({
     try {
       await (window.__saveGate ?? new Promise((resolve) => setTimeout(resolve, 350)));
       if (conflict) return { ok: false, code: 'roster_revision_conflict' };
-      window.__saved = layout;
-      return { ok: true, layout };
+      roster.layout = { ...layout, revision: roster.layout.revision + 1 };
+      window.__saved = roster.layout;
+      return { ok: true, layout: roster.layout };
     } finally {
       roster.saving = false;
       notifyHarness();
@@ -154,7 +160,8 @@ const liveRoster = () => ({
 function Harness() {
   const [, force] = React.useReducer((count) => count + 1, 0);
   React.useEffect(() => { notifyHarness = force; return () => { notifyHarness = () => {}; }; }, []);
-  return buildPanel(liveRoster());
+  const [showInactive, setShowInactive] = React.useState(true);
+  return buildPanel(liveRoster(), showInactive, setShowInactive);
 }
 
 const theme = params.get('theme') || 'bright';
