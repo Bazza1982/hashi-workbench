@@ -1,3 +1,11 @@
+// Scrolled-out rows keep their rectangles. Let the browser account for clipping
+// and sticky elements before accepting a mouse or touch drop.
+export function rosterPointerCollision({ x, y }, targets) {
+  const hit = document.elementFromPoint(x, y);
+  const target = targets.find(({ node }) => node.current?.contains(hit));
+  return target ? [{ id: target.id }] : [];
+}
+
 /** List-only anchors. Never calls transcript scrolling or read acknowledgements. */
 export function captureRosterAnchor(element) {
   if (!element?.clientHeight) return null;

@@ -211,7 +211,33 @@ test('a phone row opens its own page with a way back', async () => {
   } finally { await context.close(); }
 });
 
-test('an offline control panel disables the Groups row on both surfaces', async () => {
+test('a late group save leaves the active settings page and its unsaved field intact', async () => {
+  const { context, page, errors } = await open({ width: 1280, height: 800 });
+  try {
+    page.setDefaultTimeout(4000);
+    const groups = page.getByTestId('control-panel-nav-groups');
+    await groups.click();
+    await page.locator('.roster-editor-create input').fill('Research');
+    await page.locator('.roster-editor-create button').click();
+    await page.evaluate(() => {
+      window.__saveGate = new Promise(resolve => { window.__finishSave = resolve; });
+    });
+    await page.locator('.roster-editor-footer button[data-ui-variant="primary"]').click();
+    assert.equal(await groups.isDisabled(), true);
+    const system = page.getByTestId('control-panel-nav-system');
+    await system.click();
+    const field = page.locator('.runtime-settings-panel input').first();
+    await field.fill('77');
+    await page.evaluate(() => window.__finishSave());
+    await page.waitForFunction(() => window.__saved && !document.querySelector('[data-testid="control-panel-nav-groups"]').disabled);
+    assert.equal(await system.getAttribute('aria-current'), 'page');
+    assert.equal(await field.inputValue(), '77');
+    assert.equal(await page.locator('.runtime-settings-panel [data-dirty]').count(), 1);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('an offline control panel disables groups and directory selection on both surfaces', async () => {
   for (const mobile of [false, true]) {
     const { context, page, errors } = await open({
       width: mobile ? 390 : 1280, height: mobile ? 844 : 800, mobile, readOnly: true,
@@ -224,6 +250,13 @@ test('an offline control panel disables the Groups row on both surfaces', async 
       assert.equal(await row.getAttribute('aria-disabled'), 'true');
       await row.click({ force: true }).catch(() => {});
       assert.equal(await page.locator('.roster-editor').count(), 0, 'no dead roster editor opens');
+      if (mobile) await page.getByTestId('control-panel-menu-agents').click();
+      assert.equal(await page.locator('.cp-pick input').first().isDisabled(), true, 'offline list is read-only');
+      await page.locator('.cp-view button').last().click();
+      await page.locator('.control-panel-agent-card').first().click();
+      assert.equal(await page.locator('.control-panel-identity input[type=checkbox]').isDisabled(), true, 'offline details are read-only');
+      await page.locator('.control-panel-identity-actions button').last().click();
+      assert.equal(await page.locator('.is-focused .agent-selector > input[type=checkbox]').isDisabled(), true, 'offline management is read-only');
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   }
@@ -328,7 +361,7 @@ const middle = async locator => {
   return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
 };
 
-async function drag(page, source, target, touch) {
+async function drag(page, source, target, touch, expectOver = true) {
   const start = await middle(source);
   const end = await middle(target);
   if (touch) {
@@ -339,13 +372,18 @@ async function drag(page, source, target, touch) {
     for (let i = 1; i <= 8; i++) await send('touchMove', {
       x: start.x + (end.x - start.x) * i / 8, y: start.y + (end.y - start.y) * i / 8,
     });
-    await page.waitForFunction(el => el.classList.contains('is-over'), await target.elementHandle(), { timeout: 1000 });
+    if (expectOver) {
+      await page.waitForFunction(el => el.classList.contains('is-over'), await target.elementHandle(), { timeout: 1000 });
+    } else {
+      await page.locator('.roster-ghost').waitFor();
+    }
     await send('touchEnd');
     await session.detach();
   } else {
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
     await page.mouse.move(end.x, end.y, { steps: 10 });
+    await page.locator('.is-dragging').first().waitFor();
     await page.mouse.up();
   }
   // dnd-kit consumes the synthetic click immediately following a pointer drop.
@@ -356,6 +394,33 @@ for (const mobile of [false, true]) {
   const viewport = mobile ? { width: 390, height: 844, mobile, shell: true, theme: 'dark' } : { width: 1280, height: 800 };
   const entry = id => 'control-panel-' + (mobile ? 'menu-' : 'nav-') + id;
   const size = mobile ? 'phone' : 'desktop';
+
+  test(size + ' ignores a drop on a group clipped below its scroll container', async () => {
+    const { context, page, errors } = await open(viewport);
+    try {
+      page.setDefaultTimeout(4000);
+      await page.getByTestId(entry('groups')).click();
+      for (let i = 1; i <= 12; i++) {
+        await page.locator('.roster-editor-create input').fill('Group ' + i);
+        await page.locator('.roster-editor-create button').click();
+      }
+      const groups = page.locator('.roster-target');
+      const before = await groups.allTextContents();
+      const clipped = await groups.evaluateAll(rows => {
+        const bottom = rows[0].parentElement.getBoundingClientRect().bottom;
+        const footer = document.querySelector('.roster-editor-footer').getBoundingClientRect().top;
+        return rows.findIndex(row => {
+          const rect = row.getBoundingClientRect();
+          return rect.top >= bottom && rect.top + rect.height / 2 < footer && row.querySelector('.roster-grip');
+        });
+      });
+      assert.ok(clipped > 0, 'a hidden group rectangle extends into the visible editor');
+      await drag(page, groups.first().locator('.roster-grip'), groups.nth(clipped), mobile, false);
+      assert.deepEqual(await groups.allTextContents(), before);
+      assert.equal(await page.locator('.roster-editor-header button').isDisabled(), true);
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
 
   test(size + ' drags selected members as one draft and saves only on demand', async () => {
     const { context, page, errors } = await open(viewport);
@@ -423,6 +488,30 @@ for (const mobile of [false, true]) {
     } finally { await context.close(); }
   });
 }
+
+test('directory quick drag saves only when the target group is visible', async () => {
+  const { context, page, errors } = await open({ width: 1280, height: 520 });
+  try {
+    page.setDefaultTimeout(4000);
+    await page.getByRole('button', { name: 'Adjust groups' }).click();
+    const list = page.locator('.control-panel-scroll');
+    const core = list.locator('[data-group-id="core"]');
+    const handle = list.locator('.control-panel-agent-drag-handle').first();
+    await core.evaluate(el => {
+      const list = el.parentElement;
+      list.scrollTop = el.getBoundingClientRect().bottom - list.getBoundingClientRect().top + 2;
+    });
+    assert.ok((await middle(core)).y < (await list.boundingBox()).y);
+    await drag(page, handle, core, false);
+    assert.equal(await page.evaluate(() => window.__rosterSaveCalls || 0), 0);
+    await list.evaluate(el => { el.scrollTop = 0; });
+    await drag(page, handle, core, false);
+    await page.waitForFunction(() => window.__saved);
+    assert.equal(await page.evaluate(() => window.__rosterSaveCalls), 1);
+    assert.equal(await page.evaluate(() => window.__saved.groups[0].member_ids.length), 1);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
 
 test('one directory handles search, density, selection, management and creation', async () => {
   const { context, page, errors } = await open({ width: 1280, height: 800 });

@@ -14,6 +14,7 @@ import { CSS } from '@dnd-kit/utilities';
 
 import { announcementText } from '../announcements/announcementText.js';
 import { UNGROUPED_ID } from '../roster/rosterPolicy.js';
+import { rosterPointerCollision } from '../roster/rosterScrollPolicy.js';
 import { getRosterText } from '../roster/rosterText.js';
 import AgentAvatar from '../agent-avatar/AgentAvatar.jsx';
 import { agentStatusTone, agentRegistryStatus } from '../agent-registry/agentRegistryPolicy.js';
@@ -132,7 +133,7 @@ function AgentCard({
 }
 
 function DraggableAgentCard({
-  agent, dragEnabled, dragDisabled, groupLabel, text, selected, onSelectionChange, ...cardProps
+  agent, dragEnabled, dragDisabled, groupLabel, text, selected, onSelectionChange, readOnly, ...cardProps
 }) {
   const {
     attributes, listeners, setNodeRef, transform, isDragging,
@@ -147,7 +148,7 @@ function DraggableAgentCard({
     data-agent-shell-id={agent.id}
     style={{ transform: CSS.Translate.toString(transform) }}>
     {cardProps.density === 'list' && onSelectionChange && !dragEnabled ? <label className="cp-pick">
-      <input type="checkbox" checked={selected.includes(agent.id)} disabled={!isAgentActive(agent)}
+      <input type="checkbox" checked={selected.includes(agent.id)} disabled={readOnly || !isAgentActive(agent)}
         aria-label={formatAgentRegistryText(cardProps.statusText.select, { name })}
         onChange={event => onSelectionChange(agent.id, event.target.checked)} />
     </label> : null}
@@ -156,6 +157,12 @@ function DraggableAgentCard({
       disabled={dragDisabled} aria-label={`${text.dragAgent}: ${name}`}
       {...attributes} {...listeners}>⋮⋮</button> : null}
   </div>;
+}
+
+function directoryCollision(args) {
+  return args.pointerCoordinates
+    ? rosterPointerCollision(args.pointerCoordinates, args.droppableContainers)
+    : closestCenter(args);
 }
 
 function AgentSection({
@@ -485,7 +492,7 @@ export default function ControlPanel({
           <div><dt>{text.recent}</dt><dd>{selectedPreview.time ? relativeTime(selectedPreview.time, language) : '—'}</dd></div>
         </dl>
         {onSelectionChange && density !== 'list' ? <label className="control-panel-inactive-preference">
-          <input type="checkbox" checked={selected.includes(selectedAgent.id)} disabled={!isAgentActive(selectedAgent)}
+          <input type="checkbox" checked={selected.includes(selectedAgent.id)} disabled={readOnly || !isAgentActive(selectedAgent)}
             onChange={event => onSelectionChange(selectedAgent.id, event.target.checked)} />
           {formatAgentRegistryText(statusText.select, { name: selectedAgent.displayName || selectedAgent.id })}
         </label> : null}
@@ -603,10 +610,10 @@ export default function ControlPanel({
             role="status">{moveNotice.text}</span> : null}
         </div>
       </div> : null}
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={moveAgent}>
+      <DndContext sensors={sensors} collisionDetection={directoryCollision} onDragEnd={moveAgent}>
         {visibleSections.map((section) => <AgentSection key={section.id}
           currentId={docked ? selectedAgent?.id : drawer?.agentId} selected={selected} onSelectionChange={onSelectionChange}
-          section={section} adjustingGroups={adjustingGroups} dragDisabled={dragDisabled}
+          section={section} adjustingGroups={adjustingGroups} dragDisabled={dragDisabled} readOnly={readOnly}
           groupLabels={arrangement === 'sorted' ? groupLabels : null} text={text} statusText={statusText}
           internetReachable={internetReachable}
           connectionId={connectionId} connectionScope={connectionScope}

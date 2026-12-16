@@ -126,7 +126,7 @@ const buildPanel = (rosterLive) => <ControlPanel
   agentManagementRequest={agentManagementRequest}
   onAgentManagementRequestHandled={() => {}}
   renderAgentRegistry={({ agentId, openAddOnMount, key, action }) => <AgentRegistry key={key}
-    roster={rosterLive} agents={agents} selected={[]} ui={WORKBENCH_UI_TEXT.en} language="en" backendCatalogue={catalogue}
+    roster={rosterLive} agents={agents} selected={[]} readOnly={readOnly} ui={WORKBENCH_UI_TEXT.en} language="en" backendCatalogue={catalogue}
     connectionId="hashi8" connectionScope="instance" presentation="drawer" defaultOpen
     initialAgentId={agentId} initialAction={action} openAddOnMount={openAddOnMount} showSystemActions={false} />}
 />;
@@ -140,7 +140,7 @@ const liveRoster = () => ({
     roster.saving = true;
     notifyHarness();
     try {
-      await new Promise((resolve) => setTimeout(resolve, 350));
+      await (window.__saveGate ?? new Promise((resolve) => setTimeout(resolve, 350)));
       if (conflict) return { ok: false, code: 'roster_revision_conflict' };
       window.__saved = layout;
       return { ok: true, layout };

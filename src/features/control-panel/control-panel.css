@@ -222,6 +222,7 @@
   transition:opacity var(--ui-motion-duration-fast) var(--ui-motion-easing-standard);
 }
 .control-panel-agent-card-shell.is-dragging {
+  pointer-events:none;
   z-index:2;
   opacity:.55;
 }

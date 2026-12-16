@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, pointerWithin,
   TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
+import { rosterPointerCollision } from './rosterScrollPolicy.js';
 import { createBrowserUuid } from '../../browserId.js';
 import { getRosterText, rosterFormat, rosterUnavailableHint, rosterUnavailableStatus } from './rosterText.js';
 import { materializeRosterDraft, rosterMemberPresence, unavailableMember, UNGROUPED_ID, addRosterGroup,
@@ -29,9 +30,10 @@ function rosterCollision(args) {
   const group = args.active.data.current.kind === 'group';
   const targets = args.droppableContainers.filter(({ data }) => !group ||
     (data.current.kind === 'group' && data.current.itemId !== UNGROUPED_ID));
-  // A pointer released in a gap must never move anything to the nearest group.
+  if (args.pointerCoordinates) return rosterPointerCollision(args.pointerCoordinates, targets);
+  // Keyboard movement uses the grip's translated center.
   const rect = args.collisionRect;
-  const point = args.pointerCoordinates ?? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  const point = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
   return pointerWithin({ ...args, droppableContainers: targets, pointerCoordinates: point });
 }
 
@@ -138,6 +140,8 @@ export default function RosterEditor({ roster, members, language, presence = 'on
   const save = async () => {
     try {
       const result = await roster.save(draft, baseRevision, draftSource);
+      // Navigation may already have unmounted this editor while the save was in flight.
+      if (!dialogRef.current) return;
       if (result.ok) onClose();
       else if (result.code === 'roster_source_changed') setError('sourceChanged');
       else if (result.code === 'roster_admin_required') setError('adminRequired');

@@ -1139,7 +1139,7 @@ export default function AgentRegistry({
               <input
                 type="checkbox"
                 checked={checked}
-                disabled={!usable}
+                disabled={readOnly || !usable}
                 aria-label={formatAgentRegistryText(text.select, { name })}
                 onChange={(event) => onSelectionChange(agent.id, event.target.checked)}
               />
