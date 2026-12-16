@@ -5,6 +5,7 @@ import ProgressiveAudioPlayer from './ProgressiveAudioPlayer.jsx';
 import { subscribeReadings, readingSnapshot, configureReadingConnection, loadReadings,
   playSavedReading, deleteReading, readingPhase, closeReadingDock } from './readingPlayback.js';
 import { readingText } from './readingText.js';
+import { useReadingDockPosition } from './useReadingDockPosition.js';
 import './readings.css';
 import { formatSpeechFallback } from './speechPresentation.js';
 import { getChatMessageText } from './chatMessageText.js';
@@ -138,7 +139,7 @@ export function ReadingCard({ reading, language='en', transcript, timestamp, por
     {reading.state === 'failed' && count > 0 ? <span role="status">{text.partial}</span> : null}
   </div>;
 }
-export default function ReadingDock({ connectionId, ui, language='en', activeAgentId, onOpenAgent }) {
+export default function ReadingDock({ connectionId, ui, language='en', activeAgentId, onOpenAgent, outsideChat=false }) {
   const state=useSyncExternalStore(subscribeReadings,readingSnapshot,readingSnapshot);
   const active=state.active, text=readingText(language);
   const fallback=useRef(null);
@@ -148,13 +149,16 @@ export default function ReadingDock({ connectionId, ui, language='en', activeAge
   const [voiceTime,setVoiceTime]=useState('');
   const [hasBody,setHasBody]=useState(false);
   const voiced=active?.reason==='voice_reply';
+  // An already presented reply can travel to other pages. Switching chats still pauses it.
+  const inlineOnly=voiced && !(outsideChat && active.id && presentedVoiceId===active.id
+    && (!activeAgentId || activeAgentId===active.agent));
   useEffect(()=>{configureReadingConnection(connectionId);return()=>configureReadingConnection('');},[connectionId]);
   const phase=useCallback(value=>{if(active?.id)readingPhase(active.id,value);},[active?.id]);
   useLayoutEffect(()=>{
     if(!host)return undefined;
     if(!active){host.remove();setPresentedVoiceId(null);setInlineId(null);return undefined;}
     host.className='reading-player-host';
-    host.readingFallback=voiced ? null : fallback.current;
+    host.readingFallback=inlineOnly ? null : fallback.current;
     const locate=()=>{
       const slots=[...document.querySelectorAll('[data-reading-line] .reading-player-slot')];
       const target=slots.find(slot=>active.connectionId===state.connectionId && slot.parentElement.dataset.readingId===active.id
@@ -168,7 +172,7 @@ export default function ReadingDock({ connectionId, ui, language='en', activeAge
         setInlineId(active.id);
       } else {
         setInlineId(null);
-        if (voiced) {
+        if (inlineOnly) {
           host.querySelector('audio.msg-voice-player')?.pause();
           host.remove();
         } else {
@@ -184,32 +188,22 @@ export default function ReadingDock({ connectionId, ui, language='en', activeAge
     observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','style','class','data-voice-transcript','data-voice-time','data-has-body']});
     document.addEventListener('hashi-reading-slots',locate);
     return()=>{observer.disconnect();document.removeEventListener('hashi-reading-slots',locate);};
-  },[host,active?.id,active?.agent,active?.connectionId,activeAgentId,state.connectionId,voiced]);
+  },[host,active?.id,active?.agent,active?.connectionId,activeAgentId,state.connectionId,inlineOnly]);
   useEffect(()=>()=>host?.remove(),[host]);
   const record=state.entries.find(item=>item.id===active?.id && item.connection_id===active.connectionId) || active?.record;
   const inline=active?.id && inlineId===active.id && (Boolean(active.asset) || state.phase==='preparing');
-  const floating=active && !voiced && !inline && !['stopped','ended'].includes(state.phase);
-  // Float above the current composer, including when the draft grows.
-  useLayoutEffect(()=>{
-    const dock=fallback.current?.parentElement;
-    if (!floating || !dock || !globalThis.ResizeObserver) return;
-    const fields=[...document.querySelectorAll('.composer-field')];
-    const measure=()=>{
-      const top=fields.map(field=>field.getBoundingClientRect()).filter(rect=>rect.height>0 && rect.top>80)
-        .reduce((y,rect)=>Math.min(y,rect.top),window.innerHeight);
-      dock.style.setProperty('--reading-clearance', (window.innerHeight-top+12)+'px');
-    };
-    const observer=new ResizeObserver(measure);
-    for(const field of fields) observer.observe(field);
-    window.addEventListener('resize',measure);
-    measure();
-    return ()=>{observer.disconnect();window.removeEventListener('resize',measure);};
-  },[floating,activeAgentId]);
+  const floating=active && !inlineOnly && !inline && !['stopped','ended'].includes(state.phase);
+  const handle=useReadingDockPosition(fallback, floating, active?.id, placeHost);
   const ready=active?.asset && state.phase!=='stopped' && presentedVoiceId===active.id;
   return <>
     <div data-reading-fallback className="reading-fallback">
-      {active && !voiced ? <aside className="reading-dock is-compact" hidden={!floating}
+      {active && !inlineOnly ? <aside className="reading-dock is-compact" hidden={!floating}
         aria-label={text.title} data-global-reading={active.id || 'preparing'}>
+        <button type="button" className="reading-grip" aria-label={text.move} title={text.move} {...handle}>
+          <svg width="16" height="22" viewBox="0 0 16 22" fill="currentColor" aria-hidden="true">
+            <path d="M4 4h3v3H4zm5 0h3v3H9zM4 10h3v3H4zm5 0h3v3H9zM4 16h3v3H4zm5 0h3v3H9z"/>
+          </svg>
+        </button>
         <div className="reading-mini-slot" ref={fallback} />
         {!active.asset ? <span role="status">{state.phase==='failed' ? text.failed : text.preparing}</span> : null}
         {active.connectionId===state.connectionId ? <button type="button" className="reading-return"

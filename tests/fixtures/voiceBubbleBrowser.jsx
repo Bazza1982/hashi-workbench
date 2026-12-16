@@ -13,6 +13,10 @@ import ChatMode from '../../src/features/chat-mode/ChatMode.jsx';
 import { AgentPanel } from '../../src/features/chat-panel/AgentPanel.jsx';
 import { finalVoiceReply } from '../../src/features/chat-panel/speechPresentation.js';
 import { normalizeMessages } from '../../src/features/chat-panel/messagePolicy.js';
+import MobileNavigation from '../../src/features/mobile-workbench/MobileNavigation.jsx';
+import { getMobileWorkbenchText } from '../../src/features/mobile-workbench/mobileWorkbenchText.js';
+import OperationalFooter from '../../src/features/workbench-shell/OperationalFooter.jsx';
+import '../../src/design-system/patterns/operational-footer.css';
 import ReadingDock from '../../src/features/chat-panel/ReadingCards.jsx';
 import { requestSavedSpeech } from '../../src/features/chat-panel/readingPlayback.js';
 import { useMobileWorkbench } from '../../src/features/mobile-workbench/useMobileWorkbench.js';
@@ -82,9 +86,11 @@ function Fixture() {
   const messages = refresh ? refreshedMessages(snapshot) : state.messages;
   const [extra, setExtra] = useState([]);
   const [pane, setPane] = useState('chat');
+  const [away, setAway] = useState(false);
   const open = id => { setActiveAgent(id); setPane('chat'); };
   window.voiceFixture = {
     open,
+    away: setAway,
     refresh: (ready = true) => setSnapshot(ready),
     theme: name => setTheme(name),
     append: () => setExtra([{ role: 'user', messageRef: 'next', content: 'Next turn', sessionId,
@@ -96,7 +102,8 @@ function Fixture() {
     }),
   };
   return <div ref={layout.rootRef} className={'app theme-' + theme + ' ' + (layout.mobile ? 'is-mobile' : 'is-' + layout.layoutMode)}>
-    <div className="workbench-screen">
+    {away && <main className="canvas-layout" style={{ flex: 1 }} />}
+    <div className="workbench-screen" hidden={away}>
       <ChatMode agents={agents} sessions={{}} stateMap={stateMap} activeAgentId={activeAgent} visible
         unreadByAgent={{}} language="en" ui={ui} connectionId={connectionId} connectionScope={connectionScope}
         mobile={layout.mobile} regular={layout.regular} mobilePage={pane}
@@ -105,7 +112,11 @@ function Fixture() {
           ui={ui} connectionId={connectionId} connectionScope={connectionScope} language="en"
           backendCatalogue={{}} commands={[]} onSend={async () => {}} {...panelProps} />} />
     </div>
-    <ReadingDock connectionId={connectionId} ui={ui} activeAgentId={activeAgent} onOpenAgent={open} />
+    <ReadingDock connectionId={connectionId} ui={ui} activeAgentId={activeAgent} outsideChat={away}
+      onOpenAgent={id => { setAway(false); open(id); }} />
+    {away && (layout.mobile ? <MobileNavigation route={{tab:'canvas'}} text={getMobileWorkbenchText('en')}
+      onNavigate={({tab}) => setAway(tab !== 'chats')} /> :
+      <OperationalFooter messages={['Status']} />)}
   </div>;
 }
 

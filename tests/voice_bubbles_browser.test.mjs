@@ -157,6 +157,73 @@ for (const [name, contextOptions] of [
     });
   }
 
+  test(name + ' floating player clears navigation and stays operable after dragging', async t => {
+    const fixture = await createVoiceStatusBrowserFixture({ entryPoint, configure: app => configure(app, 2) });
+    t.after(() => fixture.close());
+    const browser = await chromium.launch({ headless: true,
+      executablePath: process.env.WORKBENCH_TEST_CHROMIUM_PATH || undefined,
+      args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
+    t.after(() => browser.close());
+    const page = await browser.newPage(contextOptions);
+    page.setDefaultTimeout(4000);
+    await page.goto(fixture.base + '?rich');
+    await page.evaluate(() => window.voiceFixture.generate('message_read_aloud').then(() => null));
+    const audio = page.locator('[data-message-key="answer"] audio.msg-voice-player');
+    await expect.poll(() => audio.evaluate(a => a.currentTime)).toBeGreaterThan(.1);
+    await audio.evaluate(a => { window.original = a; window.voiceFixture.away(true); });
+    const dock = page.locator('.reading-dock:visible');
+    const clear = () => dock.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      const bar = document.querySelector('.ticker-footer, .mobile-bottom-nav');
+      return r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= (document.fullscreenElement ? innerHeight : bar.getBoundingClientRect().top)
+        && [...el.querySelectorAll('button')].filter(b => b.getClientRects().length).every(b => {
+          const box = b.getBoundingClientRect();
+          return b.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+        });
+    });
+    await expect.poll(clear).toBe(true);
+    await page.locator('.ticker-footer, .mobile-bottom-nav').evaluate(el => {
+      el.style.flex = '0 0 112px';
+      el.style.height = '112px';
+    });
+    await expect.poll(clear).toBe(true);
+    if (name === 'desktop') {
+      await page.locator('.canvas-layout').evaluate(el => el.requestFullscreen());
+      await expect.poll(clear).toBe(true);
+      await page.evaluate(() => document.exitFullscreen());
+      await expect.poll(clear).toBe(true);
+    }
+    const handle = dock.getByRole('button', { name: 'Move player' });
+    const { x, y } = await handle.boundingBox();
+    if (name === 'mobile') {
+      const cdp = await page.context().newCDPSession(page);
+      for (const [type, offset] of [['touchStart', 0], ['touchMove', -140], ['touchEnd', null]]) {
+        await cdp.send('Input.dispatchTouchEvent', { type,
+          touchPoints: offset === null ? [] : [{x:x+12, y:y+15+offset}] });
+      }
+    } else {
+      await page.mouse.move(x + 12, y + 15);
+      await page.mouse.down();
+      await page.mouse.move(x + 180, y - 140);
+      await page.mouse.up();
+    }
+    await expect.poll(async () => (await handle.boundingBox()).y).toBeLessThan(y - 90);
+    await handle.press('ArrowDown');
+    await expect.poll(clear).toBe(true);
+    await dock.locator('.voice-bubble-toggle').click();
+    await expect.poll(() => page.evaluate(() => window.original.paused)).toBe(true);
+    await dock.locator('.voice-bubble-toggle').click();
+    await page.setViewportSize({ width: 350, height: 440 });
+    await expect.poll(clear).toBe(true);
+    await dock.locator('.reading-return').click();
+    await expect(dock).toHaveCount(0);
+    assert.equal(await audio.evaluate(a => a === window.original && !a.paused), true);
+    await page.evaluate(() => window.voiceFixture.away(true));
+    await dock.getByRole('button', { name: 'Close player' }).click();
+    await expect(dock).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => window.original.paused)).toBe(true);
+  });
+
   test(name + ' manual reading uses one player in the message and across navigation', async t => {
     const fixture = await createVoiceStatusBrowserFixture({ entryPoint, configure: app => configure(app, 2) });
     t.after(() => fixture.close());
@@ -277,7 +344,7 @@ for (const [name, contextOptions] of [
     assert.equal(syntheses, 1);
   });
 
-  test(name + ' plays and seeks both voice sources, stops on chat exit, and keeps reading below chat', async t => {
+  test(name + ' plays and seeks both voice sources, pauses on chat switch, and keeps the same player across pages', async t => {
     const fixture = await createVoiceStatusBrowserFixture({ entryPoint, configure });
     t.after(() => fixture.close());
     const browser = await chromium.launch({ headless: true,
@@ -347,10 +414,14 @@ for (const [name, contextOptions] of [
 
     await response.getByRole('button', { name: 'Play audio' }).click();
     await expect.poll(() => replyAudio.evaluate(media => media.paused)).toBe(false);
-    await page.evaluate(() => {
-      window.replyAudio = document.querySelector('.msg.assistant audio.msg-voice-player');
-      window.voiceFixture.open('beta');
-    });
+    await replyAudio.evaluate(a => { window.replyAudio = a; window.voiceFixture.away(true); });
+    const floatingReply = page.locator('.reading-dock:visible');
+    await expect(floatingReply).toBeVisible();
+    assert.equal(await floatingReply.locator('audio.msg-voice-player').evaluate(a => a === window.replyAudio && !a.paused), true);
+    await floatingReply.locator('.reading-return').click();
+    await expect(floatingReply).toHaveCount(0);
+    assert.equal(await replyAudio.evaluate(a => a === window.replyAudio && !a.paused), true);
+    await page.evaluate(() => window.voiceFixture.open('beta'));
     await expect.poll(() => page.evaluate(() => window.replyAudio.paused)).toBe(true);
     await expect(page.locator('[data-reading-fallback]')).toBeEmpty();
 
