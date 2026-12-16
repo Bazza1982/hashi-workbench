@@ -407,6 +407,8 @@ public bool NeedsReset() { return ShouldReleaseKeys(keys.Count>0 || buttons.Coun
           // Secure attention is owned by Windows; this bridge never synthesizes it.
           if(kind=="key_down") { Key(vk,0,flags); keys.Add(vk); }
           else if(keys.Contains(vk)) { Key(vk,0,flags|2); keys.Remove(vk); }
+        } else if(kind=="lock") {
+          if(!N.LockWorkStation()) throw new Win32Exception();
         } else if(kind=="text") {
           string text=S(a,"text"); if(text.Length>4096) throw new InvalidOperationException();
           // A draft newline is a line-break character, not a keystroke. The
@@ -437,6 +439,7 @@ public bool NeedsReset() { return ShouldReleaseKeys(keys.Count>0 || buttons.Coun
         foreach(int b in buttons) Mouse(new uint[]{4,16,64}[b],0); buttons.Clear();
       }
       static void Key(int vk,int scan,uint flags) {
+        if(scan==0 && vk>0) scan=(int)N.MapVirtualKey((uint)vk,0);
         var i=new N.INPUT { type=1 }; i.value.key=new N.KEY { vk=(ushort)vk, scan=(ushort)scan, flags=flags };
         N.Send(i);
       }
@@ -493,6 +496,8 @@ public bool NeedsReset() { return ShouldReleaseKeys(keys.Count>0 || buttons.Coun
       [DllImport("user32.dll")] internal static extern IntPtr GetKeyboardLayout(uint thread);
       [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="VkKeyScanExW")] internal static extern short VkKeyScanEx(char value,IntPtr layout);
       [DllImport("user32.dll")] internal static extern short GetAsyncKeyState(int key);
+      [DllImport("user32.dll")] internal static extern uint MapVirtualKey(uint code,uint kind);
+      [DllImport("user32.dll",SetLastError=true)] internal static extern bool LockWorkStation();
       [DllImport("user32.dll")] internal static extern int GetSystemMetrics(int i);
       [DllImport("user32.dll")] internal static extern IntPtr GetDC(IntPtr window);
       [DllImport("user32.dll")] internal static extern int ReleaseDC(IntPtr window,IntPtr dc);

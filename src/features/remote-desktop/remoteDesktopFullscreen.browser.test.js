@@ -262,11 +262,13 @@ test('the compact shortcut picker sends balanced Windows key combinations', asyn
   assert.equal(await page.getByRole('option', { name: 'Ctrl + Alt + Delete', exact: true }).count(), 0);
   await page.getByRole('button', { name: 'Send shortcut', exact: true }).click();
   await page.waitForFunction(() => window.desktopTest.calls.filter(call => call.operation === 'input').some(call =>
-    call.event.kind === 'key_up' && call.event.key === 'MetaLeft'));
+    call.event.kind === 'lock'));
   const events = await page.evaluate(() => window.desktopTest.calls.filter(call => call.operation === 'input').map(call => call.event));
-  assert.deepEqual(events.slice(-5).map(event => [event.kind, event.key]), [
-    ['reset', undefined], ['key_down', 'MetaLeft'], ['key_down', 'KeyL'], ['key_up', 'KeyL'], ['key_up', 'MetaLeft'],
+  assert.deepEqual(events.slice(-2).map(event => [event.kind, event.key]), [
+    ['reset', undefined], ['lock', undefined],
   ]);
+  assert.equal(events.some(event => event.key === 'KeyL'), false,
+    'Win + L never types the L into the focused window');
 });
 
 test('fullscreen can be left by a visible button or Escape without closing the desktop or sending remote Escape', async t => {

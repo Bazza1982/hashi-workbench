@@ -195,6 +195,20 @@ class INPUT(ctypes.Structure):
 if AVAILABLE:
     user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
     user32.SendInput.restype = wintypes.UINT
+    user32.LockWorkStation.argtypes = []
+    user32.LockWorkStation.restype = wintypes.BOOL
+
+
+def lock_workstation() -> bool:
+    """Lock the interactive workstation through the supported API.
+
+    Win + L is a secure attention sequence: the kernel ignores a synthesized
+    Win+L and the L keystroke lands in the focused window, so the shortcut is
+    served here instead of through SendInput.
+    """
+    if not AVAILABLE:
+        return False
+    return bool(user32.LockWorkStation())
 
 VK_ALIASES = {
     "shift": 0x10,
@@ -235,6 +249,10 @@ def _window_title(hwnd: int) -> str:
 
 
 def _keyboard_input(vk: int = 0, scan: int = 0, flags: int = 0) -> INPUT:
+    if scan == 0 and vk > 0 and AVAILABLE:
+        # The hardware scan code is what the keyboard reports; a zero scan
+        # leaves modifier and IME handling to a layout guess.
+        scan = int(user32.MapVirtualKeyW(vk, MAPVK_VK_TO_VSC))
     return INPUT(
         type=INPUT_KEYBOARD,
         ki=KEYBDINPUT(
