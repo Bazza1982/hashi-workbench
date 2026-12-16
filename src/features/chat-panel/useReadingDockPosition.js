@@ -67,6 +67,27 @@ export function useReadingDockPosition(slot, visible, id, placeHost) {
     changes.observe(area.closest('.app') || document.body, {
       subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class'],
     });
+    // Page fullscreen is a body portal. Keep drag positions local to that visit.
+    let pageFull = false, previous;
+    function syncPage() {
+      const active = Boolean(document.querySelector('body > .vd-page-fullscreen-shell'));
+      if (active === pageFull) return;
+      pageFull = active;
+      if (active) {
+        previous = position.current;
+        if (dock.showPopover) {
+          dock.setAttribute('popover', 'manual');
+          dock.showPopover();
+        }
+      } else {
+        dock.removeAttribute('popover');
+        position.current = previous;
+      }
+      place();
+    }
+    const portals = new window.MutationObserver(syncPage);
+    portals.observe(document.body, { childList: true });
+    syncPage();
     const update = () => place();
     window.addEventListener('resize', update);
     view?.addEventListener('resize', update);
@@ -77,6 +98,9 @@ export function useReadingDockPosition(slot, visible, id, placeHost) {
       placeHost(area, home);
       resize?.disconnect();
       changes.disconnect();
+      portals.disconnect();
+      dock.removeAttribute('popover');
+      if (pageFull) position.current = previous;
       window.removeEventListener('resize', update);
       view?.removeEventListener('resize', update);
       view?.removeEventListener('scroll', update);

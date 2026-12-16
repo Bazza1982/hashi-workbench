@@ -9,6 +9,11 @@ import '../../src/design-system/patterns/chat-mode.css';
 import '../../src/features/chat-search/chat-search.css';
 import '../../src/design-system/patterns/mobile-workbench.css';
 import '../../src/design-system/patterns/adaptive-workbench.css';
+import { RemoteDesktopFullscreenPortal } from '../../src/features/remote-desktop/remoteDesktopFullscreen.jsx';
+import '../../src/features/remote-desktop/remoteDesktop.css';
+import { readingDockNavigation, useAdaptiveWorkbenchNavigation } from '../../src/features/mobile-workbench/useAdaptiveWorkbenchNavigation.js';
+import { useBlackboardEntry } from '../../src/features/blackboard/useBlackboardEntry.js';
+import { requestBlackboardNavigation } from '../../src/features/blackboard/blackboardNavigation.js';
 import ChatMode from '../../src/features/chat-mode/ChatMode.jsx';
 import { AgentPanel } from '../../src/features/chat-panel/AgentPanel.jsx';
 import { finalVoiceReply } from '../../src/features/chat-panel/speechPresentation.js';
@@ -86,11 +91,28 @@ function Fixture() {
   const messages = refresh ? refreshedMessages(snapshot) : state.messages;
   const [extra, setExtra] = useState([]);
   const [pane, setPane] = useState('chat');
-  const [away, setAway] = useState(false);
+  const [screen, setLayout] = useState('telegram');
+  const [tab, setTab] = useState('chats');
+  const [full, setFull] = useState(false);
+  const { entry: blackboardEntry, exit: exitBlackboard } = useBlackboardEntry();
+  const { view, openChat } = useAdaptiveWorkbenchNavigation({
+    adaptive: layout.mobile, route: { tab, agentId: activeAgent, pane },
+    navigate: route => { setTab(route.tab); setPane(route.pane || 'chat'); },
+    layout: screen, setLayout, telegramActiveId: activeAgent, setTelegramActiveId: setActiveAgent, agents,
+  });
+  const renderedView = blackboardEntry || screen === 'blackboard' ? 'blackboard' : screen === 'supervision' ? screen : view;
+  const away = renderedView !== 'telegram';
+  const setAway = value => { setLayout(value ? 'canvas' : 'telegram'); setTab(value ? 'canvas' : 'chats'); };
   const open = id => { setActiveAgent(id); setPane('chat'); };
   window.voiceFixture = {
     open,
-    away: setAway,
+    away: setAway, full: setFull, pane: setPane,
+    visit: mode => {
+      setLayout(mode === 'deep' ? 'blackboard' : mode);
+      setTab('settings');
+      setActiveAgent('beta');
+      if (mode === 'deep') requestBlackboardNavigation({ instance: 'msi', blackboardId: 'bb_1234567890abcdef' });
+    },
     refresh: (ready = true) => setSnapshot(ready),
     theme: name => setTheme(name),
     append: () => setExtra([{ role: 'user', messageRef: 'next', content: 'Next turn', sessionId,
@@ -102,7 +124,7 @@ function Fixture() {
     }),
   };
   return <div ref={layout.rootRef} className={'app theme-' + theme + ' ' + (layout.mobile ? 'is-mobile' : 'is-' + layout.layoutMode)}>
-    {away && <main className="canvas-layout" style={{ flex: 1 }} />}
+    {away && <RemoteDesktopFullscreenPortal active={full}><main className="canvas-layout" data-view={renderedView} style={{ flex: 1 }} /></RemoteDesktopFullscreenPortal>}
     <div className="workbench-screen" hidden={away}>
       <ChatMode agents={agents} sessions={{}} stateMap={stateMap} activeAgentId={activeAgent} visible
         unreadByAgent={{}} language="en" ui={ui} connectionId={connectionId} connectionScope={connectionScope}
@@ -112,8 +134,7 @@ function Fixture() {
           ui={ui} connectionId={connectionId} connectionScope={connectionScope} language="en"
           backendCatalogue={{}} commands={[]} onSend={async () => {}} {...panelProps} />} />
     </div>
-    <ReadingDock connectionId={connectionId} ui={ui} activeAgentId={activeAgent} outsideChat={away}
-      onOpenAgent={id => { setAway(false); open(id); }} />
+    <ReadingDock connectionId={connectionId} ui={ui} activeAgentId={activeAgent} {...readingDockNavigation({ renderedView, mobile: layout.mobile, mobilePage: pane, openChat, blackboardEntry, exitBlackboard, setLayout })} />
     {away && (layout.mobile ? <MobileNavigation route={{tab:'canvas'}} text={getMobileWorkbenchText('en')}
       onNavigate={({tab}) => setAway(tab !== 'chats')} /> :
       <OperationalFooter messages={['Status']} />)}

@@ -8,7 +8,7 @@
     env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
   z-index:calc(var(--ui-z-index-sticky,100) + 1);pointer-events:none;
 }
-.app:has(.vd-page-fullscreen-shell) > .reading-fallback { z-index:calc(var(--ui-z-index-critical) + 1) }
+body:has(> .vd-page-fullscreen-shell) .app > .reading-fallback { z-index:calc(var(--ui-z-index-critical) + 1) }
 .reading-dock[hidden] { display:none }
 .reading-dock.is-compact:not([hidden]) {
   position:fixed;inset:auto;margin:0;pointer-events:auto;box-sizing:border-box;display:flex;align-items:center;

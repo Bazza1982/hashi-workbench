@@ -175,7 +175,7 @@ for (const [name, contextOptions] of [
     const clear = () => dock.evaluate(el => {
       const r = el.getBoundingClientRect();
       const bar = document.querySelector('.ticker-footer, .mobile-bottom-nav');
-      return r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= (document.fullscreenElement ? innerHeight : bar.getBoundingClientRect().top)
+      return r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= (document.fullscreenElement || document.querySelector('.vd-page-fullscreen-shell') ? innerHeight : bar.getBoundingClientRect().top)
         && [...el.querySelectorAll('button')].filter(b => b.getClientRects().length).every(b => {
           const box = b.getBoundingClientRect();
           return b.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
@@ -208,17 +208,46 @@ for (const [name, contextOptions] of [
       await page.mouse.up();
     }
     await expect.poll(async () => (await handle.boundingBox()).y).toBeLessThan(y - 90);
+    if (name === 'desktop') {
+      const before = await handle.boundingBox();
+      await page.evaluate(() => window.voiceFixture.full(true));
+      await expect(page.locator('body > .vd-page-fullscreen-shell')).toBeVisible();
+      await expect.poll(clear).toBe(true);
+      await page.mouse.move(before.x + 12, before.y + 15);
+      await page.mouse.down();
+      await page.mouse.move(before.x - 90, before.y - 60);
+      await page.mouse.up();
+      await expect.poll(async () => (await handle.boundingBox()).x).toBeLessThan(before.x - 50);
+      await dock.locator('.voice-bubble-toggle').click();
+      await expect.poll(() => page.evaluate(() => window.original.paused)).toBe(true);
+      await dock.locator('.voice-bubble-toggle').click();
+      await page.evaluate(() => window.voiceFixture.full(false));
+      await expect.poll(() => handle.boundingBox()).toEqual(before);
+      assert.ok(await dock.locator('audio.msg-voice-player').evaluate(a => a === window.original && !a.paused));
+    }
     await handle.press('ArrowDown');
     await expect.poll(clear).toBe(true);
     await dock.locator('.voice-bubble-toggle').click();
     await expect.poll(() => page.evaluate(() => window.original.paused)).toBe(true);
     await dock.locator('.voice-bubble-toggle').click();
-    await page.setViewportSize({ width: 350, height: 440 });
-    await expect.poll(clear).toBe(true);
     await dock.locator('.reading-return').click();
     await expect(dock).toHaveCount(0);
     assert.equal(await audio.evaluate(a => a === window.original && !a.paused), true);
+    for (const mode of ['blackboard', 'deep', 'supervision']) {
+      await page.evaluate(m => window.voiceFixture.visit(m), mode);
+      await expect(page.locator('[data-view="' + (mode === 'deep' ? 'blackboard' : mode) + '"]')).toBeVisible();
+      if (mode === 'deep') await expect(page).toHaveURL(/\/blackboard\/msi\//);
+      await dock.locator('.reading-return').click();
+      await expect(page.locator('.workbench-screen')).toBeVisible();
+      await expect(page).not.toHaveURL(/\/blackboard\//);
+      await expect(page.locator('[data-message-key="answer"]')).toBeVisible();
+      assert.ok(await audio.evaluate(a => a === window.original && !a.paused));
+    }
     await page.evaluate(() => window.voiceFixture.away(true));
+    await page.setViewportSize({ width: 350, height: 440 });
+    await expect.poll(clear).toBe(true);
+    await page.evaluate(() => window.voiceFixture.full(true));
+    await expect(page.locator('body > .vd-page-fullscreen-shell')).toBeVisible();
     await dock.getByRole('button', { name: 'Close player' }).click();
     await expect(dock).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => window.original.paused)).toBe(true);
@@ -421,6 +450,13 @@ for (const [name, contextOptions] of [
     await floatingReply.locator('.reading-return').click();
     await expect(floatingReply).toHaveCount(0);
     assert.equal(await replyAudio.evaluate(a => a === window.replyAudio && !a.paused), true);
+    if (name === 'mobile') for (const pane of ['details', 'controls']) {
+      await page.evaluate(p => window.voiceFixture.pane(p), pane);
+      await expect(floatingReply).toBeVisible();
+      assert.ok(await floatingReply.locator('audio.msg-voice-player').evaluate(a => a === window.replyAudio && !a.paused));
+      await floatingReply.locator('.reading-return').click();
+      await expect(floatingReply).toHaveCount(0);
+    }
     await page.evaluate(() => window.voiceFixture.open('beta'));
     await expect.poll(() => page.evaluate(() => window.replyAudio.paused)).toBe(true);
     await expect(page.locator('[data-reading-fallback]')).toBeEmpty();
