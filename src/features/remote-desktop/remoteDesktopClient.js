@@ -1,5 +1,5 @@
 import { CAPTURE_FAILURE_LIMIT, needsDesktopSession } from '../../../shared/remote_desktop_recovery.js';
-import { createInputQueue, chunkText, isRefusedInput } from './remoteDesktopPolicy.js';
+import { createInputQueue, chunkText, isRefusedInput, isReleaseEvent } from './remoteDesktopPolicy.js';
 import { frameDisplayIds, normalizeDisplaySelection, viewOptionsForDisplayIds } from './remoteDesktopDisplayPolicy.js';
 import { ENGINE_CLASSIC, ENGINE_GPU_VIDEO, ENGINE_PREFERENCE_KEY, ENGINE_TURBO_TILES, createFrameMetrics, isDesktopEngine, normalizeEngine } from './remoteDesktopEngine.js';
 import { resolveSupportedVideoDecoders } from './remoteDesktopVideoDecoder.js';
@@ -96,9 +96,9 @@ export class RemoteDesktopClient {
     clearTimeout(this.controlRetryTimer); this.controlRetryTimer=null;
     clearTimeout(this.streamRetryTimer); this.streamRetryTimer=null;
     clearTimeout(this.heartbeatTimer); this.heartbeatTimer=null;
-    clearTimeout(this.moveTimer); this.moveTimer=null;
+    this.discardMove();
     this.frameAbort?.abort(); this.frameAbort=null;
-    this.refreshPending=false; this.interactionUntil=0; this.pendingMove=null;
+    this.refreshPending=false; this.interactionUntil=0;
     this.queue?.close(); this.queue=null; this.lease=null;
     this.stopStream();
     this.update({
@@ -142,9 +142,10 @@ export class RemoteDesktopClient {
     } else this.scheduleAutoControl(0);
   }
   pauseCapture(error) {
-    clearTimeout(this.moveTimer); this.moveTimer = null; this.pendingMove = null;
     this.forceKeyframe = true;
     this.update({ inputPaused:true, error:'desktop_capture_failed', errorDetail:detailFor(error, 'frame') });
+    this.discardMove();
+    this.queue?.discardPendingInput();
   }
   recoverSession(error) {
     if (!needsDesktopSession(error?.message)) return false;
@@ -362,9 +363,27 @@ export class RemoteDesktopClient {
       }
     } finally { if (epoch === this.epoch) this.update({ busy: false }); }
   }
+  applyFrameEngine({ meta, engine }) {
+    const report = meta.engine;
+    const reported = typeof report === 'string' ? report : report?.engine;
+    const effectiveEngine = isDesktopEngine(reported) ? reported
+      : meta.video_fallback ? ENGINE_TURBO_TILES : engine || this.engine;
+    if (this.engine === ENGINE_GPU_VIDEO && effectiveEngine !== ENGINE_GPU_VIDEO
+        && (meta.video_fallback || report?.requested === ENGINE_GPU_VIDEO || typeof report === 'string' || engine === ENGINE_GPU_VIDEO)) {
+      this.applyEngine(effectiveEngine, { fallback: true, reason: report?.fallback_reason || meta.fallback_reason || meta.video_fallback || '' });
+    }
+    return effectiveEngine;
+  }
   async acceptFrame(r, epoch, started = performance.now()) {
     if (this.disposed || epoch !== this.epoch || !r?.meta) return null;
     if (r.engineRequestId !== undefined && r.engineRequestId !== this.engineRequestId) return false;
+    // An HTTP decode failure negotiates the next engine but supplies no
+    // pixels to confirm a view, advance the cursor or resume input.
+    if (r.meta.video_fallback && !r.frame && !r.blob) {
+      this.applyFrameEngine(r);
+      this.forceKeyframe = true;
+      return false;
+    }
     // A patch encoded against a baseline this client no longer holds cannot be
     // applied; the next poll restarts from a keyframe without blanking the view.
     // An unchanged receipt contains no pixels to restore a lost picture.
@@ -414,13 +433,7 @@ export class RemoteDesktopClient {
     // Workbench relay re-encodes plain JPEGs into keyframe then tiles patches,
     // so a Classic source produces the same marker. Only probeTurboTier() --
     // an answer to an explicit engine_mode request -- may unlock Turbo.
-    const report = meta.engine;
-    const reported = typeof report === 'string' ? report : report?.engine;
-    const effectiveEngine = isDesktopEngine(reported) ? reported : r.engine || this.engine;
-    if (this.engine === ENGINE_GPU_VIDEO && effectiveEngine !== ENGINE_GPU_VIDEO
-        && (report?.requested === ENGINE_GPU_VIDEO || typeof report === 'string' || r.engine === ENGINE_GPU_VIDEO)) {
-      this.applyEngine(effectiveEngine, { fallback: true, reason: report?.fallback_reason || meta.fallback_reason || '' });
-    }
+    const effectiveEngine = this.applyFrameEngine(r);
     this.update({
       meta,
       receivedAt,
@@ -568,7 +581,7 @@ export class RemoteDesktopClient {
       if (e.message === 'desktop_view_changed') {
         if (epoch !== this.epoch || this.disposed) return;
         this.frameFailures = 0;
-        this.update({ meta:null, blob:null, frame:null, receivedAt:0, inputPaused:!this.controlFailure,
+        this.update({ meta:null, blob:null, frame:null, receivedAt:0, inputPaused:this.state.inputPaused || !this.controlFailure,
           ...(!this.controlFailure ? { error:'desktop_view_changed', errorDetail:detailFor(e, 'frame') } : {}) });
         this.pollTimer = setTimeout(() => this.poll(epoch), 0);
         return;
@@ -785,31 +798,40 @@ export class RemoteDesktopClient {
       return false;
     }
     if (!this.state.controlling) return false;
-    const release = ['up', 'key_up', 'reset'].includes(event.kind);
+    const release = isReleaseEvent(event);
     if (!release && this.state.inputPaused) {
       // inputPaused blocks new presses, moves, wheel and text at the
       // client boundary. Cleanup events stay available so no mouse
       // button or key is ever left stuck while the picture recovers.
       this.lifecycle('input_blocked', { reason: 'input_paused', kind: event.kind });
+      onSettled?.('rejected');
       return false;
     }
     if (!release) this.noteInteraction();
     const item = { ...event, frame_id: this.state.meta?.frame_id, view_revision: this.state.meta?.view_revision };
     if (event.kind === 'move') {
-      this.pendingMove = item;
+      this.pendingMove?.onSettled?.('rejected');
+      this.pendingMove = { event:item, onSettled };
       if (!this.moveTimer) this.moveTimer = setTimeout(() => this.flushMove(), moveThrottleMs(this.refreshProfile));
       return true;
     }
     // Positional down/wheel already moves the native pointer atomically.
     // Only discard a still-pending move to that exact same position.
-    if (['down','wheel'].includes(event.kind) && this.pendingMove?.x === event.x && this.pendingMove?.y === event.y) {
-      clearTimeout(this.moveTimer); this.moveTimer=null; this.pendingMove=null;
+    if (['down','wheel'].includes(event.kind) && this.pendingMove?.event.x === event.x && this.pendingMove?.event.y === event.y) {
+      this.discardMove();
     } else this.flushMove();
     return this.queue ? this.queue.push(item, onSettled) : false;
   }
-  flushMove() {
+  takePendingMove() {
     clearTimeout(this.moveTimer); this.moveTimer = null;
-    if (this.pendingMove) { this.queue?.push(this.pendingMove); this.pendingMove = null; }
+    const pending = this.pendingMove;
+    this.pendingMove = null;
+    return pending;
+  }
+  discardMove() { this.takePendingMove()?.onSettled?.('rejected'); }
+  flushMove() {
+    const pending = this.takePendingMove();
+    if (pending) this.queue?.push(pending.event, pending.onSettled);
   }
   /** Clipboard transfer is gated exactly like a keystroke: session plus control
    *  lease. Without both there is nothing to authorize, so say so up front. */
@@ -898,10 +920,10 @@ export class RemoteDesktopClient {
     });
   }
   async release(reason = 'released') {
-    clearTimeout(this.heartbeatTimer); clearTimeout(this.moveTimer); this.moveTimer = null; this.pendingMove = null;
+    clearTimeout(this.heartbeatTimer); this.discardMove();
     this.queue?.close(); this.queue = null;
     const lease = this.lease, sid = this.state.session?.session_id;
-    this.lease = null; this.update({ controlling: false, inputPaused:false });
+    this.lease = null; this.update({ controlling: false });
     if (lease && sid) await this.api('control', { session_id: sid, mode: 'release', lease_id: lease }, { keepalive: true }).catch(() => {});
     if (lease) this.lifecycle('control_released', { reason });
   }

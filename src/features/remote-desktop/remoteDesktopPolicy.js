@@ -107,6 +107,7 @@ const pressTargets = event => event?.kind === 'down' ? [`up:${event.button}`, 'r
 
 export function createInputQueue(send, onError, limit = 64) {
   let queue = [], busy = false, closed = false, seq = 0;
+  let retryMove = false;
   async function pump() {
     if (busy || closed) return;
     busy = true;
@@ -120,7 +121,8 @@ export function createInputQueue(send, onError, limit = 64) {
         // digest. When a receipt is lost, replay the exact same move with the
         // same seq so the server returns its cached receipt or executes once;
         // never roll back seq and never auto-replay clicks, keys, wheel or text.
-        const maxAttempts = event.kind === 'move' ? 3 : 1;
+        retryMove = event.kind === 'move';
+        const maxAttempts = retryMove ? 3 : 1;
         for (let attempt = 1; attempt <= maxAttempts && !closed; attempt++) {
           outcome = 'unknown';
           failure = undefined;
@@ -139,9 +141,9 @@ export function createInputQueue(send, onError, limit = 64) {
             // draft the user still has to be able to send.
             outcome = isUnsentInput(e) ? 'rejected' : 'unknown';
             failure = e;
-            if (attempt < maxAttempts && !closed && isTransientMoveTransportError(e)) {
+            if (retryMove && attempt < maxAttempts && !closed && isTransientMoveTransportError(e)) {
               await new Promise(resolve => setTimeout(resolve, attempt === 1 ? 100 : 250));
-              continue;
+              if (retryMove) continue;
             }
             break;
           }
@@ -172,6 +174,14 @@ export function createInputQueue(send, onError, limit = 64) {
     }
   }
   return {
+    discardPendingInput() {
+      // The current send already owns its sequence and receipt. Do not
+      // retry it after a pause, even if its response arrives much later.
+      retryMove = false;
+      const pending = queue;
+      queue = pending.filter(item => isReleaseEvent(item.event));
+      for (const item of pending) if (!isReleaseEvent(item.event)) item.onSettled?.('rejected');
+    },
     push(event, onSettled) {
       if (closed) { onSettled?.('rejected'); return false; }
       if (event.kind === 'move' && queue.at(-1)?.event?.kind === 'move') {
