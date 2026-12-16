@@ -138,7 +138,7 @@ export default function CallDock({call,language='en',connectionScope='',onOpenSe
     lastScrollTopRef.current=top;
   };
   const waiting=['transcribing','observing','submitting','thinking'].includes(call.turn?.phase);
-  const waitingForReply=Boolean(call.enabled && call.visible && call.stage!=='idle' && !call.error && (waiting || ['connecting','transcribing','observing','submitting','thinking','preparing'].includes(call.stage)));
+  const waitingForReply=Boolean(call.enabled && call.visible && !call.error && !['idle','speaking','ending','ended'].includes(call.stage) && (waiting || ['connecting','transcribing','observing','submitting','thinking','preparing'].includes(call.stage)));
   useEffect(()=>{
     setSlowWait(false);
     if(!waitingForReply || !(slowWaitMs>0))return undefined;
