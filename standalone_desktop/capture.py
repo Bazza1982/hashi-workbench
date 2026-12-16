@@ -392,6 +392,12 @@ class NativeDesktop:
                 if kind == "key_down": self.keys.add(key)
                 w._send_inputs([w._keyboard_input(vk=vk, flags=(1 if extended else 0) | (2 if kind == "key_up" else 0))])
                 if kind == "key_up": self.keys.discard(key)
+            elif kind == "lock":
+                # Win + L is a secure attention sequence: Windows drops a
+                # synthesized Win+L and the L lands in the focused window.
+                # Lock through the supported API instead of the keys.
+                if not w.lock_workstation():
+                    raise DesktopError("desktop_lock_failed", 503)
             elif kind == "text":
                 # A multi-line draft only goes where it can actually be edited.
                 # Refusing before anything is sent is the difference between "your

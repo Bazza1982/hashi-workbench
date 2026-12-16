@@ -135,7 +135,7 @@ def validate_input(value) -> dict:
     v = fields(value, {"seq", "kind", "x", "y", "button", "key", "text", "delta", "horizontal", "frame_id", "view_revision", "draft_line_break"}, {"seq", "kind"})
     integer(v["seq"], 1, 2**53 - 1)
     kind = v["kind"]
-    if kind not in {"move", "down", "up", "wheel", "key_down", "key_up", "text", "reset"}:
+    if kind not in {"move", "down", "up", "wheel", "key_down", "key_up", "text", "reset", "lock"}:
         raise DesktopError("desktop_invalid_input")
     if kind in {"move", "down", "wheel"}:
         v["x"], v["y"] = unit(v.get("x")), unit(v.get("y"))

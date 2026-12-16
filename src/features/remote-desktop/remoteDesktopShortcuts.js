@@ -63,6 +63,10 @@ export function remoteDesktopShortcut(id) {
 export function desktopShortcutEvents(id) {
   const shortcut = shortcuts.get(id);
   if (!shortcut) return [];
+  // Win + L is a secure attention sequence: Windows ignores a synthesized
+  // Win+L and the L types into the focused window, so the worker locks through
+  // LockWorkStation() instead of pressing the two keys.
+  if (id === 'win_l') return [{ kind: 'reset' }, { kind: 'lock' }];
   return [
     { kind: 'reset' },
     ...shortcut.keys.map(key => ({ kind: 'key_down', key })),
@@ -74,7 +78,7 @@ const sameIdentity = (a, b) => Boolean(a && b && a.epoch === b.epoch && a.sessio
 
 export async function sendRemoteDesktopShortcut(client, id) {
   const events = desktopShortcutEvents(id);
-  const keyCount = (events.length - 1) / 2;
+  const keyCount = events.length === 2 && events[1].kind === 'lock' ? 1 : (events.length - 1) / 2;
   if (!events.length || keyCount < 1) return { status: 'rejected', confirmed: 0, rejected: 0, unknown: 0, total: 0 };
   const origin = typeof client.controlIdentity === 'function' ? client.controlIdentity() : null;
   const stillBound = () => !origin || sameIdentity(client.controlIdentity?.(), origin);
