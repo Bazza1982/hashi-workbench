@@ -686,3 +686,27 @@ test('a capture started before an engine switch cannot publish a frame or refusa
   assert.equal(value.engine_request_id, 2);
   assert.equal(value.meta.frame_id, 'turbo');
 });
+
+for (const [code, status, attempts] of [
+  ['desktop_session_expired', 410, 1], ['desktop_target_changed', 409, 1],
+  ['desktop_secure_host_unavailable', 503, 3],
+]) {
+  test('stream reports ' + code + ' without retrying indefinitely', async t => {
+    let calls = 0;
+    const proxy = async (req, res) => {
+      calls++;
+      return res.status(status).json({ error_code: code, retryable: true, layer: 'windows' });
+    };
+    const server = http.createServer((_req, res) => res.end());
+    const stream = attachRemoteDesktopStream({ server, proxy });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const socket = new WebSocket('ws://127.0.0.1:' + server.address().port + '/api/remotedesktop/stream');
+    t.after(() => { socket.close(); stream.close(); server.close(); });
+    await new Promise((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject); });
+    const error = waitFor(socket, value => value?.type === 'error', 2000);
+    socket.send(JSON.stringify({ type: 'start', connection_id: 'local-desktop', connection_key: key,
+      client_id: 'client-a', session_id: 'old-session' }));
+    assert.equal((await error).value.error_code, code);
+    assert.equal(calls, attempts);
+  });
+}

@@ -258,3 +258,189 @@ test('createRemoteDesktopApi marks idempotent heartbeat 502 and network failures
     err => err.message === 'desktop_connection_unavailable' && err.retryable === true,
   );
 });
+
+test('repeated capture failures pause stale input and a new picture restores it', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let broken = false;
+  const inputs = [];
+  const client = new RemoteDesktopClient(async (op, args) => {
+    if (op === 'frame') {
+      if (broken) throw Object.assign(new Error('desktop_secure_host_unavailable'), { status: 503 });
+      return { meta:{frame_id:'fresh', view_revision:'v', age_ms:0}, blob:{ fresh:true } };
+    }
+    if (op === 'control') return { lease_id:'lease', controlling:true };
+    if (op === 'input') { inputs.push(args.event); return { seq:args.event.seq, injected:true }; }
+    return {};
+  }, () => {});
+  try {
+    client.state = { ...client.state, session:{ session_id:'a' } };
+    await client.poll(client.epoch);
+    await client.acquire();
+    broken = true;
+    for (let i = 0; i < 3; i++) await client.poll(client.epoch);
+    assert.equal(client.state.inputPaused, true);
+    assert.equal(client.state.error, 'desktop_capture_failed');
+    assert.equal(client.input({kind:'down', button:'left'}), false);
+    assert.equal(inputs.length, 0);
+    await client.acceptFrame({meta:client.state.meta, visible:false, blob:null}, client.epoch);
+    assert.equal(client.state.inputPaused, true, 'an unchanged receipt cannot unlock a stale picture');
+    broken = false;
+    await client.poll(client.epoch);
+    assert.equal(client.state.error, '');
+    assert.equal(client.input({kind:'down', button:'left'}), true);
+    assert.equal(inputs.length, 1);
+  } finally { client.dispose(); }
+});
+
+test('a switch during probe keeps forcing discovery until the current console answers', async t => {
+  t.mock.timers.enable({ apis:['setTimeout'] });
+  const probes = [];
+  const client = new RemoteDesktopClient(async (op, args) => {
+    if (op === 'targets') {
+      probes.push(args.revalidate);
+      if (probes.length === 1) throw Object.assign(new Error('desktop_no_active_session'), { retryable:true });
+      return { targets:[] };
+    }
+    if (op === 'frame') throw new Error('desktop_session_expired');
+    return {};
+  }, () => {});
+  try {
+    client.state.session = {session_id:'old'};
+    await client.poll(client.epoch);
+    for (const ms of [1, 1100]) {
+      t.mock.timers.tick(ms);
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    assert.deepEqual(probes, [true, true]);
+  } finally { client.dispose(); }
+});
+
+test('capture pause rejects unsent input while the in-flight event and cleanups finish in order', async () => {
+  const sent = [], receipts = [];
+  let finish;
+  const client = new RemoteDesktopClient(async (op, args) => {
+    if (op === 'control') return { controlling:true, lease_id:'lease' };
+    if (op !== 'input') return {};
+    const { seq, kind } = args.event;
+    sent.push([seq, kind]);
+    if (seq === 1) await new Promise(resolve => { finish = resolve; });
+    return { seq, injected:true };
+  }, () => {});
+  try {
+    client.state.session = { session_id:'session' };
+    await client.acquire();
+    for (const kind of ['down','text','up','key_down','key_up','wheel','reset','move']) {
+      client.input({ kind }, outcome => receipts.push([kind, outcome]));
+    }
+    client.pauseCapture(new Error('desktop_capture_failed'));
+    assert.deepEqual([...receipts].sort(), ['key_down','move','text','wheel'].map(kind => [kind,'rejected']));
+    assert.deepEqual(sent, [[1,'down']]);
+    finish();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(sent, [[1,'down'],[2,'up'],[3,'key_up'],[4,'reset']]);
+    assert.deepEqual(receipts.slice(4), sent.map(([,kind]) => [kind,'confirmed']));
+    await client.acceptFrame({ meta:{frame_id:'new',view_revision:'v',age_ms:0}, blob:{} }, client.epoch);
+    assert.equal(client.input({kind:'down'}), true);
+    assert.deepEqual(sent.at(-1), [5,'down']);
+  } finally { client.dispose(); }
+});
+
+test('capture pause cancels a delayed move retry without guessing the first outcome', async t => {
+  t.mock.timers.enable({ apis:['setTimeout'] });
+  const outcomes = [];
+  let attempts = 0;
+  const client = new RemoteDesktopClient(async op => {
+    if (op === 'control') return { lease_id:'lease', controlling:true };
+    if (op === 'input') { attempts++; throw new Error('desktop_outcome_unknown'); }
+    return {};
+  }, () => {});
+  try {
+    client.state.session = { session_id:'session' };
+    await client.acquire();
+    client.input({kind:'move', x:0.5, y:0.5}, value => outcomes.push(value));
+    client.flushMove();
+    await new Promise(resolve => setImmediate(resolve));
+    client.pauseCapture(new Error('desktop_capture_failed'));
+    t.mock.timers.tick(150);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(attempts, 1);
+    assert.deepEqual(outcomes, ['unknown']);
+  } finally { client.dispose(); }
+});
+
+test('capture pause survives release, lease expiry and reacquisition until a fresh picture', async t => {
+  t.mock.timers.enable({ apis:['setTimeout'] });
+  const inputs = [];
+  const client = new RemoteDesktopClient(async (op, args) => {
+    if (op === 'control') return { controlling:args.mode === 'acquire', lease_id:'lease' };
+    if (op === 'frame') return { meta:{frame_id:'old',view_revision:'v',age_ms:0}, visible:false };
+    if (op === 'input') { inputs.push(args.event.frame_id); return { seq:args.event.seq, injected:true }; }
+    return {};
+  }, () => {});
+  try {
+    client.state.session = {session_id:'session'};
+    await client.acquire();
+    client.pauseCapture(new Error('desktop_capture_failed'));
+    await client.release();
+    assert.equal(client.state.inputPaused, true);
+    await client.acquire();
+    assert.equal(client.input({kind:'down'}), false);
+    t.mock.timers.tick(2000);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(client.state.controlling, false);
+    assert.equal(client.state.inputPaused, true);
+    await client.acquire();
+    assert.equal(client.state.controlling, true);
+    assert.equal(client.input({kind:'key_down', key:'Enter'}), false);
+    await client.acceptFrame({ meta:{frame_id:'new',view_revision:'v',age_ms:0}, blob:{} }, client.epoch);
+    assert.equal(client.input({kind:'down'}), true);
+    assert.deepEqual(inputs, ['new']);
+    client.pauseCapture(new Error('desktop_capture_failed'));
+    await client.disconnect();
+    assert.equal(client.state.inputPaused, false);
+  } finally { client.dispose(); }
+});
+
+test('HTTP decode failure downgrades the engine but only a full picture ends capture pause', async () => {
+  const { createRemoteDesktopApi } = await import('./remoteDesktopApi.js');
+  const requests = [];
+  const meta = { frame_id:'old', view_revision:'v', width:16, height:16, age_ms:0 };
+  const api = createRemoteDesktopApi({
+    connectionId:'local-desktop', clientId:'test',
+    videoDecoderFactory:() => ({ reason:'decode_failed', async decode() { return null; } }),
+    fetchImpl:async (_, init) => {
+      const body = JSON.parse(init.body);
+      if (body.operation !== 'frame') return Response.json({ok:true});
+      requests.push(body);
+      const first = requests.length === 1;
+      const info = first ? { ...meta, frame_id:'broken', engine:{engine:'gpu_video'} } : { ...meta, frame_id:'new' };
+      return new Response(new Uint8Array([1,2,3]), { headers:{
+        'Content-Type':first ? 'video/h264' : 'image/jpeg', 'X-Desktop-Meta':JSON.stringify(info),
+      } });
+    },
+  });
+  const client = new RemoteDesktopClient(api, () => {});
+  try {
+    client.state.session = {session_id:'session'};
+    const previous = new Blob(['previous']);
+    await client.acceptFrame({meta, blob:previous}, client.epoch);
+    const receivedAt = client.state.receivedAt;
+    client.applyEngine('gpu_video');
+    client.pauseCapture(new Error('desktop_capture_failed'));
+    await client.poll(client.epoch);
+    assert.equal(requests[0].engine_mode, 'gpu_video');
+    assert.equal(client.state.engine, 'turbo_tiles');
+    assert.equal(client.state.inputPaused, true);
+    assert.equal(client.state.meta.frame_id, 'old');
+    assert.equal(client.state.gpuFallbackReason, 'decode_failed');
+    assert.equal(client.state.receivedAt, receivedAt);
+    assert.equal(client.state.blob, previous);
+    assert.equal(client.state.error, 'desktop_capture_failed');
+    await client.poll(client.epoch);
+    assert.equal(requests[1].engine_mode, 'turbo_tiles');
+    assert.equal(requests[1].after_frame, '');
+    assert.equal(client.state.meta.frame_id, 'new');
+    assert.equal(client.state.inputPaused, false);
+    assert.equal(client.state.error, '');
+  } finally { client.dispose(); }
+});

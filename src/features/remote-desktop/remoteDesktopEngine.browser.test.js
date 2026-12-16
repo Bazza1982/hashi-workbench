@@ -10,7 +10,10 @@ import express from 'express';
 import sharp from 'sharp';
 import { createRemoteDesktopProxy } from '../../../server/remote_desktop_proxy.js';
 import { attachRemoteDesktopStream } from '../../../server/remote_desktop_stream.js';
-import { StandaloneDesktopService } from '../../../server/standalone_desktop.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { StandaloneDesktopInstallation, StandaloneDesktopService } from '../../../server/standalone_desktop.js';
 
 let browser;
 let server;
@@ -102,7 +105,10 @@ async function configureLiveDesktop(app) {
       return operation(JSON.parse(init.body), true);
     } },
     connectionKeyFor: () => 'a'.repeat(64),
-    installation: { key: 'b'.repeat(64), resolve: async () => ({ connection: local, target }) },
+    installation: {
+      get key() { return hardwareDesktop?.installation.key ?? 'b'.repeat(64); },
+      resolve: async (...args) => hardwareDesktop?.installation.resolve?.(...args) ?? { connection: local, target },
+    },
     localBackend: { request: async (body, binding) => hardwareDesktop
       ? hardwareDesktop.request(body, binding) : operation(body, false) },
     enabled: true,
@@ -516,5 +522,62 @@ test('the WebSocket toolbar keeps the Turbo selection across reload and names th
     assert.deepEqual(pageErrors, []);
   } finally {
     localEngines = 'classic';
+  }
+});
+
+test('the local viewer follows the console both ways without replaying clicks or reloading', async t => {
+  const shots = await Promise.all(['#ef0000', '#00ef00'].map(background =>
+    sharp({ create: { width: 64, height: 64, channels: 3, background } }).jpeg().toBuffer()));
+  let active = 1;
+  const clicks = [];
+  const display = { id: 'screen', primary: true, x: 0, y: 0, width: 64, height: 64 };
+  const worker = {
+    epoch: 0,
+    async probe() { return { session_id: active, user_sid: 'user-' + active, is_system: true }; },
+    async start() { this.epoch++; this.alive = true; },
+    isAlive() { return this.alive; },
+    async close() { this.alive = false; },
+    async invoke(selection, operation, args, actor, id) {
+      const session = selection.session_id;
+      if (operation === 'desktop_info') return { displays: [display], engine_modes: ['classic'] };
+      if (operation === 'desktop_control') return { controlling: args.mode !== 'release', lease_id: args.lease_id };
+      if (operation === 'desktop_frame') return {
+        meta: { frame_id: 'frame-' + session, view_revision: 'rev', age_ms: 0, width: 64, height: 64, next_poll_ms: 50 },
+        jpeg: shots[session - 1].toString('base64'),
+      };
+      if (operation === 'desktop_input') {
+        if (args.event.kind === 'down') clicks.push({ id, session, frame: args.event.frame_id });
+        if (args.event.kind === 'up') {
+          active = 3 - active;
+          this.alive = false; // The old worker exits before the next periodic probe.
+        }
+        return { seq: args.event.seq, injected: true };
+      }
+      return {};
+    },
+  };
+  const state = mkdtempSync(join(tmpdir(), 'wb-desktop-switch-'));
+  const installation = new StandaloneDesktopInstallation({ worker, platform: 'win32', env: { HASHI_WORKBENCH_STATE_DIR: state } });
+  hardwareDesktop = new StandaloneDesktopService({ installation, worker });
+  try {
+    const { page, pageErrors } = await openPage(t, '?live');
+    const picture = page.locator('.vd-surface.is-controlling .vd-image-wrap');
+    const expectScreen = channel => page.waitForFunction(index => {
+      const shown = document.querySelector('.vd-surface.is-controlling canvas');
+      return shown?.getContext('2d').getImageData(8, 8, 1, 1).data[index] > 200;
+    }, channel, { timeout: 6000 });
+    await expectScreen(0);
+    await picture.click();
+    await expectScreen(1);
+    await picture.click();
+    await expectScreen(0);
+    assert.deepEqual(clicks.map(c => [c.session, c.frame]), [[1, 'frame-1'], [2, 'frame-2']]);
+    assert.notEqual(clicks[0].id, clicks[1].id);
+    assert.deepEqual(pageErrors, []);
+    await page.close();
+  } finally {
+    await hardwareDesktop.reset();
+    hardwareDesktop = null;
+    rmSync(state, { recursive: true, force: true });
   }
 });

@@ -124,8 +124,12 @@ export function createRemoteDesktopApi({
     if (!response.ok || !body.ok) throw Object.assign(new Error(code || 'desktop_unavailable'), {
       status:response.status,layer:body.layer,reason:body.reason,retryable:body.retryable === true,
       failureDetail:operationFailureDetails(body) });
-    if (body.connection_key) key = body.connection_key;
-    if (body.connection_id) targetConnection = body.connection_id;
+    // Only discovery selects a binding. A late response from an old
+    // session (including its release/close) can still echo the old key.
+    if (operation === 'targets') {
+      if (body.connection_key) key = body.connection_key;
+      if (body.connection_id) targetConnection = body.connection_id;
+    }
     return body;
     } catch (error) {
       if (error.message?.startsWith('desktop_')) throw error;
