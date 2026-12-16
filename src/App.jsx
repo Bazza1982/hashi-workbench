@@ -33,7 +33,7 @@ import ControlPanel from './features/control-panel/ControlPanel.jsx';
 import { RosterControls } from './features/roster/RosterSections.jsx';
 import MobileNavigation from './features/mobile-workbench/MobileNavigation.jsx'; import { useMobileWorkbench } from './features/mobile-workbench/useMobileWorkbench.js';
 import { layoutMobileTab, mobileChatBackRoute } from './features/mobile-workbench/mobileLayoutPolicy.js'; import { getMobileWorkbenchText } from './features/mobile-workbench/mobileWorkbenchText.js';
-import { useAdaptiveWorkbenchNavigation } from './features/mobile-workbench/useAdaptiveWorkbenchNavigation.js';
+import { readingDockNavigation, useAdaptiveWorkbenchNavigation } from './features/mobile-workbench/useAdaptiveWorkbenchNavigation.js';
 import { useWorkbenchExperience } from './features/ui-experience/useWorkbenchExperience.jsx';
 import { useOfflineRead } from './features/offline-read/useOfflineRead.js'; import OfflineReadBanner from './features/offline-read/OfflineReadBanner.jsx';
 import { offlineDisplayConnectionScope } from './features/offline-read/offlineReadPolicy.js';
@@ -553,7 +553,8 @@ export default function App() {
         connectionId={displayConnectionId} connectionScope={displayScope} onOpenSetup={openServiceSetup} />
       <GlobalLiveCallDock liveCall={translationCall} agents={displayAgents} language={language} hidden={phoneCall.activeCall}
         connectionId={displayConnectionId} connectionScope={displayScope} onOpenSetup={openServiceSetup} />
-      <ReadingDock connectionId={displayConnectionId} ui={ui} language={language} activeAgentId={displayActiveAgentId} onOpenAgent={openChat} />
+      <ReadingDock connectionId={displayConnectionId} ui={ui} language={language} activeAgentId={displayActiveAgentId}
+        {...readingDockNavigation({ renderedView, mobile, mobilePage, openChat, blackboardEntry, exitBlackboard, setLayout })} />
       {renderedView !== 'simple' && renderedView !== 'minato' ? <OperationalFooter messages={footerMessages} /> : null}
       {renderedView !== 'simple' && adaptive && (regular || !(route.tab === 'chats' && route.agentId)) ? (
         <MobileNavigation mode={layoutMode} route={route} onNavigate={navigate} text={mobileText} />

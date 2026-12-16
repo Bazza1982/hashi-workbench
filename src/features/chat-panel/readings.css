@@ -3,23 +3,29 @@
 .reading-card.is-voice-line { inline-size:min(100%,21rem);padding:0;border:0;background:transparent }
 .reading-actions button { min-height:44px }
 .reading-notice { font-size:.83rem;overflow-wrap:anywhere }
-.reading-fallback { position:absolute;inline-size:0;block-size:0 }
+.reading-fallback {
+  position:fixed;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px)
+    env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
+  z-index:calc(var(--ui-z-index-sticky,100) + 1);pointer-events:none;
+}
+body:has(> .vd-page-fullscreen-shell) .app > .reading-fallback { z-index:calc(var(--ui-z-index-critical) + 1) }
 .reading-dock[hidden] { display:none }
 .reading-dock.is-compact:not([hidden]) {
-  position:fixed;z-index:45;inset-inline:10px;bottom:max(var(--reading-clearance,0px),calc(12px + env(safe-area-inset-bottom,0px)));
-  margin:auto;max-inline-size:410px;box-sizing:border-box;display:flex;align-items:center;
+  position:fixed;inset:auto;margin:0;pointer-events:auto;box-sizing:border-box;display:flex;align-items:center;
   gap:4px;padding:2px 5px;border-radius:26px;border:1px solid var(--ui-border-subtle);
   background:var(--ui-surface-panel);color:var(--ui-text-primary);box-shadow:0 4px 18px #0002;
 }
-.app:is(.is-mobile,[data-layout="compact"]) .reading-dock.is-compact {
-  bottom:max(var(--reading-clearance,0px),calc(76px + env(safe-area-inset-bottom,0px)));
+.reading-dock.is-compact > .reading-grip {
+  display:grid;place-items:center;flex:none;cursor:grab;touch-action:none;user-select:none;
+  color:var(--ui-text-secondary);
 }
+.reading-dock.is-compact > .reading-grip:active { cursor:grabbing }
 .reading-dock > button {
   color:inherit;background:transparent;border:none;padding:0 4px;min-height:44px;
   min-width:36px;cursor:pointer;font-size:1.2rem;
 }
 .reading-dock > .reading-return {
-  min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem;
+  min-width:34px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem;
 }
 .reading-return span { display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
 .reading-mini-slot { flex:0 1 200px;min-width:0;max-width:65% }

@@ -1,6 +1,19 @@
 import { useEffect } from 'react';
 import { requestCanvasNavigation } from '../canvas-mode/canvasPolicy.js';
+import { applyLayoutSwitch } from '../blackboard/blackboardNavigation.js';
 import { mobileView } from './mobileLayoutPolicy.js';
+
+export function readingDockNavigation({ renderedView, mobile, mobilePage, openChat, blackboardEntry, exitBlackboard, setLayout }) {
+  return {
+    outsideChat: renderedView !== 'telegram' || (mobile && mobilePage !== 'chat'),
+    onOpenAgent(agentId) {
+      if (renderedView === 'blackboard' || renderedView === 'supervision') {
+        applyLayoutSwitch({ entry: blackboardEntry, exit: exitBlackboard, setLayout, next: 'telegram' });
+      }
+      openChat(agentId);
+    },
+  };
+}
 
 export function useAdaptiveWorkbenchNavigation({
   adaptive, route, navigate, layout, setLayout, telegramActiveId, setTelegramActiveId, agents,
