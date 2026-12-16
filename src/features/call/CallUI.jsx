@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import AgentAvatar from '../agent-avatar/AgentAvatar.jsx';
 import { PhoneIcon, CameraIcon, LiveCallControls } from '../live-call/LiveCallUI.jsx';
 import { useLiveCallWindow } from '../live-call/useLiveCallWindow.js';
@@ -86,8 +86,9 @@ function buildCaptionItems(call) {
   return items.slice(-40);
 }
 
-export default function CallDock({call,language='en',connectionScope='',onOpenSetup=null}) {
+export default function CallDock({call,language='en',connectionScope='',onOpenSetup=null,slowWaitMs=8000}) {
   const t=getCallText(language),video=useRef(null),captionsRef=useRef(null);
+  const [slowWait,setSlowWait]=useState(false);
   // Auto-follow pauses while the user scrolls up to read older captions, and
   // resumes once they return near the bottom, a new turn begins, or a new call starts.
   const autoScrollRef=useRef(true);
@@ -136,6 +137,14 @@ export default function CallDock({call,language='en',connectionScope='',onOpenSe
     }
     lastScrollTopRef.current=top;
   };
+  const waiting=['transcribing','observing','submitting','thinking'].includes(call.turn?.phase);
+  const waitingForReply=Boolean(call.enabled && call.visible && call.stage!=='idle' && !call.error && (waiting || ['connecting','transcribing','observing','submitting','thinking','preparing'].includes(call.stage)));
+  useEffect(()=>{
+    setSlowWait(false);
+    if(!waitingForReply || !(slowWaitMs>0))return undefined;
+    const timer=globalThis.setTimeout(()=>setSlowWait(true),slowWaitMs);
+    return()=>globalThis.clearTimeout(timer);
+  },[waitingForReply,call.callId,currentTurnId,slowWaitMs]);
   const name=call.agent?.displayName || call.agent?.display_name || call.agent?.name || call.scope?.agent_id || '';
   if(!call.enabled || !call.visible || call.stage==='idle')return null;
   if(!call.active && call.stage!=='ended' && call.stage!=='connecting' && !call.error)return null;
@@ -147,7 +156,6 @@ export default function CallDock({call,language='en',connectionScope='',onOpenSe
     call.video && cameraState==='delayed'?t.cameraDelayedOverlay:
     call.video && cameraState==='unavailable'?t.cameraUnavailableOverlay:'';
   const toggle=()=>{call.minimize?.();callWindow.toggle();};
-  const waiting=['transcribing','observing','submitting','thinking'].includes(call.turn?.phase);
   const showStop=call.stage==='speaking';
   const showListen=call.stage==='paused' && call.active && !call.muted && !waiting;
   const showRetry=call.canRetrySpeech && call.stage==='paused';
@@ -159,7 +167,7 @@ export default function CallDock({call,language='en',connectionScope='',onOpenSe
   const hasContextAction=showStop || showListen || showRetry || (showConfigure && Boolean(handleConfigure));
   const captionLabels={speaking:t.captionSpeaking,queued:t.captionQueued,spoken:t.captionSpoken,user:t.captionYou};
   return <aside className="live-call-global-owner" data-call-window="true" style={callWindow.style}>
-    <article ref={callWindow.panelRef} className={`live-call-card call-dock${callWindow.collapsed?' is-collapsed is-minimized':''}${callWindow.mobile?' is-mobile-window':''}${callWindow.short?' is-short-window':''}${call.video?' is-video':''}${call.error || call.cameraOffPending || ttsDegraded || externalOutput?' has-notice':''}`}
+    <article ref={callWindow.panelRef} className={`live-call-card call-dock${callWindow.collapsed?' is-collapsed is-minimized':''}${callWindow.mobile?' is-mobile-window':''}${callWindow.short?' is-short-window':''}${call.video?' is-video':''}${call.error || call.cameraOffPending || ttsDegraded || externalOutput || slowWait?' has-notice':''}`}
       data-call-panel="true" tabIndex={-1} role="region" aria-label={t.open}>
       <header className="live-call-heading">
         <button type="button" className="live-call-drag-handle" data-ui-variant="quiet" {...callWindow.dragHandle} title={name}>
@@ -200,7 +208,8 @@ export default function CallDock({call,language='en',connectionScope='',onOpenSe
         {showRetry?<button onClick={()=>void call.retrySpeech()}>{t.retry}</button>:null}
         {showConfigure && handleConfigure?<button type="button" data-testid="call-open-setup" onClick={handleConfigure}>{t.configure}</button>:null}
       </div>:null}
-      {call.error || call.cameraOffPending || ttsDegraded || externalOutput?<div className="call-notices live-call-expanded-content">
+      {call.error || call.cameraOffPending || ttsDegraded || externalOutput || slowWait?<div className="call-notices live-call-expanded-content">
+        {slowWait?<p className="call-notice" role="status">{t.slowWaitNotice}</p>:null}
         {externalOutput?<p className="call-notice" role="status">{t.externalOutputNotice}</p>:null}
         {call.error?<p className="call-notice" role="alert">{operationFailureMessage(call.errorDetail) || (call.error==='call_camera_permission_denied'?t.cameraPermissionDenied:
           call.error==='call_camera_unavailable'?t.cameraUnavailableNotice:

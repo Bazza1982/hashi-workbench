@@ -127,3 +127,53 @@ test('Call setup modal replaces generic upstream status error when read-only /ca
   assert.ok(!text.includes('未能修改'), 'must not say settings could not be modified on read-only open');
   assert.ok(!text.includes('call_voice_unavailable'), 'must not expose raw error code');
 });
+
+test('Call setup modal explains disabled Start when route is not ready and Reload settings triggers onChanged', async (t) => {
+  const fetchImpl = async (url) => {
+    if (String(url).includes('/api/media-services/operation')) {
+      return jsonResponse(200, {
+        ok: true,
+        entrypoint: 'call',
+        revision: 'rev-1',
+        configured: true,
+        services: [{ id: 'stt', label: 'Whisper', kind: 'stt' }],
+        connection_key: 'ck-1',
+      });
+    }
+    return jsonResponse(200, { ok: true, messages: [] });
+  };
+  let changedCount = 0;
+  const { root } = setupDom(t, fetchImpl);
+  await act(async () => {
+    root.render(React.createElement(ServiceSetup, {
+      scope: SCOPE,
+      entrypoint: 'call',
+      language: 'zh-CN',
+      canStart: false,
+      availabilityState: { status: 'verified' },
+      onChanged: () => { changedCount += 1; },
+    }));
+  });
+  const text = document.body.textContent || '';
+  assert.ok(text.includes(serviceSetupText('zh-CN').callRouteNotReady),
+    'shows clear hint explaining why Start is disabled when route is not ready');
+
+  const reloadBtn = [...document.querySelectorAll('button')].find(b => b.textContent === serviceSetupText('zh-CN').refresh);
+  assert.ok(reloadBtn, 'Reload settings button is rendered');
+  await act(async () => { reloadBtn.click(); });
+  assert.equal(changedCount, 1, 'clicking Reload settings notifies parent to re-probe route');
+
+  // Once canStart recovers to true, the route-not-ready hint disappears.
+  await act(async () => {
+    root.render(React.createElement(ServiceSetup, {
+      scope: SCOPE,
+      entrypoint: 'call',
+      language: 'zh-CN',
+      canStart: true,
+      availabilityState: { status: 'verified' },
+      onChanged: () => { changedCount += 1; },
+    }));
+  });
+  assert.ok(!(document.body.textContent || '').includes(serviceSetupText('zh-CN').callRouteNotReady),
+    'route-not-ready hint clears once canStart becomes true');
+});
