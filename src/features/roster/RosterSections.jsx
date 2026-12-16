@@ -39,7 +39,7 @@ export function RosterControls({ roster, agents, language, buttonLabel, disabled
     {hideTrigger ? null : <button type="button" data-ui-variant="secondary" disabled={disabled || roster.status !== 'ready' || roster.saving}
       onClick={() => setOpen(true)}>{buttonLabel || text.manage}</button>}
     {message ? <><small role="status">{message}</small><button type="button" disabled={roster.saving || roster.status === 'unsupported'} onClick={() => void roster.refresh()}>{text.retry}</button></> : null}
-    {open && roster.layout ? <RosterEditor key={`${roster.key}:${roster.source || ''}`} roster={roster} members={members} language={language}
+    {open && roster.layout ? <RosterEditor inline={hideTrigger} key={`${roster.key}:${roster.source || ''}`} roster={roster} members={members} language={language}
       presence={presence} onClose={() => setOpen(false)} /> : null}
   </div>;
 }

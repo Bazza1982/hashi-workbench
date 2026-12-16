@@ -129,6 +129,20 @@ test('the desktop shell keeps these cards out of the settings page', async () =>
   await page.context().close();
 });
 
+test('phone Control Panel drill-down keeps the application routes reachable', async () => {
+  const page = await open({ width: 390, height: 844 });
+  try {
+    for (const [index, destination] of ['chats', 'canvas', 'console', 'settings'].entries()) {
+      await page.evaluate(() => { window.location.hash = '#wb/workspace'; });
+      await page.getByTestId('control-panel-menu-agents').tap();
+      await page.getByTestId('control-panel-back').waitFor();
+      await page.locator('.mobile-bottom-nav button').nth(index).tap();
+      await page.waitForFunction(tab => location.hash === '#wb/' + tab, destination);
+      await page.locator('.control-panel').waitFor({ state: 'detached' });
+    }
+  } finally { await page.context().close(); }
+});
+
 test.after(async () => {
   await browser.close();
   server.close();

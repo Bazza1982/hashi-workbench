@@ -88,7 +88,7 @@ export function deleteRosterGroup(layout, id) {
 }
 export function moveRosterGroups(layout, id, delta) {
   return edit(layout, next => { const from = next.groups.findIndex(group => group.id === id); const to = from + delta;
-    if (from < 0 || ![-1, 1].includes(delta) || to < 0 || to >= next.groups.length) return;
+    if (from < 0 || !Number.isInteger(delta) || to < 0 || to >= next.groups.length) return;
     next.groups.splice(to, 0, next.groups.splice(from, 1)[0]); });
 }
 function bucket(layout, id) {
@@ -97,7 +97,7 @@ function bucket(layout, id) {
   if (!group) throw new RosterError('roster_group_missing', 'Group no longer exists.');
   return group.member_ids;
 }
-export function moveRosterMembers(layout, memberIds, targetId) {
+export function moveRosterMembers(layout, memberIds, targetId, { anchorId, after = false } = {}) {
   return edit(layout, next => {
     const selected = new Set(memberIds);
     const ordered = [...next.groups.flatMap(group => group.member_ids), ...next.ungrouped_member_ids].filter(id => selected.has(id));
@@ -105,7 +105,10 @@ export function moveRosterMembers(layout, memberIds, targetId) {
     bucket(next, targetId); // validate before removing anything
     for (const group of next.groups) group.member_ids = group.member_ids.filter(id => !selected.has(id));
     next.ungrouped_member_ids = next.ungrouped_member_ids.filter(id => !selected.has(id));
-    bucket(next, targetId).push(...ordered);
+    const target = bucket(next, targetId);
+    const index = anchorId == null ? target.length : target.indexOf(anchorId);
+    if (index < 0) throw new RosterError('roster_member_missing', 'The drop target is not in the editing snapshot.');
+    target.splice(index + (after ? 1 : 0), 0, ...ordered);
   });
 }
 export function reorderRosterMember(layout, groupId, memberId, delta) {

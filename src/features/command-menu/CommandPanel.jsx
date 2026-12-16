@@ -39,6 +39,8 @@ export default function CommandPanel({
   const [model, setModel] = useState(null);
   const [reason, setReason] = useState('');
   const [search, setSearch] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [previewKey, setPreviewKey] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [pending, setPending] = useState(false);
   const [confirm, setConfirm] = useState(null);
@@ -54,6 +56,7 @@ export default function CommandPanel({
     if (!open) {
       boundRef.current = { open: false, connectionId: '' };
       setStatus('idle'); setModel(null); setSearch(''); setNotice({ tone: '', text: '' });
+      setCategoryId(''); setPreviewKey('');
       setConfirm(null); setInput(null); setInputText(''); setReceipt([]);
       return undefined;
     }
@@ -63,6 +66,7 @@ export default function CommandPanel({
     // survive a switch. A retry on the same connection keeps the search term.
     if (!boundRef.current.open || boundRef.current.connectionId !== connectionId) {
       setModel(null); setSearch(''); setNotice({ tone: '', text: '' });
+      setCategoryId(''); setPreviewKey('');
       setConfirm(null); setInput(null); setInputText(''); setReceipt([]);
     }
     boundRef.current = { open: true, connectionId };
@@ -120,6 +124,9 @@ export default function CommandPanel({
     if (!model?.quick?.length || search) return [];
     return model.quick;
   }, [model, search]);
+  const shown = embedded && categoryId ? categories.filter(item => item.id === categoryId) : categories;
+  const preview = embedded && previewKey ? shown.flatMap(category => category.actions)
+    .find(action => action.key === previewKey) : null;
 
   const run = useCallback(async (command) => {
     if (typeof onRun !== 'function') return;
@@ -167,6 +174,11 @@ export default function CommandPanel({
     }
     if (action.danger) { setConfirm({ action, command: action.command }); return; }
     void run(action.command);
+  };
+
+  const selectAction = (action, opener) => {
+    if (embedded) setPreviewKey(action.key);
+    else choose(action, opener);
   };
 
   if (!open) return null;
@@ -244,32 +256,56 @@ export default function CommandPanel({
     : <>
       <input type="search" className="command-panel-search" value={search}
         placeholder={text.commandPanelSearch} aria-label={text.commandPanelSearch}
-        onChange={(event) => setSearch(event.target.value)} />
-      <div className="command-panel-scroll">
-        {quick.length ? <section className="command-panel-section">
+        onChange={(event) => { setSearch(event.target.value); setCategoryId(''); setPreviewKey(''); }} />
+      {embedded && categories.length > 1 ? <div className="command-categories">
+        {[{ id: '', label: text.commandPanelAll }, ...categories].map(item => (
+          <button type="button" key={item.id} data-ui-variant="quiet" aria-pressed={item.id === categoryId}
+            onClick={() => { setCategoryId(item.id); setPreviewKey(''); }}>{item.label}</button>
+        ))}
+      </div> : null}
+      <div className={embedded ? 'command-workspace' : 'command-contents'}>
+      <div className="command-panel-scroll" key={categoryId}>
+        {quick.length && !categoryId ? <section className="command-panel-section">
           <h3>{text.commandPanelQuick}</h3>
           <div className="command-panel-quick">
             {quick.map((action) => <button key={`quick-${action.key}`} type="button"
               data-ui-variant="secondary" disabled={pending}
-              onClick={(event) => choose(action, event.currentTarget)}>
+              aria-pressed={embedded ? action.key === previewKey : undefined}
+              onClick={(event) => selectAction(action, event.currentTarget)}>
               <span>{action.label}</span>
               {action.danger ? <span className="command-panel-badge">{text.commandPanelDanger}</span> : null}
             </button>)}
           </div>
         </section> : null}
-        {categories.map((category) => <section className="command-panel-section" key={category.id}>
+        {shown.map((category) => <section className="command-panel-section" key={category.id}>
           {category.label ? <h3>{category.label}</h3> : null}
           <div className="command-panel-grid">
             {category.actions.map((action) => <button key={action.key} type="button"
               className={action.danger ? 'is-danger' : undefined} disabled={pending}
               data-ui-variant="quiet" title={action.command}
-              onClick={(event) => choose(action, event.currentTarget)}>
+              aria-pressed={embedded ? action.key === previewKey : undefined}
+              onClick={(event) => selectAction(action, event.currentTarget)}>
               <span className="command-panel-action-label">{action.label}</span>
+              {embedded && action.danger ? <span className="command-panel-badge">{text.commandPanelDanger}</span> : null}
               <code>{action.command}</code>
             </button>)}
           </div>
         </section>)}
         {!categories.length ? <p role="status">{search ? text.commandPanelEmpty : text.commandPanelEmptyScope}</p> : null}
+      </div>
+      {embedded ? <aside className="command-preview">
+        {preview ? <>
+          <div>
+            <strong>{preview.label}</strong>
+            {preview.danger ? <span className="command-panel-badge">{text.commandPanelDanger}</span> : null}
+            <code>{preview.command}</code>
+            <small>{scopeLabel || scopeText}</small>
+            {preview.description && preview.description !== preview.label ? <p>{preview.description}</p> : null}
+          </div>
+          <button type="button" disabled={pending} data-ui-variant={preview.danger ? 'danger' : 'primary'}
+            onClick={(event) => choose(preview, event.currentTarget)}>{text.commandPanelExecute}</button>
+        </> : <small>{text.commandPanelPreview}</small>}
+      </aside> : null}
       </div>
     </>;
 

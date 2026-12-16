@@ -622,3 +622,103 @@
 .control-panel-menu .control-panel-nav-row { min-height:var(--ui-target-size-preferred); }
 .control-panel-groups { display:flex; flex-direction:column; gap:var(--ui-space-2); min-width:0; min-height:0; overflow:auto; }
 .control-panel-surface { display:flex; flex-direction:column; gap:var(--ui-space-3); min-width:0; min-height:0; overflow:auto; }
+
+/* One directory, with an inspector when the shell has space for it. */
+.cp-directory {
+  display:flex; gap:var(--ui-space-4); flex:1; min-height:0; min-width:0;
+}
+.cp-directory-list {
+  container-type:inline-size; display:flex; flex:1; flex-direction:column;
+  gap:var(--ui-space-3); min-height:0; min-width:0;
+}
+.cp-heading { display:flex; flex-wrap:wrap; align-items:center; gap:var(--ui-space-2); }
+.cp-heading h2 { margin:0; font-size:var(--ui-font-size-section-title); }
+.cp-heading small { color:var(--ui-text-secondary); font-size:var(--ui-font-size-metadata); }
+.cp-heading > button:first-of-type { margin-inline-start:auto; }
+.cp-group-filter { max-width:27%; min-width:0; }
+.control-panel-filter-bar .cp-view button { display:grid; place-items:center; padding:var(--ui-space-2); }
+.control-panel-filter-options .control-panel-inactive-preference { grid-column:1/-1; }
+.control-panel-filter-options { max-height:35dvh; overflow:auto; }
+.cp-inspector { display:none; }
+.control-panel-identity { min-width:0; overflow-wrap:anywhere; }
+.control-panel-identity-hero > div { min-width:0; }
+.control-panel-identity dl div { grid-template-columns:minmax(0,2fr) minmax(0,3fr); }
+.control-panel-identity dd { text-align:end; }
+.control-panel-identity-actions button { flex:1 1 auto; }
+.control-panel-drawer .is-focused :is(.agent-registry-controls,.agent-registry-toolbar,.agent-registry-more) { display:none; }
+.control-panel-agent-card[aria-pressed="true"] { background:var(--ui-surface-selected); }
+.density-list .control-panel-agent-grid {
+  gap:0; background:var(--ui-surface-card); border:1px solid var(--ui-border-subtle);
+  border-radius:var(--ui-radius-card);
+}
+.density-list .control-panel-agent-card-shell + .control-panel-agent-card-shell { border-top:1px solid var(--ui-border-subtle); }
+.density-list .control-panel-agent-card {
+  grid-template-columns:auto minmax(0,1fr) 21% 22% minmax(70px,13%);
+  border:0; border-radius:var(--ui-radius-control); min-height:56px;
+  padding:var(--ui-space-2) var(--ui-space-3); box-shadow:none;
+}
+.density-list .control-panel-agent-card:hover { transform:none; background:var(--ui-surface-hover); }
+.density-list .control-panel-agent-card[aria-pressed="true"] { box-shadow:inset 3px 0 var(--ui-brand-primary); }
+.density-list .control-panel-agent-avatar .status-dot { display:none; }
+.cp-column,.cp-status { font-size:var(--ui-font-size-metadata); color:var(--ui-text-secondary); }
+.cp-column { text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+.cp-status { display:flex; gap:var(--ui-space-1); align-items:center; overflow-wrap:anywhere; }
+.cp-status .status-dot { flex:none; }
+@container (max-width:640px) {
+  .density-list .control-panel-agent-card { grid-template-columns:auto minmax(0,1fr) 25% auto; }
+  .cp-role { display:none; }
+}
+@container (max-width:480px) {
+  .density-list .control-panel-agent-card { grid-template-columns:auto minmax(0,1fr) auto; }
+  .cp-column { display:none; }
+  .control-panel-filter-bar { flex-wrap:wrap; }
+  .control-panel-filter-bar .control-panel-search { flex:1 1 100%; }
+  .cp-group-filter { flex:1; max-width:none; }
+  .cp-heading > small { display:none; }
+  .cp-heading button { padding-inline:8px; font-size:var(--ui-font-size-label); }
+  .cp-pick { flex-basis:36px; }
+}
+@media (min-width:1120px) {
+  .cp-inspector {
+    display:block; flex:0 0 clamp(270px,22vw,348px); min-width:0;
+    align-self:flex-start; max-height:100%; overflow:auto;
+    padding:var(--ui-space-4); border:1px solid var(--ui-border-subtle);
+    background:var(--ui-surface-card); border-radius:var(--ui-radius-card);
+  }
+  .cp-inspector .control-panel-identity-hero { flex-direction:column; text-align:center; }
+  .cp-inspector .control-panel-identity-hero p {
+    overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3;
+  }
+}
+.control-panel-mobile-body { flex:1; }
+.control-panel-mobile-surface .cp-directory { flex:1 0 auto; }
+.control-panel-mobile-surface .cp-directory-list { container-type:inline-size; }
+.control-panel-mobile-surface .control-panel-scroll { flex:1 0 auto; }
+.control-panel-mobile-surface .cp-inspector { display:none; }
+.control-panel-mobile-surface .control-panel-surface { flex-shrink:0; }
+.control-panel-surface > * { min-width:0; }
+
+/* One back control per depth. Keep the application tabs outside the scroller. */
+.mobile-workspace:has(.control-panel-back) > .mobile-page-heading { display:none; }
+.mobile-workspace .control-panel-heading:not(:has(.control-panel-back)) { display:none; }
+.control-panel .control-panel-agent-card-shell:has(.cp-pick) { display:flex; align-items:center; }
+.control-panel-agent-card-shell .cp-pick + button { flex:1; min-width:0; }
+.cp-pick { display:grid; place-items:center; flex:0 0 40px; align-self:stretch; cursor:pointer; }
+.cp-pick input { width:17px; height:17px; accent-color:var(--ui-brand-primary); }
+.control-panel .agent-registry.is-focused .agent-selector { grid-template-columns:auto minmax(0,1fr) auto; gap:10px; padding:12px; }
+.control-panel .agent-registry.is-focused .agent-registry-meta { display:flex; flex-wrap:wrap; }
+.control-panel .agent-registry.is-focused .agent-actions { grid-column:1/-1; display:grid; justify-self:stretch; gap:8px; }
+.control-panel .agent-registry.is-focused .agent-actions-menu {
+  position:static; width:auto; max-height:none; box-shadow:none; border:none;
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:8px;
+}
+.control-panel .agent-registry.is-focused .agent-actions-menu :is(.agent-actions-section-label,.agent-actions-divider,.agent-lifecycle-error) { grid-column:1/-1; }
+.control-panel .agent-registry.is-focused .agent-actions-menu button { min-height:44px; text-align:center; }
+@media (max-height:510px) {
+  .control-panel-mobile-body:has(.command-workspace), .control-panel-mobile-body:has(.roster-editor) { flex:none; min-height:450px; }
+}
+
+.control-panel .agent-registry.is-focused .agent-actions-menu button { width:100%; }
+.control-panel .agent-registry.is-focused .agent-actions-menu .agent-actions-divider { display:none; }
+.control-panel .agent-registry.is-focused .agent-registry-state { max-inline-size:10rem; overflow-wrap:anywhere; }
+.control-panel .control-panel-agent-drag-handle { touch-action:none; }

@@ -101,7 +101,7 @@ test('a desktop puts the grouped navigation rail beside the Agent cards', async 
     const workspaces = [...rail.querySelectorAll('[data-testid="control-panel-nav-group-workspace"] .control-panel-nav-row')]
       .map((row) => row.getAttribute('data-testid'));
     assert.deepEqual(workspaces, [
-      'control-panel-nav-agents', 'control-panel-nav-groups', 'control-panel-nav-manage', 'control-panel-nav-commands',
+      'control-panel-nav-agents', 'control-panel-nav-groups', 'control-panel-nav-commands',
     ]);
     const preferences = [...rail.querySelectorAll('[data-testid="control-panel-nav-group-preferences"] .control-panel-nav-row')]
       .map((row) => row.getAttribute('data-testid'));
@@ -150,7 +150,7 @@ test('a phone shows the same grouped rows as a drill-down list with chevrons', a
     assert.ok(view.byTestId('control-panel-mobile-menu'), 'the phone starts on the menu');
     assert.ok(view.byTestId('control-panel-nav-group-workspace'));
     assert.ok(view.byTestId('control-panel-nav-group-preferences'));
-    assert.equal(view.document.querySelectorAll('.control-panel-nav-chevron').length, 7);
+    assert.equal(view.document.querySelectorAll('.control-panel-nav-chevron').length, 6);
     assert.equal(view.document.querySelectorAll('.control-panel-nav-row small').length, 0);
     assert.equal(view.byTestId('control-panel-menu-refresh'), null);
     await view.click(view.byTestId('control-panel-menu-groups'));

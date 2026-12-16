@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   DndContext,
   KeyboardSensor,
@@ -13,10 +13,13 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 
 import { announcementText } from '../announcements/announcementText.js';
+import { UNGROUPED_ID } from '../roster/rosterPolicy.js';
 import { getRosterText } from '../roster/rosterText.js';
 import AgentAvatar from '../agent-avatar/AgentAvatar.jsx';
 import { agentStatusTone, agentRegistryStatus } from '../agent-registry/agentRegistryPolicy.js';
-import { getAgentRegistryText } from '../agent-registry/agentRegistryText.js';
+import { formatAgentRegistryText, getAgentRegistryText } from '../agent-registry/agentRegistryText.js';
+import { isAgentActive } from '../workbench-runtime/runtimePolicy.js';
+import { creationBackendOptions } from '../chat-panel/modelCataloguePolicy.js';
 import {
   CONTROL_PANEL_ARRANGEMENTS,
   CONTROL_PANEL_DENSITIES,
@@ -37,8 +40,8 @@ const SORT_KEY = 'workbench-control-panel-sort';
 const CONTROL_PANEL_SORTS = new Set(['status', 'name', 'recent']);
 
 function initialDensity() {
-  try { return normalizeControlPanelDensity(localStorage.getItem(DENSITY_KEY)); }
-  catch { return 'compact'; }
+  try { return normalizeControlPanelDensity(localStorage.getItem(DENSITY_KEY) || 'list'); }
+  catch { return 'list'; }
 }
 
 function initialArrangement() {
@@ -63,6 +66,14 @@ function relativeTime(value, language) {
   return new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric' }).format(new Date(value));
 }
 
+const inspectorQuery = '(min-width: 1120px)';
+function watchInspector(onChange) {
+  const query = globalThis.matchMedia?.(inspectorQuery);
+  query?.addEventListener?.('change', onChange);
+  return () => query?.removeEventListener?.('change', onChange);
+}
+const hasInspectorSpace = () => Boolean(globalThis.matchMedia?.(inspectorQuery).matches);
+
 function ControlPanelDrawer({ title, text, onClose, children }) {
   useEffect(() => {
     const close = (event) => { if (event.key === 'Escape') onClose(); };
@@ -83,13 +94,13 @@ function ControlPanelDrawer({ title, text, onClose, children }) {
 }
 
 function AgentCard({
-  agent, connectionId, connectionScope, density, groupLabel, internetReachable = true, language, state, statusText, text, unread, onDetails,
+  agent, connectionId, connectionScope, density, groupLabel, internetReachable = true, language, state, statusText, text, unread, onDetails, currentId,
 }) {
   const status = agentRegistryStatus(agent, { internetReachable });
   const preview = controlPanelPreview(state);
   const name = agent.displayName || agent.display_name || agent.name || agent.id;
   return <button type="button" className="control-panel-agent-card" data-agent-id={agent.id}
-    data-status={status} onClick={() => onDetails(agent)}>
+    aria-pressed={currentId === agent.id} data-status={status} onClick={() => onDetails(agent)}>
     <span className="control-panel-agent-avatar">
       <AgentAvatar agent={agent} connectionId={connectionId} connectionScope={connectionScope}
         fallbackLabel={name} />
@@ -101,21 +112,27 @@ function AgentCard({
         {unread?.badge ? <span className="control-panel-unread"
           aria-label={unread.badge + ' ' + text.unread}>{unread.badge}</span> : null}
       </span>
-      {groupLabel ? <span className="control-panel-agent-group" dir="auto">{groupLabel}</span> : null}
+      {density !== 'list' && groupLabel ? <span className="control-panel-agent-group" dir="auto">{groupLabel}</span> : null}
       <span className="control-panel-agent-meta" dir="auto">
-        {(agent.role || agent.id) + ' · ' + (agent.activeBackend || agent.engine || text.backend)}
+        {density === 'list' ? [agent.id, groupLabel].filter(Boolean).join(' · ')
+          : (agent.role || agent.id) + ' · ' + (agent.activeBackend || agent.engine || text.backend)}
       </span>
-      {density !== 'compact' ? <span className="control-panel-agent-preview" dir="auto">
+      {density === 'standard' ? <span className="control-panel-agent-preview" dir="auto">
         {preview.text || text.noPreview}
       </span> : null}
     </span>
-    {density !== 'compact' && preview.time ? <time className="control-panel-agent-time"
+    {density === 'list' ? <>
+      <span className="cp-column cp-role" dir="auto">{agent.role || '—'}</span>
+      <span className="cp-column" dir="auto">{agent.activeBackend || agent.engine || '—'}</span>
+      <span className="cp-status"><i className={'status-dot ' + agentStatusTone(agent, status)} />{statusText[status]}</span>
+    </> : null}
+    {density === 'standard' && preview.time ? <time className="control-panel-agent-time"
       dateTime={new Date(preview.time).toISOString()}>{relativeTime(preview.time, language)}</time> : null}
   </button>;
 }
 
 function DraggableAgentCard({
-  agent, dragEnabled, dragDisabled, groupLabel, text, ...cardProps
+  agent, dragEnabled, dragDisabled, groupLabel, text, selected, onSelectionChange, ...cardProps
 }) {
   const {
     attributes, listeners, setNodeRef, transform, isDragging,
@@ -129,6 +146,11 @@ function DraggableAgentCard({
     className={'control-panel-agent-card-shell' + (isDragging ? ' is-dragging' : '')}
     data-agent-shell-id={agent.id}
     style={{ transform: CSS.Translate.toString(transform) }}>
+    {cardProps.density === 'list' && onSelectionChange && !dragEnabled ? <label className="cp-pick">
+      <input type="checkbox" checked={selected.includes(agent.id)} disabled={!isAgentActive(agent)}
+        aria-label={formatAgentRegistryText(cardProps.statusText.select, { name })}
+        onChange={event => onSelectionChange(agent.id, event.target.checked)} />
+    </label> : null}
     <AgentCard agent={agent} groupLabel={groupLabel} text={text} {...cardProps} />
     {dragEnabled ? <button type="button" className="control-panel-agent-drag-handle"
       disabled={dragDisabled} aria-label={`${text.dragAgent}: ${name}`}
@@ -175,7 +197,6 @@ const NAV_ICON_PROPS = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentCol
 const NAV_ICONS = {
   agents: <svg {...NAV_ICON_PROPS}><circle cx="9" cy="8" r="3" /><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5" /><path d="M16 6.5a3 3 0 0 1 0 5.6" /><path d="M17.5 19c0-2.4-1-4.2-2.5-5" /></svg>,
   groups: <svg {...NAV_ICON_PROPS}><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" /></svg>,
-  manage: <svg {...NAV_ICON_PROPS}><path d="M4 7h10M4 12h10M4 17h6" /><circle cx="18" cy="8" r="2" /><path d="M15.5 17c0-1.4 1.1-2.5 2.5-2.5s2.5 1.1 2.5 2.5" /></svg>,
   commands: <svg {...NAV_ICON_PROPS}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 9l3 3-3 3M12.5 15H17" /></svg>,
   system: <svg {...NAV_ICON_PROPS}><circle cx="12" cy="12" r="3" /><path d="M12 3v2.2M12 18.8V21M4.9 6.4l1.6 1.6M17.5 16l1.6 1.6M3 12h2.2M18.8 12H21M4.9 17.6l1.6-1.6M17.5 8l1.6-1.6" /></svg>,
   profile: <svg {...NAV_ICON_PROPS}><circle cx="12" cy="8.5" r="3.5" /><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6" /></svg>,
@@ -196,6 +217,7 @@ export default function ControlPanel({
   roster,
   readOnly = false,
   mobile = false,
+  selected = [], onSelectionChange, creationCatalogue,
   renderAgentRegistry,
   renderUserProfile,
   renderSystemSettings,
@@ -249,12 +271,13 @@ export default function ControlPanel({
         }),
     [filtered, activeLayout, text.ungrouped, arrangement, adjustingGroups],
   );
-  const groupLabels = useMemo(
-    () => arrangement === 'sorted'
-      ? controlPanelGroupLabels(agents, activeLayout, text.ungrouped)
-      : null,
-    [agents, activeLayout, text.ungrouped, arrangement],
-  );
+  const groupLabels = useMemo(() => controlPanelGroupLabels(agents, activeLayout, text.ungrouped),
+    [agents, activeLayout, text.ungrouped]);
+  const [groupFilter, setGroupFilter] = useState('');
+  const filterGroups = activeLayout?.groups?.length ? [...activeLayout.groups, { id: UNGROUPED_ID, name: text.ungrouped }] : [];
+  const selectedGroup = filterGroups.some(group => group.id === groupFilter) ? groupFilter : '';
+  const visibleSections = arrangement === 'grouped' && !adjustingGroups && selectedGroup
+    ? sections.filter(s => s.id === selectedGroup) : sections;
   const dragDisabled = movePending || Boolean(roster?.saving);
   const canAdjustGroups = arrangement === 'grouped'
     && roster?.status === 'ready'
@@ -275,8 +298,10 @@ export default function ControlPanel({
   const rosterDraftable = roster?.status === 'ready'
     && Boolean(roster?.layout)
     && !readOnly;
-  const selectedAgent = drawer?.kind === 'identity'
-    ? agents.find((agent) => agent.id === drawer.agentId) : null;
+  const first = visibleSections.find(section => section.agents.length)?.agents[0];
+  const selectedAgent = visibleSections.flatMap(section => section.agents)
+    .find(agent => agent.id === drawer?.agentId) || first;
+  const canAdd = !readOnly && creationBackendOptions(creationCatalogue).length > 0;
   const selectedState = selectedAgent ? stateMap[selectedAgent.id] : null;
   const selectedPreview = controlPanelPreview(selectedState);
 
@@ -352,12 +377,11 @@ export default function ControlPanel({
     setDesktopSection('agents');
   };
   const activeSection = mobile ? mobileSection : desktopSection;
-  const groupCount = arrangement === 'grouped' ? sections.length : 0;
+  const groupCount = roster?.layout?.groups.length || 0;
   const navSections = [
     { id: 'workspace', label: text.navWorkspace, items: [
       { id: 'agents', label: text.agentsEntry, icon: 'agents' },
       renderRosterControls ? { id: 'groups', label: text.groups, icon: 'groups', badge: groupCount, disabled: !rosterEditable } : null,
-      { id: 'manage', label: text.manageAgents, icon: 'manage' },
       renderCommandPanel ? { id: 'commands', label: commandPanelLabel, icon: 'commands' } : null,
     ].filter(Boolean) },
     { id: 'preferences', label: text.navPreferences, items: [
@@ -389,9 +413,11 @@ export default function ControlPanel({
   ));
   const groupsPanel = renderRosterControls ? (
     <section className="control-panel-groups" data-testid="control-panel-groups" aria-label={text.groups}>
-      <h2 className="control-panel-section-heading">{text.groups}</h2>
       {renderRosterControls({ label: text.groups, disabled: !rosterEditable,
-        open: groupsOpen && rosterDraftable, onOpenChange: setGroupsOpen, hideTrigger: true })}
+        open: groupsOpen && rosterDraftable, onOpenChange: next => {
+          setGroupsOpen(next);
+          if (!next && !mobile) closeSection();
+        }, hideTrigger: groupsOpen && rosterDraftable })}
     </section>
   ) : null;
 
@@ -426,8 +452,10 @@ export default function ControlPanel({
       // generic "open the panel" request must not drop a drawer over that first
       // screen, where its backdrop would eat the menu taps.
       const namesAgent = Boolean(agentManagementRequest.agentId);
-      if (mobile && !namesAgent) {
-        setMobileSection('menu');
+      if (!namesAgent) {
+        setDrawer(null);
+        if (mobile) setMobileSection('menu');
+        else setDesktopSection('agents');
       } else {
         setDrawer({ kind: 'agents', add: false, nonce: Date.now(),
           agentId: agentManagementRequest.agentId, action: agentManagementRequest.action });
@@ -436,6 +464,44 @@ export default function ControlPanel({
     onAgentManagementRequestHandled?.();
   }, [agentManagementRequest, connectionId, connectionScope, readOnly, mobile, onAgentManagementRequestHandled]);
 
+  const identity = selectedAgent ? (
+      <div className="control-panel-identity">
+        <div className="control-panel-identity-hero">
+          <span className="control-panel-identity-avatar"><AgentAvatar agent={selectedAgent}
+            connectionId={connectionId} connectionScope={connectionScope}
+            fallbackLabel={selectedAgent.displayName || selectedAgent.id} /></span>
+          <div><h3 dir="auto">{selectedAgent.displayName || selectedAgent.name || selectedAgent.id}</h3>
+            <p dir="auto">{selectedPreview.text || text.noPreview}</p></div>
+        </div>
+        {selectedAgent.statusReason || selectedAgent.status_reason ? <p className="control-panel-notice">
+          {selectedAgent.statusReason || selectedAgent.status_reason}
+        </p> : null}
+        <dl>
+          <div><dt>{text.groups}</dt><dd>{groupLabels.get(selectedAgent.id) || text.ungrouped}</dd></div>
+          <div><dt>{text.identifier}</dt><dd dir="auto">{selectedAgent.id}</dd></div>
+          <div><dt>{text.role}</dt><dd dir="auto">{selectedAgent.role || '—'}</dd></div>
+          <div><dt>{text.backend}</dt><dd dir="auto">{selectedAgent.activeBackend || selectedAgent.engine || '—'}</dd></div>
+          <div><dt>{text.model}</dt><dd dir="auto">{selectedAgent.model || '—'}</dd></div>
+          <div><dt>{text.recent}</dt><dd>{selectedPreview.time ? relativeTime(selectedPreview.time, language) : '—'}</dd></div>
+        </dl>
+        {onSelectionChange && density !== 'list' ? <label className="control-panel-inactive-preference">
+          <input type="checkbox" checked={selected.includes(selectedAgent.id)} disabled={!isAgentActive(selectedAgent)}
+            onChange={event => onSelectionChange(selectedAgent.id, event.target.checked)} />
+          {formatAgentRegistryText(statusText.select, { name: selectedAgent.displayName || selectedAgent.id })}
+        </label> : null}
+        <div className="control-panel-identity-actions">
+          <button type="button" data-ui-variant="primary" onClick={() => {
+            closeDrawer(); onOpenChat?.(selectedAgent.id);
+          }}>{text.openChat}</button>
+          <button type="button" data-ui-variant="secondary"
+            onClick={() => setDrawer({ kind: 'agents', add: false, agentId: selectedAgent.id, nonce: Date.now() })}>{text.manage}</button>
+        </div>
+      </div>
+  ) : null;
+  const wide = useSyncExternalStore(watchInspector, hasInspectorSpace, () => false);
+  const docked = wide && !mobile && activeSection === 'agents';
+  const advancedFilter = status !== 'all' || arrangement !== 'grouped' || density === 'standard';
+
   return <main className={'control-panel density-' + density
     + (adjustingGroups ? ' is-adjusting-groups' : '')}
     data-testid="control-panel" data-arrangement={arrangement}>
@@ -443,8 +509,8 @@ export default function ControlPanel({
       {mobileSection !== 'menu' ? <button type="button" data-ui-variant="quiet"
         className="control-panel-back" data-testid="control-panel-back"
         onClick={() => { setDrawer(null); setMobileSection('menu'); }}>
-        <span aria-hidden="true">‹</span> {text.backToMenu}</button> : null}
-      <h1>{text.title}</h1>
+        <span aria-hidden="true">‹</span> {text.backToMenu} · {text.title}</button> : null}
+      {mobileSection === 'menu' ? <h1>{text.title}</h1> : null}
     </header> : null}
 
     {mobile && mobileSection === 'menu' ? <nav className="control-panel-menu"
@@ -452,28 +518,55 @@ export default function ControlPanel({
       {mobile ? null : <aside className="control-panel-nav"><div className="control-panel-nav-head"><h1>{text.title}</h1></div>{navGroups}</aside>}
       <div className={mobile ? 'control-panel-mobile-body' : 'control-panel-main'}>
       {activeSection === 'groups' ? groupsPanel
-        : activeSection === 'agents' ? <>
-
+        : activeSection === 'agents' ? <div className="cp-directory">
+    <div className="cp-directory-list">
+    <div className="cp-heading">
+      <h2>{text.agentsEntry} <small>{agents.length}</small></h2>
+      {onSelectionChange ? <small>{formatAgentRegistryText(statusText.selectedResults, { count: selected.length })}</small> : null}
+        {canAdjustGroups ? <button type="button" data-ui-variant={adjustingGroups ? 'primary' : 'secondary'}
+          disabled={dragDisabled} aria-pressed={adjustingGroups}
+          onClick={finishGroupAdjustment}>
+          {adjustingGroups ? text.finishAdjusting : text.adjustGroups}
+        </button> : null}
+      {renderAgentRegistry ? <button type="button" data-ui-variant="primary" disabled={!canAdd}
+        title={canAdd ? text.addAgent : statusText.addAgentOffline}
+        onClick={() => setDrawer({ kind: 'agents', add: true, nonce: Date.now() })}>＋ {text.addAgent}</button> : null}
+    </div>
     <section className="control-panel-filters" aria-label={text.title}>
       <div className="control-panel-filter-bar">
         <label className="control-panel-search">
           <input type="search" aria-label={text.search} value={query} placeholder={text.search}
             onChange={(event) => setQuery(event.target.value)} />
         </label>
+        {arrangement === 'grouped' && filterGroups.length && !adjustingGroups ? (
+          <select className="cp-group-filter" aria-label={text.groups} value={selectedGroup}
+            onChange={event => setGroupFilter(event.target.value)}>
+            <option value="">{text.all} · {text.groups}</option>
+            {filterGroups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
+          </select>
+        ) : null}
+        <div className="control-panel-segmented cp-view" role="group" aria-label={text.density}>
+          {['list', 'compact'].map(value => <button key={value} type="button" aria-label={text[value]}
+            title={text[value]} aria-pressed={density === value} onClick={() => selectDensity(value)}>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+              <path d={value === 'list' ? 'M3 6h2m3 0h13M3 12h2m3 0h13M3 18h2m3 0h13' : 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'}/>
+            </svg>
+          </button>)}
+        </div>
         <button type="button" data-ui-variant="secondary" aria-expanded={filtersOpen}
-          aria-label={status !== 'all' || arrangement !== 'grouped' || density !== 'compact' ? text.filtersActive : text.filters}
+          aria-label={advancedFilter ? text.filtersActive : text.filters}
           aria-controls="control-panel-filter-options" onClick={() => setFiltersOpen((current) => !current)}>
           {text.filters}
-          {status !== 'all' || arrangement !== 'grouped' || density !== 'compact'
+          {advancedFilter
             ? <span className="control-panel-filter-indicator" aria-hidden="true" /> : null}
         </button>
       </div>
+      {filtersOpen ? <div className="control-panel-filter-options" id="control-panel-filter-options">
       {onShowInactiveAgentsChange ? <label className="control-panel-inactive-preference">
         <input type="checkbox" checked={showInactiveAgents}
           onChange={(event) => onShowInactiveAgentsChange(event.target.checked)} />
         <span>{showInactiveAgentsLabel}</span>
       </label> : null}
-      {filtersOpen ? <div className="control-panel-filter-options" id="control-panel-filter-options">
         <div className="control-panel-segmented" role="group" aria-label={text.all}>
           {['all','active','degraded','inactive'].map((filter) => <button key={filter}
             type="button" aria-pressed={status === filter} onClick={() => setStatus(filter)}>
@@ -503,33 +596,30 @@ export default function ControlPanel({
     </section>
 
     <div className="control-panel-scroll">
-      {arrangement === 'grouped' && (canAdjustGroups || adjustingGroups || moveNotice) ? <div className="control-panel-layout-tools">
+      {arrangement === 'grouped' && (adjustingGroups || moveNotice) ? <div className="control-panel-layout-tools">
         <div>
           {adjustingGroups ? <strong>{text.groupMoveHint}</strong> : null}
           {moveNotice ? <span className={'control-panel-move-notice is-' + moveNotice.tone}
             role="status">{moveNotice.text}</span> : null}
         </div>
-        {canAdjustGroups ? <button type="button" data-ui-variant={adjustingGroups ? 'primary' : 'secondary'}
-          disabled={dragDisabled} aria-pressed={adjustingGroups}
-          onClick={finishGroupAdjustment}>
-          {adjustingGroups ? text.finishAdjusting : text.adjustGroups}
-        </button> : null}
       </div> : null}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={moveAgent}>
-        {sections.map((section) => <AgentSection key={section.id}
+        {visibleSections.map((section) => <AgentSection key={section.id}
+          currentId={docked ? selectedAgent?.id : drawer?.agentId} selected={selected} onSelectionChange={onSelectionChange}
           section={section} adjustingGroups={adjustingGroups} dragDisabled={dragDisabled}
-          groupLabels={groupLabels} text={text} statusText={statusText}
+          groupLabels={arrangement === 'sorted' ? groupLabels : null} text={text} statusText={statusText}
           internetReachable={internetReachable}
           connectionId={connectionId} connectionScope={connectionScope}
           density={density} language={language}
           onDetails={(selected) => setDrawer({ kind: 'identity', agentId: selected.id })}
           stateMap={stateMap} unreadByAgent={unreadByAgent} />)}
       </DndContext>
-      {!filtered.length ? <p className="control-panel-empty">{text.noResults}</p> : null}
+      {!visibleSections.some(section => section.agents.length) ? <p className="control-panel-empty">{text.noResults}</p> : null}
     </div>
-      </>
+    </div>
+    {docked && identity ? <aside className="cp-inspector" aria-label={text.identity}>{identity}</aside> : null}
+    </div>
         : <section className="control-panel-surface" data-testid={`control-panel-surface-${activeSection}`}>
-            {activeSection === 'manage' ? renderAgentRegistry?.({ openAddOnMount: false, key: 'manage' }) : null}
             {activeSection === 'commands' ? renderCommandPanel?.({ close: closeSection }) : null}
             {activeSection === 'system' ? renderSystemSettings?.() : null}
             {activeSection === 'profile' ? renderUserProfile?.() : null}
@@ -538,35 +628,13 @@ export default function ControlPanel({
       </div>
     </div></>}
 
-    {drawer ? <ControlPanelDrawer
-      title={drawer.kind === 'identity' ? text.identity : drawer.add ? text.addAgent : text.manageAgents}
+    {drawer && !(docked && drawer.kind === 'identity') ? <ControlPanelDrawer
+      title={drawer.kind === 'identity' ? text.identity : drawer.add ? text.addAgent : text.manage}
       text={text} onClose={closeDrawer}>
       {drawer.kind === 'agents' ? <>
         {renderAgentRegistry?.({ openAddOnMount: drawer.add, key: drawer.nonce, agentId: drawer.agentId, action: drawer.action })}
       </> : null}
-      {drawer.kind === 'identity' && selectedAgent ? <div className="control-panel-identity">
-        <div className="control-panel-identity-hero">
-          <span className="control-panel-identity-avatar"><AgentAvatar agent={selectedAgent}
-            connectionId={connectionId} connectionScope={connectionScope}
-            fallbackLabel={selectedAgent.displayName || selectedAgent.id} /></span>
-          <div><h3 dir="auto">{selectedAgent.displayName || selectedAgent.name || selectedAgent.id}</h3>
-            <p dir="auto">{selectedPreview.text || text.noPreview}</p></div>
-        </div>
-        <dl>
-          <div><dt>{text.identifier}</dt><dd dir="auto">{selectedAgent.id}</dd></div>
-          <div><dt>{text.role}</dt><dd dir="auto">{selectedAgent.role || '—'}</dd></div>
-          <div><dt>{text.backend}</dt><dd dir="auto">{selectedAgent.activeBackend || selectedAgent.engine || '—'}</dd></div>
-          <div><dt>{text.model}</dt><dd dir="auto">{selectedAgent.model || '—'}</dd></div>
-          <div><dt>{text.recent}</dt><dd>{selectedPreview.time ? relativeTime(selectedPreview.time, language) : '—'}</dd></div>
-        </dl>
-        <div className="control-panel-identity-actions">
-          <button type="button" data-ui-variant="primary" onClick={() => {
-            closeDrawer(); onOpenChat?.(selectedAgent.id);
-          }}>{text.openChat}</button>
-          <button type="button" data-ui-variant="secondary"
-            onClick={() => setDrawer({ kind: 'agents', add: false, nonce: Date.now() })}>{text.manage}</button>
-        </div>
-      </div> : null}
+      {drawer.kind === 'identity' ? identity : null}
     </ControlPanelDrawer> : null}
   </main>;
 }

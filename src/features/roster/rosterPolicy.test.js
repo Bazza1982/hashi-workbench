@@ -9,6 +9,17 @@ const agents = Array.from({ length: 100 }, (_, n) => ({ id: String(n).padStart(3
   agent_lifecycle_id: 'creation-' + String(n).padStart(3, '0'), isActive: n % 2 === 0, online: false }));
 const members = projectAgentMembers(agents, 's');
 function setup() { return materializeRosterDraft(addRosterGroup(emptyRosterLayout('s'), 'g', 'Research'), members); }
+test('a drop targets a row without losing hidden members or changing the previous draft', () => {
+  const original = moveRosterMembers(setup(), [id('000'), id('001'), id('002')], 'g');
+  const moved = moveRosterMembers(original, [id('005'), id('000')], 'g', { anchorId: id('001'), after: true });
+  assert.deepEqual(moved.groups[0].member_ids, ['001', '000', '005', '002'].map(id));
+  assert.deepEqual(original.groups[0].member_ids, ['000', '001', '002'].map(id));
+  assert.equal(moved.ungrouped_member_ids.length, 96);
+  assert.throws(() => moveRosterMembers(original, [id('002')], 'g', { anchorId: id('008') }));
+  const groups = addRosterGroup(addRosterGroup(original, 'second', 'Second'), 'third', 'Third');
+  assert.deepEqual(moveRosterGroups(groups, 'third', -2).groups.map(g => g.id), ['third', 'g', 'second']);
+});
+
 test('no groups remains an explicit legacy branch', () => {
   assert.equal(projectRosterSections(emptyRosterLayout('s'), members).legacy, true);
 });

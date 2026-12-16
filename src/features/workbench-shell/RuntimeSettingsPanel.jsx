@@ -99,10 +99,12 @@ export function RuntimeSettingsPanel({ language = 'en', connectionId = '', conne
           ) : null}
         </div>
       ) : null}
-      {snapshot.groups.map((group) => (
-        <section key={group.id}>
-          <div className="runtime-settings-group-head">
-            <strong>{group.id}</strong>
+      {snapshot.groups.map((group, index) => (
+        <details key={group.id} open={index === 0}>
+          <summary className="runtime-settings-group-head">
+            <strong>{group.id === 'call' ? text.runtimeGroupCall : group.id === 'live_voice' ? text.runtimeGroupLiveVoice
+              : group.id === 'translate' ? text.runtimeGroupTranslate : group.id}</strong>
+            <span>{settings.filter(setting => setting.group === group.id).length}</span>
             <button
               type="button"
               className="system-settings-secondary"
@@ -111,7 +113,7 @@ export function RuntimeSettingsPanel({ language = 'en', connectionId = '', conne
             >
               {text.runtimeSettingsResetGroup}
             </button>
-          </div>
+          </summary>
           {settings.filter((setting) => setting.group === group.id).map((setting) => {
             const copy = textFor(setting, language);
             const draftValue = drafts[setting.key] ?? setting.value;
@@ -120,7 +122,7 @@ export function RuntimeSettingsPanel({ language = 'en', connectionId = '', conne
               ? `${setting.min}–${setting.max}${setting.unit}`
               : '';
             return (
-              <label key={setting.key} className="runtime-settings-field">
+              <label key={setting.key} className="runtime-settings-field" data-dirty={keyDirty(setting.key) || undefined}>
                 <span className="runtime-settings-field-head">
                   <span>{copy.label}</span>
                   {setting.overridden ? <em>{text.runtimeSettingsOverridden}</em> : null}
@@ -128,6 +130,7 @@ export function RuntimeSettingsPanel({ language = 'en', connectionId = '', conne
                 </span>
                 <span className="runtime-settings-field-controls">
                   <input
+                    aria-label={copy.label}
                     type="text"
                     inputMode={setting.type === 'int' ? 'numeric' : 'decimal'}
                     value={draftValue ?? ''}
@@ -156,7 +159,7 @@ export function RuntimeSettingsPanel({ language = 'en', connectionId = '', conne
               </label>
             );
           })}
-        </section>
+        </details>
       ))}
       <footer className="runtime-settings-footer">
         <button

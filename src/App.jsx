@@ -447,7 +447,8 @@ export default function App() {
             </div>
           ) : null}
           <ControlPanel
-            agents={displayAgents}
+            agents={displayAgents} selected={displaySelected} onSelectionChange={updateAgentSelection}
+            creationCatalogue={creationBackendCatalogue}
             stateMap={displayStateMap}
             internetReachable={internetReachable}
             unreadByAgent={unreadByAgent}
