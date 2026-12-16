@@ -33,6 +33,15 @@ import './features/command-menu/command-menu.css';
 import './features/command-menu/command-panel.css';
 import './features/chat-search/chat-search.css';
 import './features/offline-read/offline-read.css';
+import { installPreloadErrorRecovery } from './features/blackboard/staleChunkRecovery.js';
+
+// Stale-chunk recovery (PIT-11): after a Workbench auto-update an open tab may
+// fail to import chunks that no longer exist on disk. Vite surfaces this as a
+// window 'vite:preloadError' event. Cure it with exactly ONE reload — the
+// reload re-fetches index.html, which references the new chunks. The
+// sessionStorage guard is keyed to the current asset URL so a persistently
+// broken chunk can never produce an infinite reload loop.
+installPreloadErrorRecovery({ window, sessionStorage: globalThis.sessionStorage });
 
 /**
  * Optional demo/dev bootstrap (only when Vite env is set).
