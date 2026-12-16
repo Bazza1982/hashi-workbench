@@ -3,13 +3,23 @@ import { beginComposerDraftComposition } from './composerDraftSync.js';
 import { recordComposerImeDiagnostic as diagnose } from './composerImeDiagnostics.js';
 
 // iOS removes the pinyin syllable separators when the field loses focus
-// ("zhi qi" becomes "zhiqi"). Marked text that differs only by such separators
-// is still the same unfinished composition, never a confirmed selection.
-const MARKED_SEPARATORS = /[\s'\u2019\u02bb\u02bc]/g;
-function sameMarkedText(a, b) {
-  if (a === b) return true;
-  if (typeof a !== 'string' || typeof b !== 'string') return false;
-  return a.replace(MARKED_SEPARATORS, '') === b.replace(MARKED_SEPARATORS, '');
+// ("zhi qi" becomes "zhiqi"). A value that is exactly the marked text with
+// separators dropped is still that unfinished composition. Text that gained an
+// apostrophe or a word space is a real confirmation ("I don't" out of "I dont")
+// and must confirm even when blur follows the compositionend.
+const MARKED_SEPARATOR_CHAR = /[\s'\u2019\u02bb\u02bc]/;
+function markedWithSeparatorsDropped(value, marked) {
+  if (typeof value !== 'string' || typeof marked !== 'string') return false;
+  let i = 0;
+  for (let j = 0; j < marked.length; j += 1) {
+    if (i < value.length && value[i] === marked[j]) {
+      i += 1;
+      continue;
+    }
+    if (MARKED_SEPARATOR_CHAR.test(marked[j])) continue;
+    return false;
+  }
+  return i === value.length;
 }
 
 // iOS raises the software keyboard asynchronously after focus. Layout writes in
@@ -133,7 +143,7 @@ export function useComposerIme(scope, key) {
         // Focus loss can end composition with the same data and value as the
         // last marked input. Keep both tentative until a final edit is observed.
         const sameMarked = node?.value === marked?.value
-          || (current.blurredDuringEnd && sameMarkedText(node?.value, marked?.value));
+          || (current.blurredDuringEnd && markedWithSeparatorsDropped(node?.value, marked?.value));
         const stillMarked = marked && sameMarked
           && ((current.endData && marked.data !== current.endData)
             || (current.blurredDuringEnd && !current.finalInputObserved));
@@ -213,7 +223,7 @@ export function useComposerIme(scope, key) {
         // Dropping the pinyin separators is not a selection: the field still
         // holds the marked text, so it cannot confirm the composition.
         const separatorsOnly = Boolean(pendingMarked) && node.value !== pendingMarked.value
-          && sameMarkedText(node.value, pendingMarked.value);
+          && markedWithSeparatorsDropped(node.value, pendingMarked.value);
         if (!current.blurredDuringEnd && !separatorsOnly) current.finalInputObserved = true;
         settle(true);
       } else if (native) current.confirmEdit();
@@ -295,7 +305,7 @@ export function useComposerIme(scope, key) {
       const marked = guard.markedInput;
       const value = event.target.value;
       const turn = {
-        separatorOnly: Boolean(marked) && value !== marked.value && sameMarkedText(value, marked.value),
+        separatorOnly: Boolean(marked) && value !== marked.value && markedWithSeparatorsDropped(value, marked.value),
       };
       guard.nativeInputTurn = turn;
       setTimeout(() => {

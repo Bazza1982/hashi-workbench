@@ -137,6 +137,32 @@ test('a new marked update clears final-input evidence from the interrupted edit'
   assert.equal(guard.unconfirmed, true);
 });
 
+test('an apostrophe added by native confirmation still confirms through a blurred end', async t => {
+  const { guard, field, commits, input, end, blur } = await mountGuard(t);
+  await act(async () => {
+    input('I dont', 'dont', 'insertCompositionText', true);
+    field.value = "I don't";
+    end("don't");
+    blur();
+    await nextTask();
+  });
+  assert.deepEqual(commits, [["I don't", true]]);
+  assert.equal(guard.active || guard.unconfirmed, false);
+});
+
+test('a trailing space added by native confirmation is not a stripped separator', async t => {
+  const { guard, field, commits, input, end, blur } = await mountGuard(t);
+  await act(async () => {
+    input('abcpin', 'pin', 'insertCompositionText', true);
+    field.value = 'abcpin ';
+    end('pin ');
+    blur();
+    await nextTask();
+  });
+  assert.deepEqual(commits, [['abcpin ', true]]);
+  assert.equal(guard.active || guard.unconfirmed, false);
+});
+
 test('blur that strips pinyin separators never confirms the unfinished composition', async t => {
   const { guard, field, commits, input, end, blur } = await mountGuard(t);
   await act(async () => {

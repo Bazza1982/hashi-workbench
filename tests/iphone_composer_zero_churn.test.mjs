@@ -453,6 +453,23 @@ test('chromium: explicit native IME confirmation survives blur during compositio
   assert.deepEqual(page.errors, []);
 });
 
+test('chromium: an apostrophe added by native confirmation confirms the draft through blur', async t => {
+  const page = await open(t, chromium);
+  const composer = page.locator('.composer-field textarea');
+  const cdp = await page.context().newCDPSession(page);
+  await composer.fill('I ');
+  await composer.press('End');
+  await cdp.send('Input.imeSetComposition', { text: 'dont', selectionStart: 4, selectionEnd: 4 });
+  await expect(composer).toHaveValue('I dont');
+  await composer.evaluate(node => {
+    node.addEventListener('compositionend', () => node.blur(), { once: true });
+  });
+  await cdp.send('Input.insertText', { text: "don't" });
+  await expect(composer).not.toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.fixture.readDraft())).toBe("I don't");
+  assert.deepEqual(page.errors, []);
+});
+
 for (const [engine, mobile] of [[chromium, false], [webkit, true]]) {
   test(engine.name() + ': inline run questions stay in the turn and submit without a new chat message', async t => {
     const page = await open(t, engine, mobile);
