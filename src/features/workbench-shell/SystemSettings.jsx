@@ -15,6 +15,7 @@ import { useAutoUpdateWindow } from './autoUpdateSettings.js';
 import { RuntimeSettingsPanel } from './RuntimeSettingsPanel.jsx';
 import MemoryPortability from './MemoryPortability.jsx';
 import './system-settings.css';
+import './runtime-settings.css';
 
 const inertDiagGate = {
   enabled: false,

@@ -59,7 +59,7 @@ async function settings(t, mobile, respond) {
     return respond(route, details);
   });
   await page.goto(server.base + (mobile ? '/?mobile=1' : '/'));
-  await page.getByTestId(mobile ? 'control-panel-menu-system' : 'control-panel-system-entry').click();
+  await page.getByTestId(mobile ? 'control-panel-menu-system' : 'control-panel-nav-system').click();
   const panel = page.getByRole('region', { name: 'Memory Portability' });
   await expect(panel).toBeVisible();
   return { page, panel, requests, errors };

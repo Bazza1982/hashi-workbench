@@ -57,7 +57,7 @@ const TEXT = Object.freeze({
   'zh-CN': Object.freeze({
     ...EN,
     title: '控制面板', subtitle: '无需载入对话，即可管理智能体、分组、身份与 Workbench 设置。',
-    search: '搜索智能体', all: '全部', active: '正常', degraded: '异常', inactive: '未启用',
+    search: '搜索智能体', all: '全部', active: '已启用', degraded: '异常', inactive: '未启用',
     filters: '筛选', filtersActive: '已应用筛选', moreActions: '更多',
     agentsEntry: '智能体', agentsEntryHint: '打开智能体卡片列表',
     systemEntryHint: '连接、供应商、桌面与更新设置',
@@ -83,7 +83,7 @@ const TEXT = Object.freeze({
   'zh-TW': Object.freeze({
     ...EN,
     title: '控制面板', subtitle: '無需載入對話，即可管理智慧體、群組、身分與 Workbench 設定。',
-    search: '搜尋智慧體', all: '全部', active: '正常', degraded: '異常', inactive: '未啟用',
+    search: '搜尋智慧體', all: '全部', active: '已啟用', degraded: '異常', inactive: '未啟用',
     filters: '篩選', filtersActive: '已套用篩選', moreActions: '更多',
     agentsEntry: '智慧體', agentsEntryHint: '開啟智慧體卡片清單',
     systemEntryHint: '連線、供應商、桌面與更新設定',

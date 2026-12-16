@@ -145,6 +145,7 @@ export default function AgentRegistry({
 }) {
   const text = getAgentRegistryText(language);
   const drawerPresentation = presentation === 'drawer';
+  const focusedAgent = drawerPresentation && initialAgentId && agents.find(agent => agent.id === initialAgentId);
   const [query, setQuery] = useState(initialAgentId || '');
   const [status, setStatus] = useState('all');
   const [expanded, setExpanded] = useState(Boolean(initialAgentId));
@@ -205,7 +206,7 @@ export default function AgentRegistry({
   const connectionFence = `${String(connectionId || '').trim()}:${connectionScopeFingerprint}`;
 
   useLayoutEffect(() => {
-    if (!drawerPresentation || !managedAgentId || typeof window === 'undefined') return;
+    if (!drawerPresentation || focusedAgent || !managedAgentId || typeof window === 'undefined') return;
     const menu = managedMenuRef.current;
     const card = menu?.closest('.agent-selector');
     if (!menu || !card) return;
@@ -218,7 +219,7 @@ export default function AgentRegistry({
       viewportHeight: window.innerHeight,
       menuHeight: menuHeightWithGap,
     }));
-  }, [agents, canDeleteAgent, drawerPresentation, language, managedAgentId, readOnly]);
+  }, [agents, canDeleteAgent, drawerPresentation, focusedAgent, language, managedAgentId, readOnly]);
 
   useEffect(() => {
     if (!addNoticeAgentId) return;
@@ -999,7 +1000,7 @@ export default function AgentRegistry({
 
   return (
     <section
-      className={`agent-registry ${registryOpen ? 'is-open' : 'is-collapsed'} ${drawerPresentation ? 'is-drawer' : ''}`}
+      className={`agent-registry ${registryOpen ? 'is-open' : 'is-collapsed'} ${drawerPresentation ? 'is-drawer' : ''}${focusedAgent ? ' is-focused' : ''}`}
       aria-labelledby={drawerPresentation ? undefined : 'agent-registry-title'}
       aria-label={drawerPresentation ? text.title : undefined}
     >
@@ -1119,10 +1120,10 @@ export default function AgentRegistry({
       </div>
 
       <div className="selector" role="list">
-        <RosterSections roster={roster} agents={agents} language={language} view="registry" query={query}
+        <RosterSections roster={focusedAgent ? null : roster} agents={agents} language={language} view="registry" query={query}
           presence={readOnly ? 'offline' : 'online'}
           revealAgentId={initialAgentId} revealRequest={initialAgentId ? 1 : 0}>
-        {registry.visible.map((agent) => {
+        {(focusedAgent ? [focusedAgent] : registry.visible).map((agent) => {
           const checked = selected.includes(agent.id);
           const name = agent.displayName || agent.name || agent.id;
           const usable = isAgentActive(agent);
@@ -1138,7 +1139,7 @@ export default function AgentRegistry({
               <input
                 type="checkbox"
                 checked={checked}
-                disabled={!usable}
+                disabled={readOnly || !usable}
                 aria-label={formatAgentRegistryText(text.select, { name })}
                 onChange={(event) => onSelectionChange(agent.id, event.target.checked)}
               />
@@ -1157,7 +1158,7 @@ export default function AgentRegistry({
                 {stateDetail ? <span className="agent-state-detail" dir="auto">{stateDetail}</span> : null}
               </span>
               <div className="agent-actions">
-                <button
+                {!focusedAgent ? <button
                   type="button"
                   className="agent-actions-trigger"
                   aria-expanded={managedAgentId === agent.id}
@@ -1181,8 +1182,8 @@ export default function AgentRegistry({
                   }}
                 >
                   {text.manage}
-                </button>
-                {managedAgentId === agent.id ? (
+                </button> : null}
+                {focusedAgent || managedAgentId === agent.id ? (
                   <div
                     ref={managedMenuRef}
                     className={`agent-actions-menu is-${managedMenuPlacement}${managedMenuMaxHeight ? ' is-clamped' : ''}`}

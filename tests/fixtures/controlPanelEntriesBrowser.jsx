@@ -1,22 +1,31 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import { WORKBENCH_UI_TEXT } from '../../src/features/workbench-shell/workbenchText.js';
+import { getChatExperienceText } from '../../src/features/chat-mode/chatExperienceText.js';
+import AgentRegistry from '../../src/features/agent-registry/AgentRegistry.jsx';
 import ControlPanel from '../../src/features/control-panel/ControlPanel.jsx';
 import CommandPanel from '../../src/features/command-menu/CommandPanel.jsx';
+import { RuntimeSettingsPanel } from '../../src/features/workbench-shell/RuntimeSettingsPanel.jsx';
+import '../../src/features/workbench-shell/runtime-settings.css';
 import { RosterControls } from '../../src/features/roster/RosterSections.jsx';
 import { projectAgentMembers } from '../../src/features/roster/rosterPolicy.js';
 import '../../src/design-system/tokens.generated.css';
 import '../../src/design-system/theme-tokens.css';
-import '../../src/design-system/patterns/mobile-workbench.css';
 // The product base sheet: `.app` is the flex column that gives the screen its
 // height, so without it a short surface would clip the panel instead of letting
 // the entry list scroll.
 import '../../src/styles.css';
+import '../../src/design-system/components.generated.css';
+import '../../src/design-system/patterns/agent-registry.css';
+import '../../src/design-system/patterns/mobile-workbench.css';
+import '../../src/design-system/patterns/adaptive-workbench.css';
 import '../../src/features/command-menu/command-panel.css';
 
 // Real component, real stylesheet, no backend: this harness exists to measure
 // the one thing unit tests cannot — whether the top bar and the phone menu
 // actually fit the viewport.
 const params = new URLSearchParams(window.location.search);
+const language = params.get('language') || 'en';
 const mobile = params.get('mobile') === '1';
 // Offline read-only mode disables anything that would write roster state.
 const readOnly = params.get('readOnly') === '1';
@@ -34,11 +43,12 @@ const agentManagementRequest = manage
   ? { agentId: manage === '1' ? '' : manage, action: 'manage', connectionId: 'hashi8', connectionScope: 'instance' }
   : null;
 
+const catalogue = { 'her-v3': { creation: { mode: 'model' } } };
 const agents = Array.from({ length: 6 }, (_, index) => ({
   id: `agent-${index}`,
-  name: `agent-${index}`,
+  name: `agent-${index}`, agent_lifecycle_id: `creation-${index}`,
   displayName: `Agent ${index}`,
-  role: 'builder',
+  role: 'builder', isActive: true, status: 'active',
   engine: 'her-v3',
 }));
 
@@ -61,18 +71,45 @@ const roster = {
 const body = (label) => () => React.createElement('p', null, `${label}-BODY`);
 
 window.__refreshCount = 0;
+const commandCatalog = {
+  ok: true, panel: 'all', locale: 'en', capabilities: ['command_panel_scope'],
+  contract: { type: 'hashi.command-catalog', version: 1 },
+  categories: [{ id: 'maintenance', label: 'Maintenance' }, { id: 'status', label: 'Status' }],
+  commands: ['version', 'restart'].map((name, index) => ({
+    name, description: index ? 'Restart the instance' : 'Current build', scope: 'global',
+    panel_category: index ? 'maintenance' : 'status', panel_visible: true, panels: { agent: false, global: true },
+    actions: { agent: [], global: [{ action_id: 'show', panel: 'global', label: index ? 'Restart' : 'Version',
+      command_template: '/' + name, danger_confirm: Boolean(index), requires_input: false }] },
+  })),
+};
+window.__commands = [];
+const runtimeTransport = {
+  fetch: async () => ({ ok: true, snapshot: { ok: true, settings: {
+    revision: 'fixture', values: { timeout: 60, live: 45 }, defaults: { timeout: 60, live: 45 }, overridden: [],
+    specs: Object.fromEntries(['timeout', 'live'].map((key, index) => [key, {
+      key, kind: 'int', default: index ? 45 : 60, min: 5, max: 180, unit: 's', group: index ? 'live_voice' : 'call',
+      label_zh: index ? '开场超时' : '呼叫提供方 HTTP 超时', description_zh: '提供方 HTTP 请求的总超时时长。'
+    }]))
+  } } }),
+};
+
 
 // A save whose answer comes back as a revision conflict: the editor must keep
 // its draft and recovery controls while the write is pending and after it fails.
 const conflict = params.get('conflict') === '1';
 let notifyHarness = () => {};
-const buildPanel = (rosterLive) => <ControlPanel
+const buildPanel = (rosterLive, showInactive, setShowInactive) => <ControlPanel
   agents={agents}
+  creationCatalogue={catalogue}
+  selected={[]} onSelectionChange={(id, checked) => { window.__selection = { id, checked }; }}
   stateMap={{}}
   unreadByAgent={{}}
   connectionId="hashi8"
   connectionScope="instance"
-  language="en"
+  language={language}
+  showInactiveAgents={showInactive}
+  onShowInactiveAgentsChange={setShowInactive}
+  showInactiveAgentsLabel={getChatExperienceText(language).chatShowInactiveAgents}
   refreshing={false}
   onRefresh={() => { window.__refreshCount += 1; }}
   onOpenChat={() => {}}
@@ -83,17 +120,20 @@ const buildPanel = (rosterLive) => <ControlPanel
     agents={agents} language="en" buttonLabel={label} disabled={disabled}
     open={open} onOpenChange={onOpenChange} hideTrigger={hideTrigger} />}
   renderUserProfile={body('PROFILE')}
-  renderSystemSettings={body('SYSTEM')}
+  renderSystemSettings={() => <>{body('SYSTEM')()}<RuntimeSettingsPanel language="zh-CN" connectionId="hashi8" transport={runtimeTransport} /></>}
   renderAnnouncements={body('ANNOUNCEMENTS')}
   renderCommandPanel={({ close } = {}) => <CommandPanel
     open embedded panel="global" language="en"
     connectionId="hashi8" connectionBusy={false} scopeLabel="Global"
-    onRun={() => {}} onClose={close}
-    fetchCatalog={async () => ({ ok: true, payload: { ok: true, panel: 'global', locale: 'en', commands: [] } })} />}
+    onRun={async command => { window.__commands.push(command); }} onClose={close}
+    fetchCatalog={async () => ({ ok: true, payload: commandCatalog })} />}
   commandPanelLabel="Commands"
   agentManagementRequest={agentManagementRequest}
   onAgentManagementRequestHandled={() => {}}
-  renderAgentRegistry={({ agentId } = {}) => React.createElement('p', null, `REGISTRY-BODY:${agentId || ''}`)}
+  renderAgentRegistry={({ agentId, openAddOnMount, key, action }) => <AgentRegistry key={key}
+    roster={rosterLive} agents={agents} selected={[]} readOnly={readOnly} ui={WORKBENCH_UI_TEXT.en} language="en" backendCatalogue={catalogue}
+    connectionId="hashi8" connectionScope="instance" presentation="drawer" defaultOpen
+    initialAgentId={agentId} initialAction={action} openAddOnMount={openAddOnMount} showSystemActions={false} />}
 />;
 
 // The roster client normally owns saving:true. Mutating the fixture roster and
@@ -105,9 +145,11 @@ const liveRoster = () => ({
     roster.saving = true;
     notifyHarness();
     try {
-      await new Promise((resolve) => setTimeout(resolve, 350));
+      await (window.__saveGate ?? new Promise((resolve) => setTimeout(resolve, 350)));
       if (conflict) return { ok: false, code: 'roster_revision_conflict' };
-      return { ok: true, layout };
+      roster.layout = { ...layout, revision: roster.layout.revision + 1 };
+      window.__saved = roster.layout;
+      return { ok: true, layout: roster.layout };
     } finally {
       roster.saving = false;
       notifyHarness();
@@ -118,12 +160,13 @@ const liveRoster = () => ({
 function Harness() {
   const [, force] = React.useReducer((count) => count + 1, 0);
   React.useEffect(() => { notifyHarness = force; return () => { notifyHarness = () => {}; }; }, []);
-  return buildPanel(liveRoster());
+  const [showInactive, setShowInactive] = React.useState(true);
+  return buildPanel(liveRoster(), showInactive, setShowInactive);
 }
 
 const theme = params.get('theme') || 'bright';
-createRoot(document.getElementById('root')).render(<div className={'app theme-' + theme}>{shell
-  ? <div className="is-mobile">
+createRoot(document.getElementById('root')).render(<div className={'app theme-' + theme + (shell ? ' is-mobile' : '')}>{shell
+  ? <>
     <div className="workbench-screen mobile-workspace">
       <div className="mobile-page-heading">
         <button type="button" data-ui-variant="quiet" aria-label="Back">‹</button>
@@ -134,5 +177,5 @@ createRoot(document.getElementById('root')).render(<div className={'app theme-' 
     <nav className="mobile-bottom-nav" aria-label="Sections">
       {['Chats', 'Canvas', 'Console', 'Settings'].map((label) => <button key={label} type="button">{label}</button>)}
     </nav>
-  </div>
+  </>
   : <Harness />}</div>);
