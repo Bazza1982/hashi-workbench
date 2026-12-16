@@ -187,10 +187,40 @@ test('preloadError installer tolerates globalThis.sessionStorage access that thr
 
 // PIT-04: main.jsx must key the guard by the build entry URL (import.meta.url),
 // because ES modules have document.currentScript === null.
+// PIT-10: main.jsx must NOT read globalThis.sessionStorage at the call site —
+// that access throws SecurityError before the installer's own try/catch.
 test('main.jsx installs the guard with an explicit import.meta.url build key', () => {
   const source = fs.readFileSync(new URL('../../../src/main.jsx', import.meta.url), 'utf8');
   assert.ok(
-    source.includes("installPreloadErrorRecovery({ window, sessionStorage: globalThis.sessionStorage, buildKey: import.meta.url })"),
+    source.includes('installPreloadErrorRecovery({ window, buildKey: import.meta.url })'),
     'guard must be keyed by import.meta.url, not the page URL',
   );
+  const callSite = source.match(/installPreloadErrorRecovery\(\{[^}]*\}\)/)[0];
+  assert.ok(
+    !callSite.includes('sessionStorage'),
+    'call site must not touch sessionStorage (installer reads it inside its try/catch)',
+  );
+});
+
+// PIT-10: when storage is readable but setItem throws (quota/sandbox), the
+// original preload error must NOT be swallowed: reload=0 and the event stays
+// non-prevented (Vite's default handling is left intact).
+test('preloadError keeps the original error visible when the guard write fails', () => {
+  const reloads = [];
+  const window = fakeWindow();
+  const storage = fakeStorage();
+  storage.setItem = () => { throw new Error('storage quota exceeded'); };
+  const dispose = installPreloadErrorRecovery({ window, sessionStorage: storage, reload: () => reloads.push(true) });
+  try {
+    const event = new window.Event('vite:preloadError');
+    let prevented = false;
+    event.preventDefault = () => { prevented = true; };
+    event.payload = new TypeError('Failed to fetch dynamically imported module: /assets/dead.chunk.js');
+    window.dispatchEvent(event);
+    assert.deepEqual(reloads, [], 'no durable guard -> no automatic reload');
+    assert.equal(prevented, false, 'original error must not be swallowed when the guard write fails');
+    assert.equal(event.defaultPrevented, false, 'defaultPrevented stays false on a failed guard write');
+  } finally {
+    dispose();
+  }
 });

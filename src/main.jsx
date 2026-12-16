@@ -43,7 +43,11 @@ import { installPreloadErrorRecovery } from './features/blackboard/staleChunkRec
 // persistently broken chunk can never produce an infinite reload loop.
 // import.meta.url (not location.href) because ES modules have no
 // document.currentScript, and the module URL is what changes per build.
-installPreloadErrorRecovery({ window, sessionStorage: globalThis.sessionStorage, buildKey: import.meta.url });
+// Do NOT pass sessionStorage here: reading globalThis.sessionStorage at this
+// call site throws SecurityError BEFORE the installer's own try/catch can
+// run (restricted browsers). Omitting it lets the installer read storage
+// safely inside its try/catch (PIT-10 fail-closed).
+installPreloadErrorRecovery({ window, buildKey: import.meta.url });
 
 /**
  * Optional demo/dev bootstrap (only when Vite env is set).

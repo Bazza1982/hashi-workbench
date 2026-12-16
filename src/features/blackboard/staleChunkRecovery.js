@@ -94,9 +94,14 @@ export function installPreloadErrorRecovery({
   const handler = (event) => {
     // Real Vite sets event.payload directly to the caught Error object.
     if (!guard.shouldReload(event?.payload)) return;
+    // Persist the one-shot marker FIRST: if storage is readable but the
+    // write throws (quota, sandbox), markReloaded() returns false and we
+    // must NOT swallow the original error — preventDefault() stays after
+    // the guard check so defaultPrevented stays false on a failed write
+    // (PIT-10). Only a durable guard lets us claim the single reload.
+    if (!guard.markReloaded()) return; // guard not durable -> no auto-reload
     // Prevent Vite's default handling so we control the single reload.
     if (typeof event?.preventDefault === 'function') event.preventDefault();
-    if (!guard.markReloaded()) return; // guard not durable -> no auto-reload
     reload();
   };
   win.addEventListener('vite:preloadError', handler);
