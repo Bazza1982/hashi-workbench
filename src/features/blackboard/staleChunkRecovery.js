@@ -28,6 +28,12 @@ export function isChunkLoadError(errorLike) {
 //   - only for chunk-load failures (never swallow ordinary app errors), and
 //   - at most once per session build key (the current asset URL), so a
 //   persistently failing chunk can never cause an infinite reload loop.
+//
+// Fail-closed on storage (PIT-10): if sessionStorage is missing, or reading
+// or writing the guard marker throws (restricted browsers, private mode,
+// sandboxed frames), we must NOT auto-reload — without a durable marker we
+// cannot prove we haven't already reloaded this session, so manual recovery
+// is left to the UI instead of risking a reload loop.
 export function createPreloadErrorGuard({
   sessionStorage,
   buildKey,
@@ -37,20 +43,24 @@ export function createPreloadErrorGuard({
 
   function shouldReload(errorLike) {
     if (!isChunkLoadError(errorLike)) return false;
+    if (!sessionStorage) return false; // no durable guard -> refuse auto-reload
     try {
-      if (sessionStorage?.getItem(storageKey)) return false;
+      if (sessionStorage.getItem(storageKey)) return false;
     } catch {
-      // Storage blocked: still reload once, the in-memory fallback below
-      // keeps us from looping inside this page instance.
+      return false; // unreadable guard -> refuse auto-reload (no loop risk)
     }
     return true;
   }
 
+  // Returns true only when the marker write actually persisted, so the
+  // caller can refuse to reload when the guard cannot be durable.
   function markReloaded() {
+    if (!sessionStorage) return false;
     try {
-      sessionStorage?.setItem(storageKey, '1');
+      sessionStorage.setItem(storageKey, '1');
+      return true;
     } catch {
-      // ignore — in-memory guard still applies for this page instance.
+      return false; // unwritable guard -> caller must not reload
     }
   }
 
@@ -59,6 +69,8 @@ export function createPreloadErrorGuard({
 
 // Wire the window 'vite:preloadError' listener. Returns a dispose function.
 // Extracted from main.jsx so it can be unit-tested with fake window/storage.
+// `buildKey` identifies the current build (main.jsx passes import.meta.url);
+// the fallbacks below are best-effort defaults for direct/legacy callers.
 export function installPreloadErrorRecovery({
   window,
   sessionStorage,
@@ -66,17 +78,25 @@ export function installPreloadErrorRecovery({
   reload = () => window?.location?.reload?.(),
 } = {}) {
   const win = window || globalThis.window;
-  const storage = sessionStorage !== undefined ? sessionStorage : globalThis.sessionStorage;
+  let storage = sessionStorage;
+  if (storage === undefined) {
+    try {
+      storage = globalThis.sessionStorage;
+    } catch {
+      storage = undefined; // even reading globalThis.sessionStorage can throw
+    }
+  }
   const assetUrl = String(buildKey
     || win?.document?.currentScript?.src
     || win?.location?.href
     || 'default');
   const guard = createPreloadErrorGuard({ sessionStorage: storage, buildKey: assetUrl });
   const handler = (event) => {
-    if (!guard.shouldReload(event?.payload?.error)) return;
+    // Real Vite sets event.payload directly to the caught Error object.
+    if (!guard.shouldReload(event?.payload)) return;
     // Prevent Vite's default handling so we control the single reload.
     if (typeof event?.preventDefault === 'function') event.preventDefault();
-    guard.markReloaded();
+    if (!guard.markReloaded()) return; // guard not durable -> no auto-reload
     reload();
   };
   win.addEventListener('vite:preloadError', handler);

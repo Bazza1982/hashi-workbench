@@ -39,9 +39,11 @@ import { installPreloadErrorRecovery } from './features/blackboard/staleChunkRec
 // fail to import chunks that no longer exist on disk. Vite surfaces this as a
 // window 'vite:preloadError' event. Cure it with exactly ONE reload — the
 // reload re-fetches index.html, which references the new chunks. The
-// sessionStorage guard is keyed to the current asset URL so a persistently
-// broken chunk can never produce an infinite reload loop.
-installPreloadErrorRecovery({ window, sessionStorage: globalThis.sessionStorage });
+// sessionStorage guard is keyed to the current build entry URL so a
+// persistently broken chunk can never produce an infinite reload loop.
+// import.meta.url (not location.href) because ES modules have no
+// document.currentScript, and the module URL is what changes per build.
+installPreloadErrorRecovery({ window, sessionStorage: globalThis.sessionStorage, buildKey: import.meta.url });
 
 /**
  * Optional demo/dev bootstrap (only when Vite env is set).

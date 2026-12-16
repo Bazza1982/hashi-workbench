@@ -26,7 +26,7 @@ test('guard reloads once per build key and blocks the second failure', () => {
   const error = new Error('Failed to fetch dynamically imported module: /assets/old-dead.chunk.js');
 
   assert.equal(guard.shouldReload(error), true, 'first chunk failure reloads');
-  guard.markReloaded();
+  assert.equal(guard.markReloaded(), true, 'marker write persisted');
   assert.equal(guard.shouldReload(error), false, 'repeat failure in same session never loops');
 
   // A new build (different asset URL) gets a fresh one-shot budget.
@@ -41,17 +41,34 @@ test('guard ignores non-chunk errors entirely', () => {
   assert.equal(storage.map.size, 0, 'ordinary errors never consume the guard budget');
 });
 
-test('guard degrades gracefully when sessionStorage throws', () => {
+// PIT-10: without a durable guard marker we cannot prove we have not already
+// reloaded, so fail-closed — no automatic reload when storage is hostile.
+test('guard refuses auto-reload when sessionStorage is absent', () => {
+  const guard = createPreloadErrorGuard({ buildKey: 'k' });
+  const error = new Error('Failed to fetch dynamically imported module');
+  assert.equal(guard.shouldReload(error), false, 'no storage -> no auto-reload (loop safety)');
+  assert.equal(guard.markReloaded(), false);
+});
+
+test('guard refuses auto-reload when sessionStorage throws (PIT-10)', () => {
   const hostile = {
     getItem() { throw new Error('blocked'); },
     setItem() { throw new Error('blocked'); },
   };
   const guard = createPreloadErrorGuard({ sessionStorage: hostile, buildKey: 'k' });
   const error = new Error('Failed to fetch dynamically imported module');
-  assert.equal(guard.shouldReload(error), true);
-  assert.doesNotThrow(() => guard.markReloaded());
-  // Within this page instance the guard still arms after marking (in-memory
-  // state lives in the closure-free storage mock only, so the hostile mock
-  // case just must not throw).
-  assert.equal(guard.shouldReload(error), true);
+  assert.equal(guard.shouldReload(error), false, 'unreadable guard -> refuse reload');
+  assert.doesNotThrow(() => assert.equal(guard.markReloaded(), false), 'unwritable marker reports false');
+});
+
+test('guard refuses auto-reload when only the marker write throws', () => {
+  const writeBlocked = {
+    getItem: () => null,
+    setItem() { throw new Error('quota'); },
+  };
+  const guard = createPreloadErrorGuard({ sessionStorage: writeBlocked, buildKey: 'k' });
+  const error = new Error('ChunkLoadError');
+  // shouldReload may pass (read works), but the durable marker cannot be
+  // written, so markReloaded must report false and the caller skips reload.
+  assert.equal(guard.markReloaded(), false, 'unwritable guard marker -> no reload');
 });

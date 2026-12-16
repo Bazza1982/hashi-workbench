@@ -110,7 +110,8 @@ test('preloadError on a chunk failure triggers exactly one reload and preventDef
     let prevented = false;
     Object.defineProperty(event, 'defaultPrevented', { value: false });
     event.preventDefault = () => { prevented = true; };
-    event.payload = { error: new Error('Failed to fetch dynamically imported module: /assets/dead.chunk.js') };
+    // Real Vite sets event.payload directly to the caught Error object.
+    event.payload = new TypeError('Failed to fetch dynamically imported module: /assets/dead.chunk.js');
     window.dispatchEvent(event);
     assert.equal(prevented, true, 'Vite default handling must be suppressed');
     assert.deepEqual(reloads, [true], 'exactly one reload fires');
@@ -118,7 +119,7 @@ test('preloadError on a chunk failure triggers exactly one reload and preventDef
     // Second failure (simulating the same session hitting the dead chunk
     // again after restore): must NOT reload — no infinite loop.
     const event2 = new window.Event('vite:preloadError');
-    event2.payload = { error: new Error('Failed to fetch dynamically imported module') };
+    event2.payload = new TypeError('Failed to fetch dynamically imported module');
     window.dispatchEvent(event2);
     assert.deepEqual(reloads, [true], 'guard blocks the second reload');
   } finally {
@@ -133,11 +134,63 @@ test('preloadError on a non-chunk error does not reload and does not consume the
   const dispose = installPreloadErrorRecovery({ window, sessionStorage: storage, reload: () => reloads.push(true) });
   try {
     const event = new window.Event('vite:preloadError');
-    event.payload = { error: new Error('TypeError: cannot read properties of undefined') };
+    // Real Vite event shape: payload is the Error itself, not { error }.
+    event.payload = new TypeError('TypeError: cannot read properties of undefined');
     window.dispatchEvent(event);
     assert.deepEqual(reloads, []);
     assert.equal(storage.map.size, 0);
   } finally {
     dispose();
   }
+});
+
+// PIT-10 wiring: without durable storage the installer must never auto-reload,
+// and must not throw even when reading globalThis.sessionStorage throws.
+test('preloadError never auto-reloads when sessionStorage is unavailable', () => {
+  const reloads = [];
+  const window = fakeWindow();
+  const dispose = installPreloadErrorRecovery({
+    window, sessionStorage: null, buildKey: 'https://workbench.test/assets/app-v1.js',
+    reload: () => reloads.push(true),
+  });
+  try {
+    const event = new window.Event('vite:preloadError');
+    event.payload = new TypeError('Failed to fetch dynamically imported module: /assets/dead.chunk.js');
+    window.dispatchEvent(event);
+    assert.deepEqual(reloads, [], 'no durable guard -> no automatic reload (loop safety)');
+  } finally {
+    dispose();
+  }
+});
+
+test('preloadError installer tolerates globalThis.sessionStorage access that throws', () => {
+  const reloads = [];
+  const window = fakeWindow();
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  Object.defineProperty(globalThis, 'sessionStorage', {
+    configurable: true,
+    get() { throw new Error('storage blocked'); },
+  });
+  let dispose;
+  try {
+    dispose = installPreloadErrorRecovery({ window, reload: () => reloads.push(true) });
+    const event = new window.Event('vite:preloadError');
+    event.payload = new TypeError('Failed to fetch dynamically imported module');
+    window.dispatchEvent(event);
+    assert.deepEqual(reloads, []);
+  } finally {
+    dispose?.();
+    if (descriptor) Object.defineProperty(globalThis, 'sessionStorage', descriptor);
+    else delete globalThis.sessionStorage;
+  }
+});
+
+// PIT-04: main.jsx must key the guard by the build entry URL (import.meta.url),
+// because ES modules have document.currentScript === null.
+test('main.jsx installs the guard with an explicit import.meta.url build key', () => {
+  const source = fs.readFileSync(new URL('../../../src/main.jsx', import.meta.url), 'utf8');
+  assert.ok(
+    source.includes("installPreloadErrorRecovery({ window, sessionStorage: globalThis.sessionStorage, buildKey: import.meta.url })"),
+    'guard must be keyed by import.meta.url, not the page URL',
+  );
 });
