@@ -4777,6 +4777,14 @@ if (WORKBENCH_UI_DIR) {
   }));
   app.get('*', (req, res, next) => {
     if (req.path === '/api' || req.path.startsWith('/api/')) return next();
+    // Missing hashed assets (stale tab after an update, or a bad URL) must
+    // 404 with no-store. Falling back to index.html here would hand the
+    // browser a 200 text/html document where a .js/.css chunk was expected,
+    // which browsers surface as confusing MIME/module parse errors.
+    if (req.path.startsWith('/assets/') && !req.path.endsWith('/')) {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(404).end();
+    }
     return res.sendFile(indexPath);
   });
 }

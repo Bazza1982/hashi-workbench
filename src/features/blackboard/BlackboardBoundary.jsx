@@ -1,4 +1,5 @@
 import React from 'react';
+import { isChunkLoadError } from './staleChunkRecovery.js';
 
 // A Blackboard is Agent-authored content; it must never be able to take the
 // whole Workbench down with it. The mode renders behind its own boundary so a
@@ -15,6 +16,10 @@ export default class BlackboardBoundary extends React.Component {
   }
 
   componentDidCatch(error, info) {
+    // Remember the original error object: the stringified state message loses
+    // error.name (ChunkLoadError) and exact wording, which the chunk check
+    // below needs.
+    this.lastError = error;
     // Kept on the console: the Workbench observability hook already records
     // console output, and a thrown boundary must not silently vanish.
     if (typeof console !== 'undefined') {
@@ -23,6 +28,13 @@ export default class BlackboardBoundary extends React.Component {
   }
 
   reset() {
+    // A dynamic chunk that no longer exists (stale tab after an update) has a
+    // rejected React.lazy promise cached forever; resetting React state can
+    // never clear it, so the only honest recovery is a real page reload.
+    if (isChunkLoadError(this.lastError)) {
+      (this.props.reload ?? (() => window.location.reload()))();
+      return;
+    }
     this.setState({ failed: false, message: '' });
     this.props.onReset?.();
   }
