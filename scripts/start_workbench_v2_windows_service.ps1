@@ -80,6 +80,20 @@ $RuntimeRoot = if ([string]::IsNullOrWhiteSpace($RuntimeRoot)) {
     $RuntimeRoot
 }
 $RuntimeRoot = [IO.Path]::GetFullPath($RuntimeRoot)
+$logDir = Join-Path $RuntimeRoot "logs"
+$bootstrapLog = Join-Path $logDir "workbench-$Port.bootstrap.log"
+
+trap {
+    try {
+        New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+        $message = "[$([DateTimeOffset]::UtcNow.ToString('o'))] $($_.Exception.Message)`r`n$($_.ScriptStackTrace)`r`n"
+        [IO.File]::AppendAllText($bootstrapLog, $message, (New-Object Text.UTF8Encoding($false)))
+    } catch {
+        # The scheduled task result remains the fallback diagnostic signal.
+    }
+    exit 1
+}
+
 if ([string]::IsNullOrWhiteSpace($RuntimeManifestPath)) {
     $RuntimeManifestPath = Join-Path $RepoRoot "packaging\windows\node-runtime.json"
 }
@@ -95,8 +109,9 @@ if ($runtimeManifest.schema_version -ne 1 -or
     [string]$runtimeManifest.executable -ne "node.exe") {
     throw "Unsupported Workbench Node runtime manifest."
 }
+$managedRuntimeBase = [IO.Path]::GetFullPath((Join-Path $RuntimeRoot "runtime"))
 $manifestNodeExe = [IO.Path]::GetFullPath(
-    (Join-Path (Join-Path (Join-Path $RuntimeRoot "runtime") $expectedRuntimeDirectory) "node.exe")
+    (Join-Path (Join-Path $managedRuntimeBase $expectedRuntimeDirectory) "node.exe")
 )
 if (-not [string]::IsNullOrWhiteSpace($NodeExe)) {
     $suppliedNodeExe = [IO.Path]::GetFullPath($NodeExe)
@@ -105,7 +120,25 @@ if (-not [string]::IsNullOrWhiteSpace($NodeExe)) {
         $manifestNodeExe,
         [StringComparison]::OrdinalIgnoreCase
     )) {
-        throw "NodeExe must match the Workbench runtime selected by the release manifest."
+        $suppliedParent = Split-Path -Parent $suppliedNodeExe
+        $suppliedGrandparent = if ($suppliedParent) { Split-Path -Parent $suppliedParent } else { "" }
+        $suppliedDirName = if ($suppliedParent) { Split-Path -Leaf $suppliedParent } else { "" }
+        $suppliedLeafName = Split-Path -Leaf $suppliedNodeExe
+        $isStaleManagedRuntime = (
+            [string]::Equals($suppliedGrandparent, $managedRuntimeBase, [StringComparison]::OrdinalIgnoreCase) -and
+            $suppliedDirName -match "^node-v\d+\.\d+\.\d+-win-x64$" -and
+            [string]::Equals($suppliedLeafName, "node.exe", [StringComparison]::OrdinalIgnoreCase)
+        )
+        if ($isStaleManagedRuntime) {
+            try {
+                New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+                $notice = "[$([DateTimeOffset]::UtcNow.ToString('o'))] Ignoring stale managed -NodeExe '$suppliedNodeExe'; using manifest runtime '$manifestNodeExe'`r`n"
+                [IO.File]::AppendAllText($bootstrapLog, $notice, (New-Object Text.UTF8Encoding($false)))
+            } catch {
+            }
+        } else {
+            throw "NodeExe must match the Workbench runtime selected by the release manifest."
+        }
     }
 }
 $NodeExe = $manifestNodeExe
@@ -129,12 +162,10 @@ $uiDir = Join-Path $RepoRoot "dist"
 $uiIndex = Join-Path $uiDir "index.html"
 $stateDir = Join-Path $RuntimeRoot "state"
 $dataDir = Join-Path $RuntimeRoot "data"
-$logDir = Join-Path $RuntimeRoot "logs"
 $connectionsFile = Join-Path $stateDir "connections.json"
 $pidFile = Join-Path $RuntimeRoot "workbench-$Port.pid"
 $stdoutLog = Join-Path $logDir "workbench-$Port.stdout.log"
 $stderrLog = Join-Path $logDir "workbench-$Port.stderr.log"
-$bootstrapLog = Join-Path $logDir "workbench-$Port.bootstrap.log"
 $releaseGateFile = Join-Path $RepoRoot ".wb-update-release\gate.json"
 $gateGraceSeconds = $GateGraceSeconds
 $releaseGateDir = Split-Path -Parent $releaseGateFile
@@ -142,15 +173,24 @@ $supervisorCapabilityFile = Join-Path $releaseGateDir "supervisor-capability.jso
 $parkedAssetsFile = Join-Path $releaseGateDir "parked-assets.json"
 $supervisorProtocolVersion = 1
 
-trap {
-    try {
-        New-Item -ItemType Directory -Force -Path $logDir | Out-Null
-        $message = "[$([DateTimeOffset]::UtcNow.ToString('o'))] $($_.Exception.Message)`r`n$($_.ScriptStackTrace)`r`n"
-        [IO.File]::AppendAllText($bootstrapLog, $message, (New-Object Text.UTF8Encoding($false)))
-    } catch {
-        # The scheduled task result remains the fallback diagnostic signal.
+if (-not (Test-Path -LiteralPath $NodeExe -PathType Leaf)) {
+    $runtimeInstaller = Join-Path $PSScriptRoot "install_workbench_windows_runtime.ps1"
+    $hasDownloadMetadata = (
+        -not [string]::IsNullOrWhiteSpace([string]$runtimeManifest.url) -and
+        [string]$runtimeManifest.sha256 -match "^[a-fA-F0-9]{64}$"
+    )
+    if ($hasDownloadMetadata -and (Test-Path -LiteralPath $runtimeInstaller -PathType Leaf)) {
+        try {
+            New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+            $installNotice = "[$([DateTimeOffset]::UtcNow.ToString('o'))] Manifest runtime missing ($NodeExe); installing via $runtimeInstaller`r`n"
+            [IO.File]::AppendAllText($bootstrapLog, $installNotice, (New-Object Text.UTF8Encoding($false)))
+        } catch {
+        }
+        & $runtimeInstaller -ManifestPath $RuntimeManifestPath -RuntimeRoot $RuntimeRoot | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            throw "Automatic installation of Workbench Node runtime $expectedNodeVersion failed with exit code $LASTEXITCODE."
+        }
     }
-    exit 1
 }
 
 foreach ($requiredFile in @($NodeExe, $serverEntry, $uiIndex)) {
