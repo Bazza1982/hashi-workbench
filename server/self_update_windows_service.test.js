@@ -37,6 +37,50 @@ test('Windows supervisor resolves its default manifest from the selected checkou
   assert.ok(log.includes('Required Workbench runtime file is missing: ' + expectedNode), log);
 });
 
+test('Windows supervisor ignores stale managed -NodeExe after manifest upgrade while still rejecting unmanaged paths', {
+  skip: process.platform !== 'win32',
+}, t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-su-stale-node-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const manifest = path.join(root, 'packaging', 'windows', 'node-runtime.json');
+  const runtimeRoot = path.join(root, 'runtime');
+  const port = 54948;
+  fs.mkdirSync(path.dirname(manifest), { recursive: true });
+  fs.writeFileSync(manifest, JSON.stringify({
+    schema_version: 1,
+    node_version: '24.24.0',
+    extracted_directory: 'node-v24.24.0-win-x64',
+    executable: 'node.exe',
+  }));
+  const supervisor = fileURLToPath(new URL('../scripts/start_workbench_v2_windows_service.ps1', import.meta.url));
+  const staleManagedNode = path.join(runtimeRoot, 'runtime', 'node-v24.22.3-win-x64', 'node.exe');
+  const staleResult = spawnSync('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', supervisor,
+    '-RepoRoot', root, '-RuntimeRoot', runtimeRoot, '-NodeExe', staleManagedNode, '-Port', String(port),
+  ], { encoding: 'utf8', windowsHide: true, timeout: 15000 });
+  assert.equal(staleResult.error, undefined);
+  assert.equal(staleResult.status, 1, staleResult.stderr);
+  const logPath = path.join(runtimeRoot, 'logs', 'workbench-' + port + '.bootstrap.log');
+  assert.ok(fs.existsSync(logPath), staleResult.stderr);
+  const staleLog = fs.readFileSync(logPath, 'utf8');
+  const expectedNode = path.join(runtimeRoot, 'runtime', 'node-v24.24.0-win-x64', 'node.exe');
+  assert.ok(staleLog.includes('Ignoring stale managed -NodeExe'), staleLog);
+  assert.ok(staleLog.includes('Required Workbench runtime file is missing: ' + expectedNode), staleLog);
+
+  const port2 = 54949;
+  const unmanagedNode = path.join(root, 'external', 'node.exe');
+  const badResult = spawnSync('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', supervisor,
+    '-RepoRoot', root, '-RuntimeRoot', runtimeRoot, '-NodeExe', unmanagedNode, '-Port', String(port2),
+  ], { encoding: 'utf8', windowsHide: true, timeout: 15000 });
+  assert.equal(badResult.error, undefined);
+  assert.equal(badResult.status, 1, badResult.stderr);
+  const badLogPath = path.join(runtimeRoot, 'logs', 'workbench-' + port2 + '.bootstrap.log');
+  assert.ok(fs.existsSync(badLogPath), badResult.stderr);
+  const badLog = fs.readFileSync(badLogPath, 'utf8');
+  assert.ok(badLog.includes('NodeExe must match the Workbench runtime selected by the release manifest.'), badLog);
+});
+
 test('Windows listener query includes a loopback Node listener and respects process exclusions', {
   skip: process.platform !== 'win32',
 }, async t => {
