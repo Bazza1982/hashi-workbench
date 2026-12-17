@@ -68,13 +68,20 @@ export function createPreloadErrorGuard({
 }
 
 // Wire the window 'vite:preloadError' listener. Returns a dispose function.
-// Extracted from main.jsx so it can be unit-tested with fake window/storage.
-// `buildKey` identifies the current build (main.jsx passes import.meta.url);
-// the fallbacks below are best-effort defaults for direct/legacy callers.
+// Extracted from main.jsx so it can be unit-tested with fake window/storage/fetch.
+// `buildKey` identifies the current build entry (main.jsx passes import.meta.url).
+//
+// Transient module failures (e.g. a 503 on a secondary asset) also emit
+// `vite:preloadError`, so we NEVER reload blindly or call preventDefault()
+// upfront. Instead we issue one `HEAD` probe with `cache: 'no-store'` against
+// `buildKey`: only a confirmed `404` proves a background update replaced this
+// build's assets, at which point we re-check the once-per-build guard, persist
+// the marker, and trigger `reload()`.
 export function installPreloadErrorRecovery({
   window,
   sessionStorage,
   buildKey,
+  fetchImpl,
   reload = () => window?.location?.reload?.(),
 } = {}) {
   const win = window || globalThis.window;
@@ -86,23 +93,35 @@ export function installPreloadErrorRecovery({
       storage = undefined; // even reading globalThis.sessionStorage can throw
     }
   }
-  const assetUrl = String(buildKey
-    || win?.document?.currentScript?.src
-    || win?.location?.href
-    || 'default');
+  const probeUrl = String(buildKey || win?.document?.currentScript?.src || '');
+  const assetUrl = probeUrl || String(win?.location?.href || 'default');
+  const fetcher = fetchImpl === undefined ? globalThis.fetch : fetchImpl;
   const guard = createPreloadErrorGuard({ sessionStorage: storage, buildKey: assetUrl });
+  let inFlight = false;
+
   const handler = (event) => {
     // Real Vite sets event.payload directly to the caught Error object.
-    if (!guard.shouldReload(event?.payload)) return;
-    // Persist the one-shot marker FIRST: if storage is readable but the
-    // write throws (quota, sandbox), markReloaded() returns false and we
-    // must NOT swallow the original error — preventDefault() stays after
-    // the guard check so defaultPrevented stays false on a failed write
-    // (PIT-10). Only a durable guard lets us claim the single reload.
-    if (!guard.markReloaded()) return; // guard not durable -> no auto-reload
-    // Prevent Vite's default handling so we control the single reload.
-    if (typeof event?.preventDefault === 'function') event.preventDefault();
-    reload();
+    const error = event?.payload;
+    if (!guard.shouldReload(error)) return;
+    if (inFlight || !probeUrl || typeof fetcher !== 'function') return;
+    inFlight = true;
+    // Do NOT call event.preventDefault() before confirming 404: transient
+    // failures (200/503/network error) must keep the original error boundary
+    // handling intact and must not consume the once-per-build guard.
+    Promise.resolve()
+      .then(() => fetcher(probeUrl, { method: 'HEAD', cache: 'no-store' }))
+      .then((response) => {
+        if (response?.status !== 404) return;
+        if (!guard.shouldReload(error)) return;
+        if (!guard.markReloaded()) return; // guard not durable -> no auto-reload
+        reload();
+      })
+      .catch(() => {
+        // Network failure during HEAD probe -> leave guard and error boundary untouched.
+      })
+      .finally(() => {
+        inFlight = false;
+      });
   };
   win.addEventListener('vite:preloadError', handler);
   return () => win.removeEventListener('vite:preloadError', handler);

@@ -100,43 +100,102 @@ function fakeWindow() {
   return dom.window;
 }
 
-test('preloadError on a chunk failure triggers exactly one reload and preventDefault', () => {
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test('transient 503 on PDF preview keeps UI intact and preserves guard for subsequent real 404 update', async () => {
   const reloads = [];
+  const probes = [];
   const storage = fakeStorage();
   const window = fakeWindow();
-  const dispose = installPreloadErrorRecovery({ window, sessionStorage: storage, reload: () => reloads.push(true) });
+  // Simulate an active PDF preview container with toolbar + download button.
+  window.document.body.innerHTML = '<div id="pdf-toolbar"><button id="download-btn">Download</button></div>';
+  let entryStatus = 200;
+  const fetchImpl = async (url, init) => {
+    probes.push({ url, method: init?.method, cache: init?.cache });
+    if (entryStatus === 'network_error') throw new TypeError('Failed to fetch');
+    return { status: entryStatus };
+  };
+  const buildKey = 'https://workbench.test/assets/index-oldhash.js';
+  const dispose = installPreloadErrorRecovery({
+    window,
+    sessionStorage: storage,
+    buildKey,
+    fetchImpl,
+    reload: () => reloads.push(true),
+  });
   try {
-    const event = new window.Event('vite:preloadError');
-    let prevented = false;
-    Object.defineProperty(event, 'defaultPrevented', { value: false });
-    event.preventDefault = () => { prevented = true; };
-    // Real Vite sets event.payload directly to the caught Error object.
-    event.payload = new TypeError('Failed to fetch dynamically imported module: /assets/dead.chunk.js');
-    window.dispatchEvent(event);
-    assert.equal(prevented, true, 'Vite default handling must be suppressed');
-    assert.deepEqual(reloads, [true], 'exactly one reload fires');
+    // 1. PDF preview chunk fails with 503 while current build entry still returns 200:
+    //    must NOT reload, must NOT swallow event, must NOT consume guard, toolbar stays intact.
+    const pdfEvent = new window.Event('vite:preloadError');
+    let pdfPrevented = false;
+    pdfEvent.preventDefault = () => { pdfPrevented = true; };
+    pdfEvent.payload = new TypeError('Failed to fetch dynamically imported module: https://workbench.test/assets/FileSharePdf-abc.js');
+    window.dispatchEvent(pdfEvent);
+    await flush();
 
-    // Second failure (simulating the same session hitting the dead chunk
-    // again after restore): must NOT reload — no infinite loop.
-    const event2 = new window.Event('vite:preloadError');
-    event2.payload = new TypeError('Failed to fetch dynamically imported module');
-    window.dispatchEvent(event2);
-    assert.deepEqual(reloads, [true], 'guard blocks the second reload');
+    assert.equal(probes.length, 1);
+    assert.deepEqual(probes[0], { url: buildKey, method: 'HEAD', cache: 'no-store' });
+    assert.deepEqual(reloads, [], 'must not reload on transient 503 when build entry still exists');
+    assert.equal(pdfPrevented, false, 'must not call preventDefault on transient failure');
+    assert.equal(pdfEvent.defaultPrevented, false);
+    assert.equal(storage.map.size, 0, 'must not consume once-per-build guard on transient failure');
+    assert.ok(window.document.getElementById('pdf-toolbar'), 'PDF toolbar remains intact');
+    assert.ok(window.document.getElementById('download-btn'), 'PDF download button remains intact');
+
+    // 2. Entry HEAD itself returning 503 or failing on network also must NOT reload or consume guard.
+    for (const transient of [503, 'network_error']) {
+      entryStatus = transient;
+      const ev = new window.Event('vite:preloadError');
+      ev.payload = new TypeError('Failed to fetch dynamically imported module: /assets/FileSharePdf-abc.js');
+      window.dispatchEvent(ev);
+      await flush();
+      assert.deepEqual(reloads, [], `must not reload when entry HEAD returns ${transient}`);
+      assert.equal(storage.map.size, 0, `guard stays unconsumed on ${transient}`);
+    }
+
+    // 3. Same tab then experiences a real background update: old build entry now returns 404.
+    //    Opening Blackboard triggers preloadError -> HEAD 404 -> reloads exactly once.
+    entryStatus = 404;
+    const updateEvent = new window.Event('vite:preloadError');
+    let updatePrevented = false;
+    updateEvent.preventDefault = () => { updatePrevented = true; };
+    updateEvent.payload = new TypeError('Failed to fetch dynamically imported module: https://workbench.test/assets/BlackboardMode-old.js');
+    window.dispatchEvent(updateEvent);
+    await flush();
+
+    assert.equal(updatePrevented, false, 'must not call preventDefault synchronously before HEAD confirms 404');
+    assert.deepEqual(reloads, [true], 'confirmed 404 on old build entry triggers exactly one reload');
+    assert.equal(storage.map.size, 1, 'once-per-build guard recorded after confirmed 404');
+
+    // 4. Repeated 404 in the same build must NOT reload again (infinite-reload protection).
+    const repeatEvent = new window.Event('vite:preloadError');
+    repeatEvent.payload = new TypeError('Failed to fetch dynamically imported module: https://workbench.test/assets/BlackboardMode-old.js');
+    window.dispatchEvent(repeatEvent);
+    await flush();
+    assert.deepEqual(reloads, [true], 'guard blocks second reload for the same build');
   } finally {
     dispose();
   }
 });
 
-test('preloadError on a non-chunk error does not reload and does not consume the guard', () => {
+test('preloadError on a non-chunk error does not probe, does not reload, and does not consume the guard', async () => {
   const reloads = [];
+  const probes = [];
   const storage = fakeStorage();
   const window = fakeWindow();
-  const dispose = installPreloadErrorRecovery({ window, sessionStorage: storage, reload: () => reloads.push(true) });
+  const dispose = installPreloadErrorRecovery({
+    window,
+    sessionStorage: storage,
+    buildKey: 'https://workbench.test/assets/index-v1.js',
+    fetchImpl: async (url) => { probes.push(url); return { status: 404 }; },
+    reload: () => reloads.push(true),
+  });
   try {
     const event = new window.Event('vite:preloadError');
-    // Real Vite event shape: payload is the Error itself, not { error }.
     event.payload = new TypeError('TypeError: cannot read properties of undefined');
     window.dispatchEvent(event);
+    await flush();
+    assert.deepEqual(probes, []);
     assert.deepEqual(reloads, []);
     assert.equal(storage.map.size, 0);
   } finally {
@@ -146,24 +205,28 @@ test('preloadError on a non-chunk error does not reload and does not consume the
 
 // PIT-10 wiring: without durable storage the installer must never auto-reload,
 // and must not throw even when reading globalThis.sessionStorage throws.
-test('preloadError never auto-reloads when sessionStorage is unavailable', () => {
+test('preloadError never auto-reloads when sessionStorage is unavailable', async () => {
   const reloads = [];
   const window = fakeWindow();
   const dispose = installPreloadErrorRecovery({
-    window, sessionStorage: null, buildKey: 'https://workbench.test/assets/app-v1.js',
+    window,
+    sessionStorage: null,
+    buildKey: 'https://workbench.test/assets/app-v1.js',
+    fetchImpl: async () => ({ status: 404 }),
     reload: () => reloads.push(true),
   });
   try {
     const event = new window.Event('vite:preloadError');
     event.payload = new TypeError('Failed to fetch dynamically imported module: /assets/dead.chunk.js');
     window.dispatchEvent(event);
+    await flush();
     assert.deepEqual(reloads, [], 'no durable guard -> no automatic reload (loop safety)');
   } finally {
     dispose();
   }
 });
 
-test('preloadError installer tolerates globalThis.sessionStorage access that throws', () => {
+test('preloadError installer tolerates globalThis.sessionStorage access that throws', async () => {
   const reloads = [];
   const window = fakeWindow();
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
@@ -173,10 +236,16 @@ test('preloadError installer tolerates globalThis.sessionStorage access that thr
   });
   let dispose;
   try {
-    dispose = installPreloadErrorRecovery({ window, reload: () => reloads.push(true) });
+    dispose = installPreloadErrorRecovery({
+      window,
+      buildKey: 'https://workbench.test/assets/app-v1.js',
+      fetchImpl: async () => ({ status: 404 }),
+      reload: () => reloads.push(true),
+    });
     const event = new window.Event('vite:preloadError');
     event.payload = new TypeError('Failed to fetch dynamically imported module');
     window.dispatchEvent(event);
+    await flush();
     assert.deepEqual(reloads, []);
   } finally {
     dispose?.();
@@ -205,18 +274,25 @@ test('main.jsx installs the guard with an explicit import.meta.url build key', (
 // PIT-10: when storage is readable but setItem throws (quota/sandbox), the
 // original preload error must NOT be swallowed: reload=0 and the event stays
 // non-prevented (Vite's default handling is left intact).
-test('preloadError keeps the original error visible when the guard write fails', () => {
+test('preloadError keeps the original error visible when the guard write fails', async () => {
   const reloads = [];
   const window = fakeWindow();
   const storage = fakeStorage();
   storage.setItem = () => { throw new Error('storage quota exceeded'); };
-  const dispose = installPreloadErrorRecovery({ window, sessionStorage: storage, reload: () => reloads.push(true) });
+  const dispose = installPreloadErrorRecovery({
+    window,
+    sessionStorage: storage,
+    buildKey: 'https://workbench.test/assets/app-v1.js',
+    fetchImpl: async () => ({ status: 404 }),
+    reload: () => reloads.push(true),
+  });
   try {
     const event = new window.Event('vite:preloadError');
     let prevented = false;
     event.preventDefault = () => { prevented = true; };
     event.payload = new TypeError('Failed to fetch dynamically imported module: /assets/dead.chunk.js');
     window.dispatchEvent(event);
+    await flush();
     assert.deepEqual(reloads, [], 'no durable guard -> no automatic reload');
     assert.equal(prevented, false, 'original error must not be swallowed when the guard write fails');
     assert.equal(event.defaultPrevented, false, 'defaultPrevented stays false on a failed guard write');
