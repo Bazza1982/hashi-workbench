@@ -2,7 +2,7 @@ import test from 'node:test';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -160,7 +160,9 @@ test('the updater preserves the older backup through verification and through he
     return git(seed, 'rev-parse', 'HEAD');
   }
   const a = publish('A');
-  git(root, 'clone', '-q', remote, live);
+  // Exercise a depth-one deployment with the update reachable only via origin/main.
+  git(root, 'clone', '-q', '--depth=1', pathToFileURL(remote).href, live);
+  assert.equal(git(live, 'rev-parse', '--is-shallow-repository'), 'true');
   await run(process.execPath, ['scripts/build.mjs'], { cwd: live });
 
   let watchedCommit = '';
@@ -222,6 +224,9 @@ test('the updater preserves the older backup through verification and through he
   assert.equal((await update(a, b)).verified, true);
   assert.deepEqual(generation('.pre-update'), ['A', 'A']);
 
+  assert.equal(git(live, 'rev-parse', 'HEAD'), b);
+  // Exercise the regular shared clone for the following updates and rollback.
+  git(live, 'fetch', '-q', '--unshallow', 'origin');
   const c = publish('C');
   assert.equal((await update(b, c)).verified, true);
   assert.deepEqual(beforeHealth, ['A', 'A']);

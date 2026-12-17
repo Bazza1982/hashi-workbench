@@ -14,7 +14,10 @@ clients lose the Workbench service briefly during a successful cutover.
    not by an operator sign-in — see [Update state, status API and activity
    log](#update-state-status-api-and-activity-log). The updater needs a source
    checkout with an accessible GitHub remote, its configured build tools, and a
-   supported supervisor for managed Windows restarts.
+   supported supervisor for managed Windows restarts. For shallow installations,
+   if the staging clone lacks the selected commit, the updater fetches that
+   exact commit from the local installation before checkout. A failed transfer
+   stops the update before the running version changes.
 2. Configure the panel's **GitHub token** if needed. For the [public Workbench repository](https://github.com/Bazza1982/hashi-workbench), leave it blank. A private fork may use a read-only GitHub token for its configured `https://github.com` remote. Other remotes use existing Git credentials and never receive Workbench’s saved GitHub token. Token-authenticated fetches require the current repository URL and do not follow redirects. Workbench stores a saved token privately and shows a mask. The token is separate from the HASHI Shared Token.
 3. Choose **Check for updates**. Read the checkout branch/commit, running
    build, target commit and latest check time. Check compares revisions
