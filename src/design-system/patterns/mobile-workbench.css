@@ -365,7 +365,8 @@
 .app.is-mobile .mobile-page-chat .panel.composer-expanded > .composer-layout {
   margin: 0;
 }
-.app.is-mobile .mobile-page-chat .composer-layout textarea {
+.app.is-mobile .mobile-page-chat .composer-layout textarea,
+.app.is-mobile .composer-layout .composer-field textarea {
   font-size: 16px;
 }
 .app.is-mobile .composer-layout {

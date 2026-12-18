@@ -88,10 +88,10 @@ test('chromium: desktop hides expand on one line and opens every tool', async t 
   assert.deepEqual(errors, []);
 });
 
-test('chromium: phone shows expand above send only after wrapping and never overflows', async t => {
+test('chromium: phone keeps its expand control on the single line and never overflows', async t => {
   const { page, errors } = await open(t, { width: 390, height: 844 });
 
-  await expect(toggle(page)).toBeHidden();
+  await expect(toggle(page)).toBeVisible();
   assert.equal(await page.locator('.composer-clear-toggle').count(), 0);
   const collapsedOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.ok(collapsedOverflow <= 1, `collapsed page overflows by ${collapsedOverflow}px`);
@@ -220,7 +220,8 @@ test('chromium: the collapsed editor stays one line and no action sits on the he
     const text = await page.locator('.composer-field textarea').boundingBox();
     const send = await page.locator('.controls-row .send').boundingBox();
     assert.ok(send.x >= text.x + text.width - 1 && Math.abs(send.y - text.y) <= 1);
-    assert.equal(left, null);
+    if (name === 'desktop') assert.equal(left, null);
+    else assert.ok(left, 'phone keeps the expand control reachable on its single line');
 
     await page.locator('.composer-field textarea').first().fill('草稿\n第二行');
     await toggle(page).click();
@@ -298,7 +299,8 @@ test('composer keeps the draft, preview and removal available across layouts', a
     ]);
     const tray = page.getByTestId('attachment-tray');
     await expect(tray).toBeVisible();
-    await expect(toggle(page)).toBeHidden();
+    if (width > 600) await expect(toggle(page)).toBeHidden();
+    else await expect(toggle(page)).toBeVisible();
     await input.fill('周六去海边看电影。\n晚上见。');
     await toggle(page).click();
     await expect(tray).toBeVisible();

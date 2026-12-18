@@ -233,7 +233,7 @@ export function useComposerIme(scope, key) {
       current.nativeInputTurn = null;
       start(event.currentTarget);
     };
-    current.update = event => { start(event.currentTarget); diagnose(event.currentTarget, 'composition_update'); };
+    current.update = event => { start(event.currentTarget); diagnose(event.currentTarget, 'composition_update', 'observed', describe(event.currentTarget)); };
     current.end = event => {
       const node = event.currentTarget;
       const focused = Boolean(node?.ownerDocument && node.ownerDocument.activeElement === node);
