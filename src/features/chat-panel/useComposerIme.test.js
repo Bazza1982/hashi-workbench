@@ -4,6 +4,7 @@ import React, { act, useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
 import { useComposerIme } from './useComposerIme.js';
+import { enableComposerImeDiagnostics, readComposerImeDiagnostics } from './composerImeDiagnostics.js';
 
 async function mountGuard(t) {
   const dom = new JSDOM('<main></main><textarea></textarea>');
@@ -212,4 +213,17 @@ test('confirming English text after pinyin still commits it', async t => {
     await nextTask();
   });
   assert.deepEqual(commits, [['hello', true]]);
+});
+
+test('a composition update reports the field state instead of idle', async t => {
+  const { guard, field } = await mountGuard(t);
+  enableComposerImeDiagnostics(globalThis.window, { expiresInMs: 0 });
+  await act(async () => {
+    guard.update({ currentTarget: field });
+    await nextTask();
+  });
+  const entries = readComposerImeDiagnostics();
+  const update = [...entries].reverse().find(entry => entry.event === 'composition_update');
+  assert.ok(update, 'the update was recorded');
+  assert.notEqual(update.field_state || 'idle', 'idle');
 });

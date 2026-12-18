@@ -26,12 +26,15 @@ function Fixture() {
   // which is what every IME and draft test relies on.
   const replying = new URLSearchParams(globalThis.location?.search || '').get('replying') === '1';
   const questions = new URLSearchParams(location.search).has('questions');
+  // ChatMode only adds mobile-page-chat when the route says so; a bare shell
+  // reproduces the phone markup where that optional class is absent.
+  const bareShell = new URLSearchParams(globalThis.location?.search || '').has('bare-shell');
   const layout = useMobileWorkbench();
   const rootRef = useRef(null);
   window.fixture.layout = layout.layoutMode;
   return <div ref={rootRef}
     className={'app theme-light is-' + layout.layoutMode + (layout.mobile ? ' is-mobile' : '')}>
-    <main className="workbench-screen mobile-page-chat">
+    <main className={bareShell ? 'workbench-screen' : 'workbench-screen mobile-page-chat'}>
       <AgentPanel agent={agent} connectionId={connectionId}
         connectionScope={questions ? 'fixture-scope' : ''}
         ui={{ ...WORKBENCH_UI_TEXT.en, ...getChatExperienceText('en') }}

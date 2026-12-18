@@ -157,9 +157,9 @@ test('webkit: the first character leaves the composer text width untouched', asy
   assert.deepEqual(page.errors, []);
 });
 
-for (const [engine, mobile] of [[chromium, true], [webkit, true], [chromium, false], [webkit, false]]) {
-  const limit = mobile ? 3 : 4;
-  test(engine.name() + ': ' + (mobile ? 'mobile' : 'desktop') + ' composer grows to ' + limit + ' lines, scrolls and shrinks', async t => {
+for (const [engine, mobile] of [[chromium, false], [webkit, false]]) {
+  const limit = 4;
+  test(engine.name() + ': desktop composer grows to ' + limit + ' lines, scrolls and shrinks', async t => {
     const page = await open(t, engine, mobile);
     const field = page.locator('.composer-field textarea');
     const measure = () => field.evaluate(node => {
@@ -614,5 +614,78 @@ for (const count of [1, 2]) {
     assert.equal(posted.option_id, 'stop:1');
     assert.equal(posted.text, '');
     assert.doesNotMatch(await summary.textContent(), /internal instruction/);
+  });
+}
+
+for (const engine of [webkit, chromium]) {
+  test(engine.name() + ': the phone composer keeps 16px text and fixed sizing without the mobile page class', async t => {
+    const page = await open(t, engine, true);
+    await page.goto(address + '/?bare-shell=1#wb/chats/ime-fixture');
+    await page.locator('.composer-field textarea').waitFor();
+    const styles = await page.evaluate(() => {
+      const field = document.querySelector('.composer-field textarea');
+      const computed = getComputedStyle(field);
+      return { fontSize: computed.fontSize, fieldSizing: computed.fieldSizing };
+    });
+    assert.equal(styles.fontSize, '16px', 'phone inputs stay 16px so iOS never zooms on focus');
+    assert.notEqual(styles.fieldSizing, 'content', 'the phone field must not use field-sizing: content');
+  });
+}
+
+test('chromium: the desktop composer keeps 15px text and grows with field sizing', async t => {
+  const page = await open(t, chromium, false);
+  const styles = await page.evaluate(() => {
+    const field = document.querySelector('.composer-field textarea');
+    const computed = getComputedStyle(field);
+    return {
+      fontSize: computed.fontSize,
+      fieldSizing: computed.fieldSizing,
+      supports: Boolean(CSS.supports('field-sizing: content')),
+    };
+  });
+  assert.equal(styles.fontSize, '15px');
+  if (styles.supports) assert.equal(styles.fieldSizing, 'content');
+});
+for (const engine of [chromium, webkit]) {
+  test(engine.name() + ': mobile composer stays one stable line, scrolls, and keeps its expand control', async t => {
+    const page = await open(t, engine, true);
+    const field = page.locator('.composer-field textarea');
+    const toggle = page.locator('.composer-expand-toggle');
+    const measure = () => field.evaluate(node => ({
+      height: node.offsetHeight,
+      overflow: node.scrollHeight - node.clientHeight,
+      scroll: node.scrollTop,
+      fieldSizing: getComputedStyle(node).fieldSizing,
+    }));
+    await field.click();
+    await watchForWrites(page);
+    await field.fill('first');
+    const one = await measure();
+    assert.equal(one.fieldSizing, 'fixed', 'the phone field must not use field-sizing: content');
+    await expect(toggle).toBeVisible();
+    for (const lines of [2, 3, 5, 8, 3, 1]) {
+      await field.fill(Array.from({ length: lines }, (_, i) => 'line ' + i).join('\n'));
+      const box = await measure();
+      assert.equal(box.height, one.height, lines + ' lines keep the single-line field height');
+      assert.equal(box.overflow > 0, lines > 1);
+    }
+    await field.fill(Array.from({ length: 5 }, (_, i) => 'line ' + i).join('\n'));
+    await page.keyboard.press('End');
+    await page.keyboard.type('!');
+    await expect.poll(async () => {
+      const { overflow, scroll } = await measure();
+      return Math.abs(overflow - scroll);
+    }).toBeLessThanOrEqual(2);
+    await field.fill('line one\nline two');
+    await toggle.tap();
+    await expect(page.locator('.panel.composer-expanded')).toBeVisible();
+    await expect(field).toHaveValue('line one\nline two');
+    assert.deepEqual(await page.evaluate(() => window.fixture.sends), []);
+    await page.locator('.composer-expanded-collapse').tap();
+    await page.waitForTimeout(100);
+    await field.fill('');
+    assert.equal((await measure()).height, one.height);
+    assert.equal(await page.evaluate(() => window.__writes.fieldStyle), 0);
+    assert.deepEqual(page.errors, []);
   });
 }
