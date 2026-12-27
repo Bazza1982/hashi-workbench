@@ -1630,9 +1630,7 @@ export function AgentPanel({
   const slashQuery = slashMenuQuery(input);
   const commandPickerVisible = commandPickerOpen || (slashQuery !== null && dismissedCommandInput !== input);
   const [attachments, setAttachments] = useState(() => readRecoverableComposerDraftAttachments(draftKey));
-  // Phones keep a fixed single-line field (the mobile stylesheet stops field-sizing from
-  // resizing it), so the expand control sits inline where it is always reachable.
-  const cornerExpand = !simpleMode && !mobileComposer && globalThis.CSS?.supports?.('field-sizing: content');
+  const cornerExpand = !simpleMode && globalThis.CSS?.supports?.('field-sizing: content');
   const canUndoClear = clearedDraft?.draftKey === draftKey && !input;
   const [draftSyncState, setDraftSyncState] = useState({ syncStatus: 'idle', conflict: null });
   const [draftPersistenceError, setDraftPersistenceError] = useState(false);
