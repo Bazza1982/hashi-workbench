@@ -2431,7 +2431,7 @@
   .panel:not(.composer-expanded) .composer-layout .composer-field {
     align-items: end;
   }
-  .app:not(.is-mobile) .panel:not(.composer-expanded) .composer-layout .composer-field textarea {
+  .panel:not(.composer-expanded) .composer-layout .composer-field textarea {
     field-sizing: content;
     height: auto;
     min-height: var(--composer-button);
