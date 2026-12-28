@@ -757,8 +757,12 @@ function waitForPidGone(pid, budgetMs = KILL_WAIT_MS) {
 async function killServer(pid) {
   if (!Number.isSafeInteger(pid) || pid <= 0) return { ok: false, reason: 'no server pid' };
   try { process.kill(pid); } catch { /* already gone */ }
+  // Never pass /T when killing the Workbench server: on Windows this sidecar
+  // was spawned by serverPid, so a tree kill terminates the sidecar itself
+  // mid-cutover and abandons the busy release gate.
+  if (await waitForPidGone(pid, 2000)) return { ok: true, reason: '' };
   try {
-    spawnSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], {
+    spawnSync('taskkill.exe', ['/PID', String(pid), '/F'], {
       windowsHide: true, timeout: 15000, stdio: ['ignore', 'ignore', 'ignore'],
     });
     stats.taskkillLaunches += 1;
