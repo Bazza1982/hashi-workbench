@@ -44,16 +44,16 @@ The logger uses this precedence:
 
 Each JSONL component log rotates at approximately 10 MiB, keeps four backups and removes backups older than 72 hours by default. The bounds can be tuned with `HASHI_WORKBENCH_LOG_MAX_BYTES`, `HASHI_WORKBENCH_LOG_BACKUPS` and `HASHI_WORKBENCH_LOG_RETENTION_HOURS` (24--168 hours). The WSL launcher additionally keeps the most recent five raw startup/console logs instead of truncating the only prior copy on every restart.
 
-Disk hygiene also reclaims `workbench-stall-*.etl` traces older than 14 days (files inside the 60-second write grace window are kept).
+Disk hygiene also reclaims `workbench-stall-*.etl` traces older than 14 days from `<state>/diagnostics` (where they are written) and from `<state>/logs`; files inside the 60-second write grace window are kept.
 
 ## 3a. Log diet
 
 By default Workbench keeps the JSONL journals lean and records the exceptional instead of the routine:
 
-- `upstream.request.completed` is written only for `status >= 400`, requests taking at least one second, and write methods (`POST`, `PUT`, `PATCH`, `DELETE`). `upstream.request.failed` and `upstream.request.cancelled` are always written.
+- `upstream.request.completed` is written only for a non-2xx status (`< 200` or `>= 300`, so `302`/`304` stay visible), requests taking at least one second, and write methods (`POST`, `PUT`, `PATCH`, `DELETE`). `upstream.request.failed` and `upstream.request.cancelled` are always written.
 - `workbench-server.jsonl` does not write `http.request.completed` for a healthy `< 1s` `GET 200` on the fixed-cadence poll routes (`/api/conversation-previews`, `/api/transcript/*/poll`, `/api/chat/ingress-confirmations`, `/api/frontend/sessions/*`, `.../sync`). Non-2xx, slow and write requests are kept.
-- `workbench-ui-telemetry.jsonl` persists `warning`/`error` events and key fault events (SSE disconnect/reconnect, request failures, slow-render/stall alerts); routine `info` events such as `ui.chat_scroll.*`, `ui.refresh.poll_completed*` and `ui.draft.sync.completed` are acknowledged to the renderer but not written.
-- `call.proxy.upstream_started|upstream_headers|upstream_body_started|upstream_body_completed` fold into the single `call.proxy.completed` / `call.proxy.upstream_failed` outcome record.
+- `workbench-ui-telemetry.jsonl` persists `warning`/`error` events and key fault events (SSE disconnect/reconnect, request failures, slow-render/stall alerts). Routine `info` events such as `ui.chat_scroll.*`, `ui.refresh.poll_completed*` and `ui.draft.sync.completed` are acknowledged to the renderer but not written, unless the event itself carries failure evidence: a non-2xx `status`/`http_status`, `ok === false`, an `error`/`error_code`, or a duration of at least one second (e.g. an info `network.fetch_completed` reporting a 503).
+- `call.proxy.upstream_started|upstream_headers|upstream_body_started|upstream_body_completed` fold into the single `call.proxy.completed` / `call.proxy.upstream_failed` outcome record. A read route is only quiet while it is healthy and fast: any slow request (`>= 1000 ms`), non-2xx reply or failure still writes the outcome row, carrying `upstream_correlation_id` and `response_bytes`.
 
 Set `HASHI_WORKBENCH_VERBOSE_LOGS=1` to restore the previous full-volume logging (all the rows above are written again).
 

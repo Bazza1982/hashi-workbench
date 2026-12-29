@@ -967,7 +967,10 @@ export function createChatUnreadRouter({ store, debugLog = null } = {}) {
     // Log diet: routine info events (scroll, poll summaries, draft sync) stay out
     // of workbench-ui-telemetry.jsonl unless verbose logging is on. They are
     // still accepted, so the renderer's batch is acknowledged rather than retried.
-    const persisted = normalized.filter(({ body, name }) => shouldPersistUiTelemetryEvent(name, body.severity));
+    // The event body travels with the decision: an `info` row that carries an
+    // HTTP failure (status 503 / ok:false) or a slow duration is fault
+    // evidence and must reach the journal.
+    const persisted = normalized.filter(({ body, name }) => shouldPersistUiTelemetryEvent(name, body.severity, { body }));
     const filteredCount = normalized.length - persisted.length;
     try {
       // Settle every event on its own: the writer resolves a record only once its
