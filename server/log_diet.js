@@ -101,6 +101,8 @@ export function uiTelemetrySeverity(name, explicit) {
 export function shouldPersistUiTelemetryEvent(name, explicitSeverity, { verbose = verboseLogsEnabled(), body = null } = {}) {
   if (verbose) return true;
   if (uiTelemetrySeverity(name, explicitSeverity) !== 'info') return true;
+  // Short IME incidents can be reported at info level before the slow threshold.
+  if (name === 'ime.incident') return true;
   if (KEY_UI_TELEMETRY_EVENT.test(String(name || ''))) return true;
   // An info event that reports an HTTP failure, an error or a slow operation is
   // fault evidence, not routine noise.

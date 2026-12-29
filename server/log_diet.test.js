@@ -201,6 +201,10 @@ test('UI telemetry filter predicate keeps explicit severities and key fault even
   assert.equal(shouldPersistUiTelemetryEvent('chat_scroll.scrolled', undefined, options), false);
   assert.equal(shouldPersistUiTelemetryEvent('refresh.poll_completed_summary', 'info', options), false);
   assert.equal(shouldPersistUiTelemetryEvent('draft.sync.completed', 'info', options), false);
+  assert.equal(shouldPersistUiTelemetryEvent('ime.incident', 'info', {
+    ...options, body: { incident_kind: 'write_during_composition', duration_ms: 12 },
+  }), true);
+  assert.equal(shouldPersistUiTelemetryEvent('ime.routine', 'info', options), false);
   assert.equal(shouldPersistUiTelemetryEvent('interaction.click', 'warning', options), true);
   assert.equal(shouldPersistUiTelemetryEvent('error.javascript', 'error', options), true);
   assert.equal(shouldPersistUiTelemetryEvent('sse.client.close', 'info', options), true);
