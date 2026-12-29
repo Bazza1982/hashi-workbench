@@ -229,6 +229,30 @@ for (const [engine, mobile] of [[chromium, true], [webkit, true], [chromium, fal
   });
 }
 
+test('webkit: a streaming reply defers chat height reads until composition settles', async t => {
+  const page = await open(t);
+  const field = page.locator('.composer-field textarea');
+  await field.focus();
+  await page.evaluate(() => {
+    const chat = document.querySelector('.chat');
+    const height = Object.getOwnPropertyDescriptor(Element.prototype, 'clientHeight').get;
+    window.fixture.heightReads = 0;
+    Object.defineProperty(chat, 'clientHeight', { get() {
+      window.fixture.heightReads++;
+      return height.call(this);
+    } });
+    document.activeElement.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    window.fixture.setMessages([{ role: 'assistant', messageRef: 'reply', content: 'Streamed reply' }]);
+  });
+  await expect(page.locator('.chat')).toContainText('Streamed reply');
+  // Let the message commit and the following ResizeObserver delivery both run.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await page.evaluate(() => window.fixture.heightReads), 0);
+  await field.evaluate(node => node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })));
+  await expect.poll(() => page.evaluate(() => window.fixture.heightReads)).toBeGreaterThan(0);
+  assert.deepEqual(page.errors, []);
+});
+
 test('webkit: a composition never relocates the page', async t => {
   const page = await open(t);
   const composer = page.locator('.composer-field textarea');

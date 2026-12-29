@@ -31,6 +31,8 @@ function Fixture() {
   const bareShell = new URLSearchParams(globalThis.location?.search || '').has('bare-shell');
   const layout = useMobileWorkbench();
   const rootRef = useRef(null);
+  const [messages, setMessages] = React.useState([]);
+  window.fixture.setMessages = setMessages;
   window.fixture.layout = layout.layoutMode;
   return <div ref={rootRef}
     className={'app theme-light is-' + layout.layoutMode + (layout.mobile ? ' is-mobile' : '')}>
@@ -43,7 +45,7 @@ function Fixture() {
           { role: 'user', content: 'First request', requestId: 'r1', messageRef: 'first' },
           { role: 'assistant', content: 'First result', requestId: 'r1', messageRef: 'result' },
           { role: 'user', content: 'Show me updates', requestId: 'r2', messageRef: 'second' },
-        ] : [], isTyping: replying }}
+        ] : messages, isTyping: replying }}
         onSend={async (source, text) => { window.fixture.sends.push({ agent: source.id, text }); }} />
     </main>
   </div>;
