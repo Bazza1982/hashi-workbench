@@ -103,3 +103,20 @@ test('drops the observation if its local connection changes in flight', async ()
   const result = await read(payload([peer]), { list: () => ++lists === 1 ? [selected, authority] : [selected] });
   assert.equal(result.available, false);
 });
+
+test('a selected relay-only instance never becomes the local signing identity', async () => {
+  // The relay-only instance borrows the local loopback URL as its egress, but
+  // the connectivity read must still be signed as the real local instance.
+  const relayOnly = {
+    id: 'studio', enabled: true, remote_url: authority.remote_url, transport: 'exchange',
+  };
+  const result = await readPeerConnectivity({
+    registry: { list: () => [relayOnly, authority], sharedToken: () => token, active: () => relayOnly },
+    fetchImpl: async (url, request) => {
+      assert.equal(url, authority.remote_url + '/exchange/connectivity/status');
+      assert.equal(request.headers['X-Hashi-From-Instance'], 'LOCAL');
+      return signedResponse(payload([]), request.headers['X-Hashi-Nonce']);
+    },
+  });
+  assert.equal(result.available, true);
+});

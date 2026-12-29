@@ -347,3 +347,68 @@ test('a saved instance that times out folds away like the other unreachable stat
     discovery_status: { instance_online: true, gateway_status: 'ready' },
   }), true);
 });
+
+test('an Exchange-only instance is labelled as relayed instead of unmeasured', () => {
+  const uiLabels = { ...ui, backendConnectionTransportExchange: 'Via Exchange relay' };
+  const relayed = { id: 'studio', enabled: true, remote_url: 'http://127.0.0.1:8765', transport: 'exchange' };
+  assert.equal(backendConnectionStatusText(relayed, uiLabels), 'Via Exchange relay');
+  assert.equal(backendConnectionSavedOffline(relayed), false);
+  assert.equal(backendConnectionNotMonitored(relayed), false);
+  // A direct connection is unchanged.
+  assert.equal(backendConnectionStatusText({ id: 'hashi5', enabled: true }, uiLabels), '');
+  // With the boundary copy shipped, the relay-only option says the live stream
+  // is unavailable instead of implying a transparent full-feature link.
+  const uiWithBoundary = {
+    ...uiLabels, backendConnectionTransportExchangeStream: 'Via Exchange relay · live events unavailable',
+  };
+  assert.equal(backendConnectionStatusText(relayed, uiWithBoundary), 'Via Exchange relay · live events unavailable');
+});
+
+test('the relay label follows the actual transport path and disappears on direct recovery', () => {
+  const uiLabels = { ...ui, backendConnectionTransportExchange: 'Via Exchange relay' };
+  const ready = {
+    instance_online: true, gateway_authenticated: true, gateway_status: 'ready',
+  };
+  // A direct instance that fell back over the relay shows the relay path even
+  // though its saved discovery status still says ready.
+  const fallback = { id: 'hashi5', enabled: true, transport_path: 'exchange_relay', discovery_status: ready };
+  assert.equal(backendConnectionStatusText(fallback, uiLabels), 'Via Exchange relay');
+  // When the LAN answers again the marker returns to direct and the label clears.
+  const recovered = { ...fallback, transport_path: 'direct' };
+  assert.equal(backendConnectionStatusText(recovered, uiLabels), '');
+  // Normal direct traffic is unlabelled; a real error still wins over the label.
+  assert.equal(backendConnectionStatusText({ id: 'hashi5', enabled: true, discovery_status: ready }, uiLabels), '');
+  const failed = {
+    ...fallback,
+    discovery_status: {
+      instance_online: true, gateway_authenticated: false, gateway_status: 'authentication_failed',
+    },
+  };
+  assert.equal(backendConnectionStatusText(failed, uiLabels), ui.backendGatewayAuthenticationFailed);
+});
+
+test('a relay-held status is labelled by path, never folded into saved-offline', () => {
+  const uiLabels = { ...ui, backendConnectionTransportExchange: 'Via Exchange relay' };
+  // The LAN probe failed but the relay still answers: discovery keeps the
+  // relayed status, so the card must show the path that works.
+  const held = {
+    id: 'hashi5',
+    enabled: true,
+    transport_path: 'exchange_relay',
+    discovery_status: {
+      instance_online: true,
+      gateway_status: 'ready',
+      relay_active: true,
+      reason_code: 'exchange_relay_active',
+    },
+  };
+  assert.equal(backendConnectionStatusText(held, uiLabels), 'Via Exchange relay');
+  assert.equal(backendConnectionSavedOffline(held), false);
+  // A relay that is really gone holds nothing: the direct failure stands and
+  // the instance folds into the saved-offline group again.
+  const gone = {
+    ...held,
+    discovery_status: { instance_online: false, gateway_status: 'offline' },
+  };
+  assert.equal(backendConnectionSavedOffline(gone), true);
+});

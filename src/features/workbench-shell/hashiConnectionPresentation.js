@@ -7,7 +7,25 @@ export function backendConnectionDisplayName(connection) {
 
 export function backendConnectionStatusText(connection, ui) {
   const status = connection?.discovery_status;
-  if (!status) return connection?.enabled ? '' : ui.backendGatewayUnavailable;
+  // The actual path: a relay-only instance has no direct endpoint, and a
+  // direct instance that just fell back carries the observed transport marker.
+  const exchangeRelayed = connection?.transport === 'exchange'
+    || connection?.transport_path === 'exchange_relay';
+  // A relay-only instance also has its upstream live stream explicitly
+  // disabled (the relay carries whole envelopes, not SSE): say so instead of
+  // pretending it is just a slower direct link.
+  const transportLabel = exchangeRelayed
+    ? ((connection?.transport === 'exchange' && ui.backendConnectionTransportExchangeStream)
+      ? ui.backendConnectionTransportExchangeStream
+      : (ui.backendConnectionTransportExchange || ''))
+    : '';
+  if (!status) {
+    // An Exchange-relayed instance has no LAN probe of its own to report. Say
+    // how its traffic travels instead of leaving the option unlabelled or
+    // pretending it was measured.
+    if (exchangeRelayed) return transportLabel;
+    return connection?.enabled ? '' : ui.backendGatewayUnavailable;
+  }
   if (connection?.enabled === false
       && ['ready', 'timeout', 'retrying', 'network_error'].includes(status.gateway_status)) {
     return ui.backendConnectionDisabled;
@@ -17,6 +35,9 @@ export function backendConnectionStatusText(connection, ui) {
     return ui.backendGatewayTimeoutOnline;
   }
   if (status.gateway_status === 'authentication_failed') return ui.backendGatewayAuthenticationFailed;
+  // The LAN probe failed but the Exchange relay still answers this instance:
+  // name the path that works instead of reporting the peer as offline.
+  if (status.relay_active === true) return transportLabel || ui.backendConnectionTransportExchange || '';
   if (status.hashi_status === 'starting' || status.reason_code === 'hashi_starting') {
     return ui.backendHashiStarting || ui.backendConnectionRetrying || ui.backendWorkbenchOffline;
   }
@@ -24,7 +45,7 @@ export function backendConnectionStatusText(connection, ui) {
     return ui.backendHashiInactive || ui.backendWorkbenchOffline;
   }
   if (status.workbench_online === false) return ui.backendWorkbenchOffline;
-  if (status.gateway_status === 'ready') return '';
+  if (status.gateway_status === 'ready') return transportLabel;
   if (status.gateway_status === 'timeout') {
     return status.instance_online === true
       ? ui.backendGatewayTimeoutOnline
@@ -58,7 +79,7 @@ export function backendConnectionStatusText(connection, ui) {
       : ui.backendConnectionRetrying;
   }
   if (status.gateway_status === 'error') return ui.backendGatewayError;
-  return connection?.enabled ? '' : ui.backendGatewayUnavailable;
+  return connection?.enabled ? transportLabel : ui.backendGatewayUnavailable;
 }
 
 export function backendConnectionOptionDisabled(connection) {
@@ -73,7 +94,7 @@ export function backendConnectionOptionDisabled(connection) {
 export function backendConnectionSavedOffline(connection) {
   const status = connection?.discovery_status;
   if (!status || connection?.enabled === false) return false;
-  if (status.instance_online === true) return false;
+  if (status.instance_online === true || status.relay_active === true) return false;
   // `retrying` is the failed-route cooldown status automatic discovery emits
   // after a failed probe; it is the same fact as offline (saved, not
   // connected) and must be grouped and labelled the same way. `timeout` is

@@ -13,6 +13,11 @@ const STALL_TIMEOUT_MS = 90_000;
 // hammering them. A one-shot slow re-probe recovers automatically after the
 // backend is upgraded; any liveness-active signal also clears the mark.
 const UNSUPPORTED_REPROBE_MS = 300_000;
+// A relay-only instance has no direct endpoint of its own: its connection URL
+// is the local Remote's egress. The relay envelope is request/response, not a
+// stream, so the upstream SSE subscription stays explicitly disabled and the
+// boundary is reported instead of subscribing to the local instance.
+const EXCHANGE_STREAM_BOUNDARY = 'exchange_relay_stream_unsupported';
 const STREAM_PATH = '/workbench/v1/proxy/api/v2/frontend/events/stream';
 const DIRECT_STREAM_PATH = '/api/v2/frontend/events/stream';
 const INSTANCE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
@@ -56,6 +61,7 @@ export class HashiSseBridge {
     readyTimeoutMs = READY_TIMEOUT_MS,
     stallTimeoutMs = STALL_TIMEOUT_MS,
     unsupportedReprobeMs = UNSUPPORTED_REPROBE_MS,
+    relayStreamSupported = false,
   } = {}) {
     this.registry = registry;
     this.events = events;
@@ -84,6 +90,9 @@ export class HashiSseBridge {
     this.unsupportedKeys = new Set();
     this.hasConnectedOnce = false;
     this.state = 'disconnected';
+    this.stateReason = '';
+    this.stateTransport = '';
+    this.relayStreamSupported = relayStreamSupported === true;
   }
 
   publicState() {
@@ -91,6 +100,8 @@ export class HashiSseBridge {
       state: this.state,
       connection_id: this.currentConnectionId,
       supported: this.state !== 'unsupported',
+      ...(this.stateReason ? { reason: this.stateReason } : {}),
+      ...(this.stateTransport ? { transport: this.stateTransport } : {}),
     };
   }
 
@@ -155,6 +166,12 @@ export class HashiSseBridge {
       this.#setState('disconnected', null);
       return;
     }
+    if (active?.transport === 'exchange' && !this.relayStreamSupported) {
+      this.#setState('unsupported', this.currentConnectionId, {
+        reason: EXCHANGE_STREAM_BOUNDARY, transport: 'exchange',
+      });
+      return;
+    }
     if (this.unsupportedKeys.has(nextKey)) {
       this.#setState('unsupported', this.currentConnectionId);
       return;
@@ -184,15 +201,24 @@ export class HashiSseBridge {
   }
 
   #setState(nextState, connectionId = this.currentConnectionId, extra = {}) {
-    const changed = this.state !== nextState || this.currentConnectionId !== connectionId;
+    const nextReason = typeof extra.reason === 'string' ? extra.reason : '';
+    const nextTransport = typeof extra.transport === 'string' ? extra.transport : '';
+    const changed = this.state !== nextState
+      || this.currentConnectionId !== connectionId
+      || this.stateReason !== nextReason
+      || this.stateTransport !== nextTransport;
     this.state = nextState;
     this.currentConnectionId = connectionId;
+    this.stateReason = nextReason;
+    this.stateTransport = nextTransport;
     if (!changed) return;
     const payload = {
       type: 'hashi.sse_state',
       connection_id: connectionId,
       state: nextState,
       supported: nextState !== 'unsupported',
+      ...(nextReason ? { reason: nextReason } : {}),
+      ...(nextTransport ? { transport: nextTransport } : {}),
       ...extra,
     };
     this.#safePublish(payload, 'sse_state');
@@ -246,6 +272,12 @@ export class HashiSseBridge {
 
   async #connectLoop(myGeneration, active, key) {
     if (!this.running || myGeneration !== this.generation) return;
+    if (active?.transport === 'exchange' && !this.relayStreamSupported) {
+      this.#setState('unsupported', this.currentConnectionId, {
+        reason: EXCHANGE_STREAM_BOUNDARY, transport: 'exchange',
+      });
+      return;
+    }
     const fetchFn = this.fetchImpl || globalThis.fetch;
     if (typeof fetchFn !== 'function') {
       this.#setState('disconnected', this.currentConnectionId);

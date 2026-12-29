@@ -1813,14 +1813,21 @@ export function useWorkbenchController() {
           if (payload.resumed === true) schedulePushWake('', { presentedOnly: true });
           return;
         }
-        if (payload.type === 'hashi.connection_status' && payload.connection_id && payload.discovery_status) {
+        if (payload.type === 'hashi.connection_status' && payload.connection_id
+          && (payload.discovery_status || payload.transport_path)) {
           setHashi((previous) => {
             if (!Array.isArray(previous?.connections)) return previous;
             let changed = false;
             const nextConnections = previous.connections.map((conn) => {
               if (conn.id !== payload.connection_id) return conn;
               changed = true;
-              return { ...conn, discovery_status: { ...(conn.discovery_status || {}), ...payload.discovery_status } };
+              return {
+                ...conn,
+                ...(payload.transport_path ? { transport_path: payload.transport_path } : {}),
+                ...(payload.discovery_status
+                  ? { discovery_status: { ...(conn.discovery_status || {}), ...payload.discovery_status } }
+                  : {}),
+              };
             });
             return changed ? { ...previous, connections: nextConnections } : previous;
           });

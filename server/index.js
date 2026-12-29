@@ -157,10 +157,12 @@ import {
   HashiConnectionError,
   HashiConnectionRegistry,
   HashiGatewayClient,
+  connectionSelectionError,
 } from './hashi_connections.js';
 import { ScopedEpochCache, scopedEpochTarget } from './scoped_epoch_cache.js';
 import { createHashiSharedTokenRouter } from './hashi_shared_token_routes.js';
 import { readPeerConnectivity } from './hashi_peer_connectivity.js';
+import { ExchangeRelayBridge } from './hashi_exchange_relay.js';
 import { HashiAutoDiscovery, autoDiscoveryEnabled } from './hashi_auto_discovery.js';
 import { HashiSseBridge } from './hashi_sse_bridge.js';
 import {
@@ -404,9 +406,25 @@ const handleGatewayLivenessObservation = ({
     hashiSseBridge?.notifyConnectionActive?.(connection.id);
   }
 };
+// One bridge serves both discovery (the Exchange directory the local Remote
+// publishes) and transport (requests handed to the same Remote to relay).
+const hashiExchangeRelay = new ExchangeRelayBridge({ registry: hashiConnections });
 const hashiGateway = new HashiGatewayClient({
   registry: hashiConnections,
   onGatewayResponse: handleGatewayLivenessObservation,
+  exchangeRelay: hashiExchangeRelay,
+  onTransportPathChange: ({ connection, transportPath }) => {
+    // The selector shows the path the last answered request actually took.
+    // Publish it so the label flips (and recovers to direct) without waiting
+    // for the slow runtime poll.
+    try {
+      canvasEvents?.publish?.({
+        type: 'hashi.connection_status',
+        connection_id: connection.id,
+        transport_path: transportPath,
+      });
+    } catch { /* Event bus may not be initialized during early bootstrap. */ }
+  },
 });
 let hashiMdnsDiscovery = null;
 if (!autoDiscoveryEnabled(process.env)) {
@@ -425,6 +443,7 @@ if (!autoDiscoveryEnabled(process.env)) {
 }
 hashiAutoDiscovery = new HashiAutoDiscovery({
   registry: hashiConnections,
+  exchangeDirectory: () => hashiExchangeRelay.directory({ fresh: true }),
   advertisementSource: () => hashiMdnsDiscovery?.advertisements() || [],
   onChange({ added, updated, removed, auditChanges, trigger }) {
     resetHashiConnectionCaches();
@@ -593,6 +612,8 @@ function publicHashiState() {
       authenticated_instance_id:state.active_connection ? hashiGateway.observedInstanceId(state.active_connection) : '',
       connection_epoch: bridgeConnectionRevision,
       sse_state: hashiSseBridge?.publicState()?.state || 'disconnected',
+      ...(hashiSseBridge?.publicState?.()?.reason
+        ? { sse_state_reason: hashiSseBridge.publicState().reason } : {}),
       connections: state.connections.map((connection) => {
         const discoveryStatus = hashiAutoDiscovery.discoveryStatus(connection.id, connection.remote_url);
         return discoveryStatus ? { ...connection, discovery_status: discoveryStatus } : connection;
@@ -2382,13 +2403,10 @@ app.post('/api/hashi/connections/:connectionId/select', async (req, res) => {
       );
     }
     const probe = await hashiGateway.probe(target.id);
-    if (!probe.online || !probe.authenticated) {
-      throw new HashiConnectionError(
-        'hashi_connection_unavailable',
-        'HASHI connection is not currently available.',
-        503,
-      );
-    }
+    // A rejected credential keeps its 401/403 and code here: selection is where
+    // the operator learns the token is wrong, so a blanket 503 would hide it.
+    const selectionError = connectionSelectionError(probe, target);
+    if (selectionError) throw selectionError;
     const current = hashiConnections.get(target.id);
     if (current.remote_url !== target.remote_url || current.enabled !== target.enabled) {
       throw new HashiConnectionError(
