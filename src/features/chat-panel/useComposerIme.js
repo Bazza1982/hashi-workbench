@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { beginComposerDraftComposition } from './composerDraftSync.js';
-import { recordComposerImeDiagnostic as diagnose } from './composerImeDiagnostics.js';
+import { recordComposerImeDiagnostic as diagnose, observeComposerImeDom } from './composerImeDiagnostics.js';
 
 // iOS removes the pinyin syllable separators when the field loses focus
 // ("zhi qi" becomes "zhiqi"). A value that is exactly the marked text with
@@ -95,7 +95,8 @@ export function useComposerIme(scope, key) {
     const current = { ref: { current: null }, active: false, ending: false, unconfirmed: false, suspended: false,
       released: false, endInFlight: false, markedInput: null, endData: null,
       nativeInputTurn: null, finalInputObserved: false, blurredDuringEnd: false,
-      confirmedText: '', readCommittedText: null, commit: null, timer: null, release: null };
+      confirmedText: '', readCommittedText: null, commit: null, timer: null, release: null,
+      detachDom: null };
     const describe = node => describeState(current, node);
     const finish = (recover = false, unmount = false, confirmNative = true) => {
       if (!current.active && !current.unconfirmed) return;
@@ -177,10 +178,16 @@ export function useComposerIme(scope, key) {
       if (current.ref.current) {
         diagnose(current.ref.current, 'textarea_unmount');
         finish(true, true, false);
+        current.detachDom?.();
+        current.detachDom = null;
       }
       current.ref.current = node;
       current.released = false;
-      if (node) diagnose(node, 'textarea_mount');
+      if (node) {
+        diagnose(node, 'textarea_mount');
+        // 被动观察输入框属性与视口变化，只在组合/聚焦期间留痕。
+        current.detachDom = observeComposerImeDom(node);
+      }
     };
     current.confirmEdit = () => {
       if (current.active || !current.unconfirmed) return;
@@ -338,6 +345,8 @@ export function useComposerIme(scope, key) {
       doc?.removeEventListener('keydown', focusGesture, true);
       doc?.defaultView?.removeEventListener('pagehide', pagehide);
       guard.finish(true, true, false);
+      guard.detachDom?.();
+      guard.detachDom = null;
       clearTimeout(guard.timer);
     };
   }, [guard]);
