@@ -347,3 +347,13 @@ test('a saved instance that times out folds away like the other unreachable stat
     discovery_status: { instance_online: true, gateway_status: 'ready' },
   }), true);
 });
+
+test('an Exchange-only instance is labelled as relayed instead of unmeasured', () => {
+  const uiLabels = { ...ui, backendConnectionTransportExchange: 'Via Exchange relay' };
+  const relayed = { id: 'studio', enabled: true, remote_url: 'http://127.0.0.1:8765', transport: 'exchange' };
+  assert.equal(backendConnectionStatusText(relayed, uiLabels), 'Via Exchange relay');
+  assert.equal(backendConnectionSavedOffline(relayed), false);
+  assert.equal(backendConnectionNotMonitored(relayed), false);
+  // A direct connection is unchanged.
+  assert.equal(backendConnectionStatusText({ id: 'hashi5', enabled: true }, uiLabels), '');
+});

@@ -7,7 +7,13 @@ export function backendConnectionDisplayName(connection) {
 
 export function backendConnectionStatusText(connection, ui) {
   const status = connection?.discovery_status;
-  if (!status) return connection?.enabled ? '' : ui.backendGatewayUnavailable;
+  if (!status) {
+    // An Exchange-only instance has no LAN address to probe, so it carries no
+    // discovery status. Say how its traffic travels instead of leaving the
+    // option unlabelled or pretending it was measured.
+    if (connection?.transport === 'exchange') return ui.backendConnectionTransportExchange || '';
+    return connection?.enabled ? '' : ui.backendGatewayUnavailable;
+  }
   if (connection?.enabled === false
       && ['ready', 'timeout', 'retrying', 'network_error'].includes(status.gateway_status)) {
     return ui.backendConnectionDisabled;

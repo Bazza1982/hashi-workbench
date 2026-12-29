@@ -161,6 +161,7 @@ import {
 import { ScopedEpochCache, scopedEpochTarget } from './scoped_epoch_cache.js';
 import { createHashiSharedTokenRouter } from './hashi_shared_token_routes.js';
 import { readPeerConnectivity } from './hashi_peer_connectivity.js';
+import { ExchangeRelayBridge } from './hashi_exchange_relay.js';
 import { HashiAutoDiscovery, autoDiscoveryEnabled } from './hashi_auto_discovery.js';
 import { HashiSseBridge } from './hashi_sse_bridge.js';
 import {
@@ -404,9 +405,13 @@ const handleGatewayLivenessObservation = ({
     hashiSseBridge?.notifyConnectionActive?.(connection.id);
   }
 };
+// One bridge serves both discovery (the Exchange directory the local Remote
+// publishes) and transport (requests handed to the same Remote to relay).
+const hashiExchangeRelay = new ExchangeRelayBridge({ registry: hashiConnections });
 const hashiGateway = new HashiGatewayClient({
   registry: hashiConnections,
   onGatewayResponse: handleGatewayLivenessObservation,
+  exchangeRelay: hashiExchangeRelay,
 });
 let hashiMdnsDiscovery = null;
 if (!autoDiscoveryEnabled(process.env)) {
@@ -425,6 +430,7 @@ if (!autoDiscoveryEnabled(process.env)) {
 }
 hashiAutoDiscovery = new HashiAutoDiscovery({
   registry: hashiConnections,
+  exchangeDirectory: () => hashiExchangeRelay.directory({ fresh: true }),
   advertisementSource: () => hashiMdnsDiscovery?.advertisements() || [],
   onChange({ added, updated, removed, auditChanges, trigger }) {
     resetHashiConnectionCaches();

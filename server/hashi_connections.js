@@ -71,6 +71,10 @@ function normalizeConnection(input, previous = null) {
     display_name: displayName,
     remote_url: remoteUrl,
     enabled: (input?.enabled ?? previous?.enabled ?? true) !== false,
+    // Set only for an instance whose requests go through the local Remote's
+    // Exchange relay egress because no direct LAN address is known for it.
+    ...(String(input?.transport ?? previous?.transport ?? '') === 'exchange'
+      ? { transport: 'exchange' } : {}),
     last_seen_at: lastSeen,
     first_seen_at: firstSeen,
   };
@@ -510,11 +514,16 @@ export class HashiConnectionRegistry {
 }
 
 export class HashiGatewayClient {
-  constructor({ registry, fetchImpl = null, fromInstance, timeoutMs, onGatewayResponse = null } = {}) {
+  constructor({
+    registry, fetchImpl = null, fromInstance, timeoutMs, onGatewayResponse = null, exchangeRelay = null,
+  } = {}) {
     this.registry = registry || new HashiConnectionRegistry();
     this.identityReads = new Map();
     this.fetchImpl = typeof fetchImpl === 'function' ? fetchImpl : null;
     this.onGatewayResponse = typeof onGatewayResponse === 'function' ? onGatewayResponse : null;
+    // Optional Exchange relay bridge. Without it every request stays direct,
+    // which is the behaviour a Workbench with no local Remote expects.
+    this.exchangeRelay = exchangeRelay && typeof exchangeRelay.forward === 'function' ? exchangeRelay : null;
     this.fromInstance = String(
       fromInstance || this.registry.env.HASHI_WORKBENCH_CLIENT_ID || 'WORKBENCH',
     ).trim().toUpperCase();
@@ -540,6 +549,36 @@ export class HashiGatewayClient {
     const selected = fetchImpl || this.fetchImpl || globalThis.fetch;
     if (typeof selected !== 'function') throw new HashiConnectionError('hashi_fetch_unavailable', 'HASHI network transport is unavailable.', 503);
     return selected;
+  }
+
+  /**
+   * Hand one request to the local Remote's Exchange relay egress. Without a
+   * bridge, or for a peer that is not relay-capable, nothing is sent: a strict
+   * caller (relay-only connection) gets a named error and a fallback caller
+   * gets null so the original direct failure is what the operator sees.
+   */
+  async _relayForward({ connection, targetPath, method, headers, payload, strict = false }) {
+    const bridge = this.exchangeRelay;
+    if (!bridge) {
+      if (strict) {
+        throw new HashiConnectionError(
+          'hashi_exchange_relay_unavailable', 'Exchange relay is not configured in this Workbench.', 503,
+        );
+      }
+      return null;
+    }
+    const available = await bridge.relayAvailable(connection.id).catch(() => false);
+    if (!available) {
+      if (strict) {
+        throw new HashiConnectionError(
+          'hashi_exchange_relay_unavailable', 'This instance is not reachable over the Exchange relay.', 503,
+        );
+      }
+      return null;
+    }
+    return bridge.forward({
+      targetInstanceId: connection.id, path: targetPath, method, headers, body: payload,
+    });
   }
 
   async _requestTarget(connection, targetPath, init = {}, fetchImpl = null) {
@@ -570,6 +609,13 @@ export class HashiGatewayClient {
     if (Number(init?.timeoutMs) > 0) {
       headers[HASHI_GATEWAY_BUDGET_HEADER] = String(this._deadlineMs(init));
     }
+    // An Exchange-only instance has no direct address: its traffic always
+    // leaves through the local Remote's relay egress. Sending it to the local
+    // /workbench/v1/proxy route instead would answer for the local instance,
+    // which is the wrong device.
+    if (connection.transport === 'exchange') {
+      return this._relayForward({ connection, targetPath, method, headers, payload, strict: true });
+    }
     // A deadline uses our own controller so the timer is cleared once the
     // request settles; AbortSignal.timeout leaves a hidden referenced timer
     // behind after an external abort. The caller-supplied lifecycle signal is
@@ -595,11 +641,26 @@ export class HashiGatewayClient {
       });
     } catch (error) {
       clearDeadline();
-      const timedOut = !(callerSignal && callerSignal.aborted) && (
-        deadlineController.signal.aborted
+      // A caller that cancelled its own request is reporting its own decision,
+      // not an upstream failure, so it travels unchanged.
+      if (callerSignal?.aborted) throw error;
+      const timedOut = deadlineController.signal.aborted
         || error?.name === 'TimeoutError'
-        || error?.cause?.name === 'TimeoutError'
-      );
+        || error?.cause?.name === 'TimeoutError';
+      // The direct path did not deliver. When this peer is reachable over the
+      // Exchange relay, carry the same request there — but only when the direct
+      // attempt provably did not reach the peer: a refused or unroutable
+      // connection, or a timeout on a request that is safe to repeat. A POST
+      // that timed out may already be running on the peer, so it is reported
+      // and never replayed over the relay.
+      const connectFailed = /^(ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|ENOTFOUND|EAI_AGAIN|UND_ERR_CONNECT_TIMEOUT)$/u
+        .test(String(error?.code || error?.cause?.code || ''));
+      const repeatable = ['GET', 'HEAD', 'OPTIONS'].includes(method);
+      if (this.exchangeRelay && (connectFailed || (timedOut && repeatable))) {
+        const relayed = await this._relayForward({ connection, targetPath, method, headers, payload })
+          .catch(() => null);
+        if (relayed) return relayed;
+      }
       if (timedOut) {
         const wrapped = new HashiConnectionError(
           'hashi_gateway_timeout',
@@ -609,9 +670,6 @@ export class HashiGatewayClient {
         wrapped.cause = error;
         throw wrapped;
       }
-      // A caller that cancelled its own request is reporting its own decision,
-      // not an upstream failure, so it travels unchanged.
-      if (callerSignal?.aborted) throw error;
       // Everything else here is the transport: the Remote is refusing
       // connections, mid-restart, or dropping the socket. That is "temporarily
       // unavailable", not an internal defect — reporting it as a bare 500 sent

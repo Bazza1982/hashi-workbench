@@ -1,4 +1,5 @@
 import { connectionRouteKey, discoverConfiguredHashiRemotes } from './hashi_remote_discovery.js';
+import { exchangeDirectoryConnections, localExchangeConnection } from './hashi_exchange_relay.js';
 
 const ENABLED_VALUES = new Set(['1', 'true', 'yes', 'on']);
 
@@ -75,6 +76,10 @@ export class HashiAutoDiscovery {
     env = process.env,
     fetchImpl = null,
     advertisementSource = () => [],
+    // Reads the paired-instance directory the local Remote publishes about the
+    // Exchange account. Instances that no LAN probe can reach still have to
+    // appear, so they are added from here instead of through discoverHashiRemotes.
+    exchangeDirectory = null,
     onChange = () => {},
     onProbeResult = () => {},
     onError = () => {},
@@ -86,6 +91,7 @@ export class HashiAutoDiscovery {
     this.advertisementSource = typeof advertisementSource === 'function'
       ? advertisementSource
       : () => [];
+    this.exchangeDirectory = typeof exchangeDirectory === 'function' ? exchangeDirectory : null;
     this.onChange = onChange;
     this.onProbeResult = onProbeResult;
     this.onError = onError;
@@ -277,6 +283,32 @@ export class HashiAutoDiscovery {
     return target ? connectionRouteKey(target) : '';
   }
 
+  /**
+   * Add the instances the local Remote reports as paired on the Exchange
+   * account. They are already authenticated twice — by the Remote's own
+   * Exchange session and by the signed loopback read — so no LAN probe is
+   * needed (and none could succeed across networks). A verified LAN probe
+   * still wins: matching IDs are left untouched, and connections the user
+   * disabled stay disabled.
+   */
+  async _mergeExchangeDirectory(discovered, knownConnections) {
+    if (!this.exchangeDirectory || !Array.isArray(discovered?.connections)) return;
+    let directory = null;
+    try { directory = await this.exchangeDirectory(); } catch { directory = null; }
+    if (!directory?.available) return;
+    const localConnection = localExchangeConnection(this.registry);
+    const suppressed = new Set(knownConnections
+      .filter((connection) => connection.enabled === false)
+      .map((connection) => connection.id));
+    const known = new Set(discovered.connections.map((connection) => connection.id));
+    for (const connection of exchangeDirectoryConnections(directory, { localConnection })) {
+      if (connection.id === localConnection?.id) continue;
+      if (suppressed.has(connection.id) || known.has(connection.id)) continue;
+      known.add(connection.id);
+      discovered.connections.push(connection);
+    }
+  }
+
   _runManualRefresh(manualProbeConnectionId = '') {
     return this._runRefresh({
       trigger: 'manual',
@@ -343,6 +375,7 @@ export class HashiAutoDiscovery {
       failedRouteStreaks: this.failedRouteStreaks,
       manualProbeRoutes,
     });
+    await this._mergeExchangeDirectory(discovered, knownConnections);
     // Whether the selected manual route received a genuine network probe
     // (a cooldown skip or a disabled discovery never counts as a probe).
     const probed = Boolean(manualRouteKey && (discovered?.probedRoutes || []).includes(manualRouteKey));
