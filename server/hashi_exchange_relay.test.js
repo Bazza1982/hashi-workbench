@@ -363,8 +363,12 @@ test('local identity stays the real local instance after a relay-only instance i
   // must still sign as the real local instance, never as STUDIO.
   await discovery.refresh({ trigger: 'test' });
   registry.select('studio');
-  // The borrowed local loopback URL is never probed as STUDIO's own endpoint.
-  assert.equal(discovery.discoveryStatus('studio', LOCAL.remote_url), null);
+  // The borrowed local loopback URL is never probed as STUDIO's own endpoint:
+  // its only status is the one derived from the verified Exchange directory,
+  // and it carries no LAN probe evidence.
+  const studioStatus = discovery.discoveryStatus('studio', LOCAL.remote_url);
+  assert.equal(studioStatus?.reason_code, 'exchange_relay_available');
+  assert.equal(studioStatus?.lan_readiness, null);
   const directory = await bridge.directory({ fresh: true });
   assert.equal(directory.available, true);
   assert.ok(directory.instances.some((item) => item.instance_id === 'studio'));
@@ -904,4 +908,150 @@ test('a credential refusal keeps its 401/403 through probe and selection', async
     assert.equal(error.code, 'hashi_connection_unavailable');
     assert.equal(error.status, 503);
   }
+});
+
+test('a relay-only instance goes offline when the verified directory withdraws its relay, and returns on recovery', async (t) => {
+  const { registry } = fixture(t);
+  registry.create(LOCAL);
+  let relayUp = true;
+  const directProbes = [];
+  const fetchImpl = async (url, init = {}) => {
+    const parsed = new URL(String(url));
+    if (parsed.pathname === EXCHANGE_DIRECTORY_PATH) {
+      return signedResponse(directoryBody([peer('studio', {
+        // No LAN address at all: this instance can only be reached over the relay.
+        forward: null, reverse: null,
+        route: relayUp ? hashiRoute('exchange_relay') : hashiRoute('none', 'unavailable', 'unusable'),
+      })]), init.headers['X-Hashi-Nonce']);
+    }
+    if (parsed.pathname === EXCHANGE_RELAY_FORWARD_PATH) {
+      if (!relayUp) return new Response('relay gone', { status: 503 });
+      return signedResponse({
+        v: 1, status: 200, headers: { 'content-type': 'application/json' },
+        body_b64: Buffer.from('{"ok":true}').toString('base64'),
+      }, init.headers['X-Hashi-Nonce']);
+    }
+    directProbes.push({ url: String(url), from: init.headers?.['X-Hashi-From-Instance'] || '' });
+    throw refused();
+  };
+  const bridge = new ExchangeRelayBridge({ registry, fetchImpl, directoryTtlMs: 0 });
+  const discovery = new HashiAutoDiscovery({
+    registry,
+    env: { HASHI_WORKBENCH_AUTO_DISCOVERY: '1' },
+    fetchImpl,
+    exchangeDirectory: () => bridge.directory({ fresh: true }),
+    advertisementSource: () => [],
+  });
+  const gateway = new HashiGatewayClient({
+    registry,
+    fetchImpl,
+    exchangeRelay: bridge,
+    onGatewayResponse: ({ connection, status, hashiStatus, workbenchOnline, canStartHashi, reasonCode }) => {
+      discovery.observeGatewayLiveness(connection.id, connection.remote_url, {
+        hashiStatus, workbenchOnline, canStartHashi, reasonCode, httpStatus: status,
+      });
+    },
+  });
+
+  // 1. The directory reports the relay healthy: STUDIO is discovered, selected
+  //    and answers over the relay.
+  const first = await discovery.refresh({ trigger: 'test' });
+  const studio = registry.get('studio');
+  assert.ok(studio, 'a relay-only instance is discovered from the directory');
+  assert.equal(studio.transport, 'exchange');
+  assert.equal(studio.remote_url, LOCAL.remote_url);
+  assert.equal(
+    (first.discovered.statuses || []).some((status) => status.id === 'studio'), false,
+    'a relay-only instance never receives a LAN probe status',
+  );
+  registry.select('studio');
+  const answered = await gateway.request('/api/v1/status', {}, 'studio');
+  assert.equal(answered.status, 200);
+  assert.equal(answered.headers.get('x-hashi-workbench-transport'), 'exchange_relay');
+  assert.equal(discovery.discoveryStatus('studio', studio.remote_url).gateway_status, 'ready');
+
+  // 2. The verified directory withdraws the relay. Keeping the last success
+  //    forever would tell the operator a dead path is live.
+  relayUp = false;
+  await discovery.refresh({ trigger: 'test' });
+  const lost = discovery.discoveryStatus('studio', studio.remote_url);
+  assert.notEqual(lost.gateway_status, 'ready');
+  assert.equal(lost.instance_online, false);
+  assert.equal(lost.reason_code, 'exchange_relay_unavailable');
+  const lostConnection = registry.publicState().connections.find((c) => c.id === 'studio');
+  assert.equal(
+    backendConnectionSavedOffline({ ...lostConnection, discovery_status: lost, transport_path: '' }),
+    true,
+  );
+  // The saved connection stays, the live request answers 503, and repeated
+  // refresh passes keep the same offline answer.
+  assert.ok(registry.get('studio'), 'the saved connection survives a relay outage');
+  const refusedRequest = await gateway.request('/api/v1/status', {}, 'studio').then(() => null, (error) => error);
+  assert.equal(refusedRequest.status, 503);
+  assert.equal((await gateway.probe('studio')).online, false);
+  for (let pass = 0; pass < 3; pass += 1) {
+    const passResult = await discovery.refresh({ trigger: 'test' });
+    assert.equal(
+      (passResult.discovered.statuses || []).some((status) => status.id === 'studio'), false,
+      'a relay-only instance is never LAN-probed, even while offline',
+    );
+    const still = discovery.discoveryStatus('studio', studio.remote_url);
+    assert.equal(still.gateway_status, 'offline');
+    assert.equal(still.instance_online, false);
+  }
+
+  // 3. The directory reports the relay healthy again: the instance returns.
+  relayUp = true;
+  const recovered = await discovery.refresh({ trigger: 'test' });
+  assert.equal(
+    (recovered.discovered.statuses || []).some((status) => status.id === 'studio'), false,
+    'a relay-only instance is never LAN-probed to notice the recovery',
+  );
+  const back = discovery.discoveryStatus('studio', studio.remote_url);
+  assert.equal(back.gateway_status, 'ready');
+  assert.equal(back.instance_online, true);
+  const live = await gateway.request('/api/v1/status', {}, 'studio');
+  assert.equal(live.status, 200);
+  assert.equal(registry.transportPathFor('studio'), 'exchange_relay');
+
+  // The borrowed loopback URL is never LAN-probed on the peer's behalf: every
+  // direct request in this run belongs to LOCAL, the one real loopback instance.
+  assert.equal(
+    directProbes.some((probe) => probe.url.includes('/exchange/')), false,
+    'directory and relay traffic never appears as a LAN probe',
+  );
+});
+
+test('a direct answer clears the held relay label', async (t) => {
+  const { registry } = fixture(t);
+  registry.create(LOCAL);
+  registry.create({ id: 'studio', display_name: 'STUDIO', remote_url: STUDIO_DIRECT });
+  const discovery = new HashiAutoDiscovery({
+    registry,
+    env: { HASHI_WORKBENCH_AUTO_DISCOVERY: '1' },
+    fetchImpl: async () => { throw refused(); },
+    advertisementSource: () => [],
+  });
+  const route = 'http://192.168.0.50:8765';
+  const lane = discovery.discoveryStatus('studio', route);
+  assert.equal(lane, null);
+  // The periodic LAN probe failed while the relay answered: the status holds
+  // the relay path.
+  discovery.statusByRoute.set(`studio|${route}`, {
+    id: 'studio', remote_url: route, gateway_status: 'ready', relay_active: true,
+    reason_code: 'exchange_relay_active', instance_online: true,
+  });
+  discovery.observedStatusByRoute.set(`studio|${route}`, {
+    id: 'studio', remote_url: route, gateway_status: 'ready', relay_active: true,
+    reason_code: 'exchange_relay_active', instance_online: true,
+  });
+  registry.noteTransportPath('studio', 'exchange_relay');
+  // Then a business request answers over the direct route: the old relay flag
+  // must not survive into the new status.
+  registry.noteTransportPath('studio', 'direct');
+  discovery.observeGatewayLiveness('studio', route, { workbenchOnline: true, httpStatus: 200 });
+  const settled = discovery.discoveryStatus('studio', route);
+  assert.equal(settled.gateway_status, 'ready');
+  assert.equal(settled.relay_active, undefined);
+  assert.notEqual(settled.reason_code, 'exchange_relay_active');
 });
