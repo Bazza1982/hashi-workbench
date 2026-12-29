@@ -386,3 +386,29 @@ test('the relay label follows the actual transport path and disappears on direct
   };
   assert.equal(backendConnectionStatusText(failed, uiLabels), ui.backendGatewayAuthenticationFailed);
 });
+
+test('a relay-held status is labelled by path, never folded into saved-offline', () => {
+  const uiLabels = { ...ui, backendConnectionTransportExchange: 'Via Exchange relay' };
+  // The LAN probe failed but the relay still answers: discovery keeps the
+  // relayed status, so the card must show the path that works.
+  const held = {
+    id: 'hashi5',
+    enabled: true,
+    transport_path: 'exchange_relay',
+    discovery_status: {
+      instance_online: true,
+      gateway_status: 'ready',
+      relay_active: true,
+      reason_code: 'exchange_relay_active',
+    },
+  };
+  assert.equal(backendConnectionStatusText(held, uiLabels), 'Via Exchange relay');
+  assert.equal(backendConnectionSavedOffline(held), false);
+  // A relay that is really gone holds nothing: the direct failure stands and
+  // the instance folds into the saved-offline group again.
+  const gone = {
+    ...held,
+    discovery_status: { instance_online: false, gateway_status: 'offline' },
+  };
+  assert.equal(backendConnectionSavedOffline(gone), true);
+});

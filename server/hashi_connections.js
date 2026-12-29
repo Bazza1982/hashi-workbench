@@ -47,6 +47,70 @@ function isRelayAuthError(error) {
   return error instanceof HashiConnectionError && [401, 403].includes(error.status);
 }
 
+// Credential refusals raised before/while talking to a Remote. Each one means
+// "the credential was rejected", never "the network is down", so the status and
+// the code travel to the caller instead of being flattened into a 503.
+const CREDENTIAL_REJECTION_CODES = new Set([
+  'hashi_shared_token_missing',
+  'hashi_connection_authentication_failed',
+  'hashi_exchange_relay_unauthorized',
+  'hashi_exchange_relay_forbidden',
+]);
+
+function credentialRejection(error) {
+  const code = String(error?.code || '');
+  const status = Number(error?.status);
+  const rejected = CREDENTIAL_REJECTION_CODES.has(code) || [401, 403].includes(status);
+  if (!rejected) return null;
+  const httpStatus = [401, 403].includes(status)
+    ? status
+    : (code === 'hashi_exchange_relay_forbidden' ? 403 : 401);
+  return {
+    code: CREDENTIAL_REJECTION_CODES.has(code) ? code : 'hashi_connection_authentication_failed',
+    status: httpStatus,
+    layer: code === 'hashi_shared_token_missing' ? 'credential' : 'remote_authentication',
+  };
+}
+
+/**
+ * The error a selection attempt must fail with, derived from the probe it ran
+ * and the connection being selected. Kept beside the probe so the route and
+ * its tests cannot disagree: a credential refusal keeps its status and code
+ * (the selection entry is where the operator learns the token is wrong) and an
+ * address that answers as a different instance is refused instead of adopted.
+ */
+export function connectionSelectionError(probe, connection = null) {
+  const expected = String(connection?.id || probe?.id || '').trim().toLowerCase();
+  const answered = String(probe?.instance?.instance_id || '').trim().toLowerCase();
+  if (probe?.online && probe?.authenticated) {
+    if (answered && expected && answered !== expected) {
+      return new HashiConnectionError(
+        'hashi_connection_identity_mismatch',
+        `The connection answered as ${answered.toUpperCase()}, not ${expected.toUpperCase()}.`,
+        409,
+      );
+    }
+    return null;
+  }
+  const rejection = credentialRejection({
+    code: probe?.error_code, status: probe?.status,
+  });
+  if (rejection) {
+    return new HashiConnectionError(
+      rejection.code,
+      rejection.code === 'hashi_shared_token_missing'
+        ? 'HASHI shared token is not configured.'
+        : 'HASHI connection credential was rejected.',
+      rejection.status,
+    );
+  }
+  return new HashiConnectionError(
+    'hashi_connection_unavailable',
+    'HASHI connection is not currently available.',
+    503,
+  );
+}
+
 function normalizeRemoteUrl(value) {
   let parsed;
   try { parsed = new URL(String(value || '').trim()); }
@@ -866,19 +930,21 @@ export class HashiGatewayClient {
       }
       return result;
     } catch (error) {
-      // A missing credential aborts before any request is issued. Reporting
-      // that as an unreachable instance would blame the network for a local
-      // configuration gap, so the failure layer is kept separate.
+      // A missing credential aborts before any request is issued, and a relay
+      // refusal is the Remote saying "not you". Reporting either as an
+      // unreachable instance would blame the network for a credential answer,
+      // so the status, code and failure layer are kept as they were given.
+      const rejection = credentialRejection(error);
       const credentialMissing = error?.code === 'hashi_shared_token_missing';
       return {
         id: connection.id,
         online: false,
         authenticated: false,
-        status: 0,
+        status: rejection ? rejection.status : 0,
         reachable: false,
         requested: !credentialMissing,
-        failure_layer: credentialMissing ? 'credential' : 'transport',
-        error_code: credentialMissing ? 'hashi_shared_token_missing' : 'hashi_connection_unreachable',
+        failure_layer: rejection ? rejection.layer : 'transport',
+        error_code: rejection ? rejection.code : 'hashi_connection_unreachable',
         latency_ms: Date.now() - started,
         instance: null,
         workbench_online: false,

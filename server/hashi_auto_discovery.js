@@ -292,10 +292,10 @@ export class HashiAutoDiscovery {
    * disabled stay disabled.
    */
   async _mergeExchangeDirectory(discovered, knownConnections) {
-    if (!this.exchangeDirectory || !Array.isArray(discovered?.connections)) return;
+    if (!this.exchangeDirectory || !Array.isArray(discovered?.connections)) return null;
     let directory = null;
     try { directory = await this.exchangeDirectory(); } catch { directory = null; }
-    if (!directory?.available) return;
+    if (!directory?.available) return null;
     const localConnection = localExchangeConnection(this.registry);
     const suppressed = new Set(knownConnections
       .filter((connection) => connection.enabled === false)
@@ -307,6 +307,36 @@ export class HashiAutoDiscovery {
       known.add(connection.id);
       discovered.connections.push(connection);
     }
+    return directory;
+  }
+
+  /**
+   * A LAN probe measures the direct route only. When the last answered request
+   * travelled over the Exchange relay and the directory still reports that
+   * relay healthy, a direct failure means "the LAN route is gone", not "the
+   * instance is offline": keep the relayed status so the selector neither
+   * hides a live peer nor drops its transport label. When the relay is really
+   * unavailable (or the directory is gone) nothing is held and the direct
+   * failure stands.
+   */
+  _relayHeldStatus(status, connection, directory) {
+    if (!connection || connection.transport === 'exchange') return null;
+    if (status.gateway_status === 'ready') return null;
+    if (this.registry.transportPathFor?.(connection.id) !== 'exchange_relay') return null;
+    const relayHealthy = directory?.available === true
+      && (directory.instances || []).some(
+        (instance) => instance.instance_id === connection.id && instance.relay === true,
+      );
+    if (!relayHealthy) return null;
+    return {
+      ...status,
+      gateway_status: 'ready',
+      instance_online: true,
+      workbench_online: null,
+      hashi_status: null,
+      reason_code: 'exchange_relay_active',
+      relay_active: true,
+    };
   }
 
   _runManualRefresh(manualProbeConnectionId = '') {
@@ -381,7 +411,7 @@ export class HashiAutoDiscovery {
       failedRouteStreaks: this.failedRouteStreaks,
       manualProbeRoutes,
     });
-    await this._mergeExchangeDirectory(discovered, knownConnections);
+    const exchangeDirectory = await this._mergeExchangeDirectory(discovered, knownConnections);
     // Whether the selected manual route received a genuine network probe
     // (a cooldown skip or a disabled discovery never counts as a probe).
     const probed = Boolean(manualRouteKey && (discovered?.probedRoutes || []).includes(manualRouteKey));
@@ -440,6 +470,16 @@ export class HashiAutoDiscovery {
         }
       } else {
         this.workbenchOfflineStreaks.delete(key);
+      }
+      // A direct probe that answers is proof the LAN route is back, so the
+      // relay transport label drops automatically. A direct probe that failed
+      // while the relay still answers keeps the relayed status instead of
+      // reporting the instance offline.
+      const relayed = this._relayHeldStatus(current, currentConnection, exchangeDirectory);
+      if (relayed) current = relayed;
+      else if (currentConnection && current.gateway_status === 'ready'
+          && typeof this.registry.noteTransportPath === 'function') {
+        this.registry.noteTransportPath(currentConnection.id, 'direct');
       }
       const stateChanged = !cooldownSkip && stateChangeSignature(previous) !== stateChangeSignature(current);
       this.onProbeResult({

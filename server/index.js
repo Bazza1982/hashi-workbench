@@ -157,6 +157,7 @@ import {
   HashiConnectionError,
   HashiConnectionRegistry,
   HashiGatewayClient,
+  connectionSelectionError,
 } from './hashi_connections.js';
 import { ScopedEpochCache, scopedEpochTarget } from './scoped_epoch_cache.js';
 import { createHashiSharedTokenRouter } from './hashi_shared_token_routes.js';
@@ -2402,13 +2403,10 @@ app.post('/api/hashi/connections/:connectionId/select', async (req, res) => {
       );
     }
     const probe = await hashiGateway.probe(target.id);
-    if (!probe.online || !probe.authenticated) {
-      throw new HashiConnectionError(
-        'hashi_connection_unavailable',
-        'HASHI connection is not currently available.',
-        503,
-      );
-    }
+    // A rejected credential keeps its 401/403 and code here: selection is where
+    // the operator learns the token is wrong, so a blanket 503 would hide it.
+    const selectionError = connectionSelectionError(probe, target);
+    if (selectionError) throw selectionError;
     const current = hashiConnections.get(target.id);
     if (current.remote_url !== target.remote_url || current.enabled !== target.enabled) {
       throw new HashiConnectionError(

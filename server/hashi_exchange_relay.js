@@ -59,11 +59,18 @@ function abortReason(signal) {
   return error;
 }
 
-function directOriginFor(peer) {
+function directOriginFor(peer, peerId = '') {
   // Only the forward direction is this machine's route to the peer. The
   // reverse observation names the peer's route back to us (the local address),
   // which is not the peer's direct address.
   const evidence = peer?.forward;
+  // HASHI keeps the probed address on a failed observation for diagnostics
+  // (identity_mismatch, refused, firewall). An address that was never verified
+  // is not a route: promoting it would send traffic to a host that never
+  // proved it is this instance.
+  if (evidence?.state !== 'ok') return '';
+  const target = String(evidence?.target || '').trim().toLowerCase();
+  if (target && peerId && target !== peerId) return '';
   const address = String(evidence?.address || '').trim();
   const port = Number(evidence?.port);
   if (!address || !Number.isInteger(port) || port < 1 || port > 65_535) return '';
@@ -100,7 +107,7 @@ export function projectExchangeDirectory(snapshot, { localId = '' } = {}) {
       display_name: id.toUpperCase(),
       online: peerOnline(peer),
       relay: relayAvailable(peer),
-      direct_url: directOriginFor(peer),
+      direct_url: directOriginFor(peer, id),
       status: String(peer?.status || 'unverified'),
     });
   }
