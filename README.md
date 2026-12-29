@@ -1,11 +1,11 @@
 # HASHI Workbench
 
-**Version `2.0.0-beta.1` · Beta software**
+**Public Beta · `2.0.0-beta.1` · [Source release notes](docs/RELEASE_NOTES_v2.0.0-beta.1.md)**
 
-HASHI Workbench is a browser and desktop workspace for working with HASHI agents, organising conversations, and designing workflows.
+HASHI Workbench is a browser and desktop workspace for chatting with HASHI
+Agents, organising conversations, sharing files and designing workflows.
+You can try Canvas locally before connecting a runtime.
 
-Workbench is the desktop and web workspace for chatting with HASHI Agents,
-working with files, designing workflows, and operating your installation.
 These docs describe `main`. Check the running build commit before expecting a
 recent change on a particular server or desktop package.
 
@@ -40,11 +40,19 @@ npm run dev
 
 Open the local address printed by Vite. You can use the local Canvas and import/export tools before connecting a runtime. To chat with agents, run an instance of [HASHI](https://github.com/Bazza1982/HASHI) and configure its address and shared token in Workbench Settings. See [Configuration](#configuration) for a managed setup. A GitHub personal access token is optional for private repositories. Cloning and updating the public checkout need only anonymous read access.
 
+## Known issue on iPhone
+
+When typing Chinese with Pinyin in Chat, the candidate bar can go blank
+and composition may stall. If this happens, try typing in Notes and pasting
+the finished text into Chat. Check the message before sending.
+[Issue #98](https://github.com/Bazza1982/hashi-workbench/issues/98) tracks
+the investigation and explains how to report a reproduction safely.
+
 ## HASHI Suite
 
 **An open-source ecosystem for human–AI collaboration.**
 
-HASHI Suite brings together five independently maintained projects. People and
+HASHI Suite brings together four open-source projects and the optional source-available Sidecar. People and
 AI agents can work in a shared environment while retaining control over their
 own tools, data and infrastructure.
 
@@ -65,10 +73,6 @@ need explicit Session 0 to user/administrator task routing). Each project has it
 own installation instructions, release
 status, licence and third-party notices. Source availability follows each
 repository's current publication status.
-
-The Suite does not include separately distributed companion services or
-products, including Hub, SOK and Compute. Those products have their own terms.
-They are not part of this open-source commitment.
 
 Contributions, reproducible bug reports and documentation improvements are
 welcome through the relevant project's GitHub Issues and pull requests.
@@ -156,7 +160,7 @@ failed updates and the read-only Windows recovery preview.
 | Chat and Agent controls | Switch between focused Chat and Lineup, browse sessions, use Agent commands, attach files, and keep [Agent notes and drafts](docs/USER_GUIDE.md#chat-and-notepad). |
 | Canvas and project work | Edit shared Canvas documents, manage typed relations, tasks, approvals and artefact references. Use [HAL blocks](docs/CANVAS_HAL.md) for event-driven work. Existing Minato, Shimanto, Nagare, Superloop and workflow-package functions have their own requirements. |
 | Files and previews | [File Share](docs/FILE_SHARE.md) supports uploads, host references, previews, downloads, Agent drafts and Canvas file cards. Read-only Office previews and existing artefact exports remain available. |
-| Desktop and browser | Use the [Windows Remote Desktop (zh-CN)](docs/remote-desktop/README.zh-CN.md), the integrated Electron browser in Simple Mode, or Agent Presence where installed. |
+| Desktop and browser | Use the [Windows Remote Desktop (zh-CN)](docs/remote-desktop/README.zh-CN.md) or connect Agent Presence where installed. The integrated browser is hidden in this beta. |
 | Administration and accessibility | Use System Settings, mobile Settings, Remote Diagnostics and the supported Windows updater. The actively maintained UI locales are English, Japanese, Simplified Chinese and Traditional Chinese. |
 
 The embedded Kasumi editor and WORDO/Nexcel create/import actions were retired
