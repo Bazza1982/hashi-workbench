@@ -354,3 +354,57 @@ test('a burst of passive events coalesces instead of pushing the composition out
   assert.equal(bursts.length, 1);
   assert.equal(bursts[0].repeat, 36);
 });
+
+test('unmounting one session never inherits another session stalled composition', () => {
+  const env = probeWindow({ second: true });
+  enableComposerImeDiagnostics(env.target, { expiresInMs: 0 });
+  const nodeA = env.node;
+  const nodeB = env.second;
+  observeComposerImeDom(nodeA);
+  const detachB = observeComposerImeDom(nodeB);
+  recordComposerImeDiagnostic(nodeA, 'focus', 'observed', { value_length: 3 });
+  recordComposerImeDiagnostic(nodeA, 'composition_start', 'observed', {
+    value_length: 3, confirmed_length: 0,
+  });
+  env.advance(1800);
+  detachB();
+  recordComposerImeDiagnostic(nodeB, 'textarea_unmount', 'observed', { value_length: 0 });
+  assert.equal(readComposerImeDiagnostics().filter(entry => entry.incident).length, 0,
+    'session B unmounting while session A composes is not a stall');
+  withoutTimers(() => recordComposerImeDiagnostic(nodeA, 'composition_update', 'observed', {
+    value_length: 3, confirmed_length: 0,
+  }));
+  assert.equal(readComposerImeDiagnostics().at(-1).incident, 'composition_stalled',
+    'session A still reports its own stall');
+});
+
+test('alternating passive events never crowd focus or composition_start out of the trail', async () => {
+  wireProbeTelemetry();
+  probeJournal.length = 0;
+  const env = probeWindow();
+  enableComposerImeDiagnostics(env.target, { expiresInMs: 0 });
+  observeComposerImeDom(env.node);
+  const observer = env.observers.at(-1);
+  recordComposerImeDiagnostic(env.node, 'focus', 'observed', { value_length: 4 });
+  recordComposerImeDiagnostic(env.node, 'composition_start', 'observed', {
+    value_length: 4, confirmed_length: 0,
+  });
+  for (let index = 0; index < 36; index += 1) {
+    env.viewListeners.get('resize')();
+    observer.callback([{ attributeName: 'style', target: env.field }]);
+  }
+  env.advance(2300);
+  withoutTimers(() => recordComposerImeDiagnostic(env.node, 'composition_update', 'observed', {
+    value_length: 4, confirmed_length: 0,
+  }));
+  assert.equal(await flushUiDiagnostics(), true);
+  const incident = probeJournal.filter(event => event.event === 'ime.incident').at(-1);
+  assert.ok(incident, 'the stall incident was emitted');
+  assert.ok(incident.ime_trail.includes('focus'), incident.ime_trail);
+  assert.ok(incident.ime_trail.includes('composition_start'), incident.ime_trail);
+  assert.ok(incident.ime_trail.includes('composition_update'), incident.ime_trail);
+  assert.ok(incident.ime_trail.length <= 1900, 'trail stays under the 1900 character budget');
+  const focusAt = incident.ime_trail.indexOf('focus');
+  const startAt = incident.ime_trail.indexOf('composition_start');
+  assert.ok(focusAt !== -1 && focusAt < startAt, 'key events stay in chronological order');
+});

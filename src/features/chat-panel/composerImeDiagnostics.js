@@ -27,6 +27,8 @@ const DOM_TARGETS = new Set(['textarea', 'field']);
 
 const RING_LIMIT = 120;
 const TRAIL_ENTRIES = 30;
+// 轨迹名额先给关键（非被动）事件，剩下的才由最新的被动事件填。
+const TRAIL_KEY_ENTRIES = 20;
 const TRAIL_MAX_CHARS = 1900;
 const EXPIRY_MS = 10 * 60 * 1000;
 const STALL_MS = 1500;
@@ -198,15 +200,14 @@ function createProbe(target, options = {}) {
     || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
   let mountSeq = 0;
   let lastEvent = null;
-  let openCompositionAt = null;
-  let lastActivityAt = 0;
   let stopTimer = null;
   // 多会话（ChatMode 最多同时挂着 6 个输入框）下每个输入框各管各的：
   // observer 按节点登记，组合渲染/变更计数按节点记，快照永远对应当前出事的那一个节点。
   const watched = new Map();
-  const nodeStates = new WeakMap();
+  let nodeStates = new WeakMap();
   const sizingCache = new WeakMap();
-  const detachedState = { composing: false, renders: 0, mutations: 0 };
+  // 组合时刻与最近一次输入活动也按节点记：A 在组合、B 卸载时不能拿 A 的时间去判 B 停顿。
+  const detachedState = { composing: false, renders: 0, mutations: 0, openComposition: null, lastActivity: 0 };
   let viewportTarget = null;
   let viewportListener = null;
   const standalone = (() => {
@@ -223,7 +224,7 @@ function createProbe(target, options = {}) {
     if (!node || typeof node !== 'object') return detachedState;
     let state = nodeStates.get(node);
     if (!state) {
-      state = { composing: false, renders: 0, mutations: 0 };
+      state = { composing: false, renders: 0, mutations: 0, openComposition: null, lastActivity: 0 };
       nodeStates.set(node, state);
     }
     return state;
@@ -319,9 +320,20 @@ function createProbe(target, options = {}) {
   }
 
   // 最近若干条环形记录，含本次事故那一条；按相对事故时刻的毫秒差拼接，超长就丢最旧的。
+  // 名额先给最近的关键（非被动）事件，剩下的才填最新的被动事件：被动事件再怎么交替
+  // 刷屏，也挤不掉 focus / composition_start / field_write 这些判因依据。
   function incidentTrail(entry) {
-    const recent = entries.slice(Math.max(0, entries.length - (TRAIL_ENTRIES - 1)));
-    const all = recent.concat([entry]);
+    const keys = [];
+    const passives = [];
+    entries.forEach((item, index) => {
+      (PASSIVE_EVENTS.has(item.event) ? passives : keys).push(index);
+    });
+    const keep = new Set(keys.slice(-TRAIL_KEY_ENTRIES));
+    const slots = Math.max(0, TRAIL_ENTRIES - 1 - keep.size);
+    if (slots > 0) {
+      for (const index of passives.slice(-slots)) keep.add(index);
+    }
+    const all = entries.filter((_, index) => keep.has(index)).concat([entry]);
     const tokens = [];
     let total = 0;
     for (let index = all.length - 1; index >= 0; index -= 1) {
@@ -447,8 +459,12 @@ function createProbe(target, options = {}) {
       incidents.length = 0;
       emitted.clear();
       lastEvent = null;
-      openCompositionAt = null;
-      lastActivityAt = 0;
+      nodeStates = new WeakMap();
+      detachedState.composing = false;
+      detachedState.renders = 0;
+      detachedState.mutations = 0;
+      detachedState.openComposition = null;
+      detachedState.lastActivity = 0;
       if (stopTimer !== null) target.clearTimeout?.(stopTimer);
       stopTimer = null;
     },
@@ -514,26 +530,26 @@ function createProbe(target, options = {}) {
       ...detailFields(details),
     };
     if (event === 'composition_start') {
-      openCompositionAt = entry.at;
-      lastActivityAt = entry.at;
+      state.openComposition = entry.at;
+      state.lastActivity = entry.at;
       state.composing = true;
       state.renders = 0;
       state.mutations = 0;
       if (!entry.field_state) entry.field_state = 'composing';
     } else if (event === 'composition_end' || event === 'composition_end_late' || event === 'composition_recover') {
-      if (openCompositionAt !== null) entry.elapsed_ms = Math.max(0, entry.at - openCompositionAt);
+      if (state.openComposition !== null) entry.elapsed_ms = Math.max(0, entry.at - state.openComposition);
       state.composing = false;
     }
     if (event === 'composer_render' && state.composing) state.renders += 1;
     // fieldSizing 只在非组合态（挂载、聚焦）读一次并缓存，组合中的事故快照复用它。
     if (event === 'textarea_mount' || event === 'focus') rememberFieldSizing(node);
     // 停顿要用事件更新之前的状态判定：先判、再推进，否则 end / recover / update 上的停顿会漏报。
-    const kind = detectIncident(entry, openCompositionAt, lastActivityAt);
+    const kind = detectIncident(entry, state.openComposition, state.lastActivity);
     if (kind) emitIncident(entry, kind, node, wasComposing);
     if (event === 'composition_update') {
-      lastActivityAt = entry.at;
+      state.lastActivity = entry.at;
     } else if (event === 'composition_end' || event === 'composition_end_late' || event === 'composition_recover') {
-      openCompositionAt = null;
+      state.openComposition = null;
     }
     const merge = coalescePassive(entries[entries.length - 1], entry);
     if (merge) {
