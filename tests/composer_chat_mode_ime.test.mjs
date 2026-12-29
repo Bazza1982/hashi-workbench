@@ -64,6 +64,41 @@ test('clicking the blank part of a new Agent row opens first chat without its me
   });
 });
 for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
+  test(name + ': a roster reorder keeps the active composer in the DOM during input', async t => {
+    const browser = await engine.launch({ headless: true });
+    t.after(() => browser.close());
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await context.newPage();
+    await page.route('**/api/workbench/events', route => route.fulfill({
+      status: 200, contentType: 'text/event-stream', body: ': fixture heartbeat\n\n',
+    }));
+    await page.goto(fixture.base + '/?agent=second&first-chat');
+    await page.waitForFunction(() => window.fixture?.ready);
+    await page.locator('[data-agent-id="second"] .telegram-chat-select').evaluate(button => button.click());
+    await expect(page.locator('.chat-search-live')).toHaveCount(2);
+    const field = page.locator('[data-chat-agent-id="second"] textarea');
+    await field.focus();
+    await field.evaluate(node => {
+      window.fixture.removed = false;
+      new MutationObserver(records => {
+        for (const record of records) {
+          if ([...record.removedNodes].some(child => child.contains(node))) window.fixture.removed = true;
+        }
+      }).observe(document.getElementById('root'), { subtree: true, childList: true });
+    });
+    const cdp = name === 'chromium' ? await context.newCDPSession(page) : null;
+    if (cdp) await cdp.send('Input.imeSetComposition', { text: 'hai', selectionStart: 3, selectionEnd: 3 });
+    else await page.keyboard.insertText('hai');
+    // Both directions matter. React may move the hidden sibling on the first change.
+    await page.evaluate(() => window.fixture.reverseRoster());
+    await page.evaluate(() => window.fixture.reverseRoster());
+    if (cdp) await cdp.send('Input.imeSetComposition', { text: 'hai you', selectionStart: 7, selectionEnd: 7 });
+    else await page.keyboard.insertText(' you');
+    assert.equal(await field.inputValue(), 'hai you');
+    assert.equal(await page.evaluate(() => window.fixture.removed), false);
+    await expect(field).toBeFocused();
+  });
+
   test(name + ': real ChatMode rotation keeps the focused composer and native selection', async t => {
     const browser = await engine.launch({ headless: true });
     t.after(() => browser.close());

@@ -289,8 +289,10 @@ export default function ChatMode({
     setRetained(current => current.scope === retentionScope && JSON.stringify(current.ids) === retainedKey
       ? current : { scope: retentionScope, ids: JSON.parse(retainedKey) });
   }, [retentionScope, retainedKey]);
-  // Sort the render order independently of LRU order so React preserves nodes.
-  const retainedAgents = agents.filter(agent => retainedIds.includes(agent.id));
+  // Moving a focused panel during roster refresh breaks native composition
+  // even when React restores focus. Only the retained DOM needs a stable order.
+  const retainedAgents = agents.filter(agent => retainedIds.includes(agent.id))
+    .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const effectiveMobilePage = historyLocation ? 'chat' : mobilePage;
   const showSearchResults = searchState.open && (!mobile || searchState.stage === 'results');
   const showSearchHistory = Boolean(searchState.stage === 'history' && searchState.history && !historyLocation);
