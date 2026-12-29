@@ -43,27 +43,41 @@ export function loopbackOrigin(remoteUrl) {
 export function localExchangeConnection(registry) {
   const connections = registry.list();
   const activeId = registry.active()?.id;
-  const local = connections.filter((item) => item.enabled && loopbackOrigin(item.remote_url));
+  // A relay-only instance borrows the local Remote URL as its egress, but it
+  // is NOT the local instance: signing a directory read or a forward as it
+  // would make the Remote reject the local-instance proof.
+  const local = connections.filter(
+    (item) => item.enabled && item.transport !== 'exchange' && loopbackOrigin(item.remote_url),
+  );
   return local.find((item) => item.id === activeId) || local[0] || null;
 }
 
+function abortReason(signal) {
+  if (signal?.reason instanceof Error) return signal.reason;
+  const error = new Error('The operation was aborted.');
+  error.name = 'AbortError';
+  return error;
+}
+
 function directOriginFor(peer) {
-  for (const evidence of [peer?.forward, peer?.reverse]) {
-    const address = String(evidence?.address || '').trim();
-    const port = Number(evidence?.port);
-    if (!address || !Number.isInteger(port) || port < 1 || port > 65_535) continue;
-    if (address === '127.0.0.1' || address === '::1') continue;
-    const host = address.includes(':') ? `[${address}]` : address;
-    return `http://${host}:${port}`;
-  }
-  return '';
+  // Only the forward direction is this machine's route to the peer. The
+  // reverse observation names the peer's route back to us (the local address),
+  // which is not the peer's direct address.
+  const evidence = peer?.forward;
+  const address = String(evidence?.address || '').trim();
+  const port = Number(evidence?.port);
+  if (!address || !Number.isInteger(port) || port < 1 || port > 65_535) return '';
+  if (address === '127.0.0.1' || address === '::1') return '';
+  const host = address.includes(':') ? `[${address}]` : address;
+  return `http://${host}:${port}`;
 }
 
 function relayAvailable(peer) {
   const route = peer?.route;
   return route?.schema_version === 1
-    && route.route === 'exchange_relay'
-    && route.relay_state === 'ok';
+    && route.relay_state === 'ok'
+    && route.quality === 'nominal'
+    && ['local_direct', 'exchange_relay'].includes(route.route);
 }
 
 function peerOnline(peer) {
@@ -143,7 +157,8 @@ export class ExchangeRelayBridge {
     return selected;
   }
 
-  async directory({ fresh = false } = {}) {
+  async directory({ fresh = false, signal } = {}) {
+    if (signal?.aborted) throw abortReason(signal);
     if (!fresh && this.cached && Date.now() - this.cachedAt < this.directoryTtlMs) return this.cached;
     const local = localExchangeConnection(this.registry);
     const sharedToken = this.registry.sharedToken();
@@ -152,17 +167,35 @@ export class ExchangeRelayBridge {
     const headers = buildHashiAuthHeaders({
       sharedToken, method: 'GET', target: EXCHANGE_DIRECTORY_PATH, fromInstance: local.id,
     });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.directoryTimeoutMs);
+    timer.unref?.();
+    const combinedSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     try {
       const response = await this._fetch()(`${origin}${EXCHANGE_DIRECTORY_PATH}`, {
         method: 'GET',
         headers: { ...headers, Accept: 'application/json' },
         redirect: 'error',
-        signal: AbortSignal.timeout(this.directoryTimeoutMs),
+        signal: combinedSignal,
       });
+      if (signal?.aborted) throw abortReason(signal);
+      // Authentication is not "directory empty": the operator has to see the
+      // credential failure instead of a puzzling 503 further down the path.
+      if (response.status === 401) {
+        throw new HashiConnectionError(
+          'hashi_exchange_relay_unauthorized', 'The local HASHI Remote rejected the shared-token proof.', 401,
+        );
+      }
+      if (response.status === 403) {
+        throw new HashiConnectionError(
+          'hashi_exchange_relay_forbidden', 'The local HASHI Remote rejected the local-instance proof.', 403,
+        );
+      }
       if (!response.ok) return EMPTY_DIRECTORY;
       const raw = await readBoundedResponse(response, {
         maxBytes: MAX_DIRECTORY_BYTES, timeoutMs: this.directoryTimeoutMs,
       });
+      if (signal?.aborted) throw abortReason(signal);
       const snapshot = readHashiSignedJson(raw.toString('utf8'), {
         sharedToken, nonce: headers['X-Hashi-Nonce'],
       });
@@ -170,16 +203,22 @@ export class ExchangeRelayBridge {
       this.cached = directory;
       this.cachedAt = Date.now();
       return directory;
-    } catch {
+    } catch (error) {
+      if (error instanceof HashiConnectionError) throw error;
+      if (signal?.aborted) throw abortReason(signal);
       return EMPTY_DIRECTORY;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
   /** True when this Workbench may hand traffic for instanceId to its local Remote. */
-  async relayAvailable(instanceIdValue) {
+  async relayAvailable(instanceIdValue, { signal } = {}) {
     const target = instanceId(instanceIdValue);
     if (!target) return false;
-    const directory = await this.directory();
+    if (signal?.aborted) throw abortReason(signal);
+    const directory = await this.directory({ signal });
+    if (signal?.aborted) throw abortReason(signal);
     if (!directory.available) return false;
     return directory.instances.some((instance) => instance.instance_id === target && instance.relay);
   }
@@ -188,16 +227,22 @@ export class ExchangeRelayBridge {
    * Carry one API request to a peer over the Exchange relay. The caller has
    * already established that a direct attempt did not deliver the request.
    */
-  async forward({ targetInstanceId, path, method = 'GET', headers = {}, body } = {}) {
+  async forward({ targetInstanceId, path, method = 'GET', headers = {}, body, signal } = {}) {
     const target = instanceId(targetInstanceId);
     if (!target) {
       throw new HashiConnectionError('hashi_exchange_relay_target_invalid', 'Exchange relay target is invalid.', 400);
     }
+    if (signal?.aborted) throw abortReason(signal);
     const local = localExchangeConnection(this.registry);
-    const sharedToken = this.registry.sharedToken();
-    if (!local || !sharedToken) {
+    if (!local) {
       throw new HashiConnectionError(
         'hashi_exchange_relay_unavailable', 'No local HASHI Remote is available to relay this request.', 503,
+      );
+    }
+    const sharedToken = this.registry.sharedToken();
+    if (!sharedToken) {
+      throw new HashiConnectionError(
+        'hashi_shared_token_missing', 'HASHI shared token is not configured.', 401,
       );
     }
     const origin = loopbackOrigin(local.remote_url);
@@ -218,6 +263,10 @@ export class ExchangeRelayBridge {
     const authHeaders = buildHashiAuthHeaders({
       sharedToken, method: 'POST', target: EXCHANGE_RELAY_FORWARD_PATH, fromInstance: local.id, body: payload,
     });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.forwardTimeoutMs);
+    timer.unref?.();
+    const combinedSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
     let response;
     try {
       response = await this._fetch()(`${origin}${EXCHANGE_RELAY_FORWARD_PATH}`, {
@@ -225,18 +274,22 @@ export class ExchangeRelayBridge {
         headers: { ...authHeaders, 'Content-Type': 'application/json', Accept: 'application/json' },
         body: payload,
         redirect: 'error',
-        signal: AbortSignal.timeout(this.forwardTimeoutMs),
+        signal: combinedSignal,
       });
     } catch (error) {
+      if (signal?.aborted) throw abortReason(signal);
       const wrapped = new HashiConnectionError(
         'hashi_exchange_relay_unreachable', 'The local HASHI Remote did not answer the relay request.', 503,
       );
       wrapped.cause = error;
       throw wrapped;
+    } finally {
+      clearTimeout(timer);
     }
+    if (signal?.aborted) throw abortReason(signal);
     if (response.status === 401) {
       throw new HashiConnectionError(
-        'hashi_exchange_relay_unauthorized', 'The local HASHI Remote rejected the shared-token proof.', 403,
+        'hashi_exchange_relay_unauthorized', 'The local HASHI Remote rejected the shared-token proof.', 401,
       );
     }
     if (response.status === 403) {
@@ -259,6 +312,7 @@ export class ExchangeRelayBridge {
     const raw = await readBoundedResponse(response, {
       maxBytes: MAX_FORWARD_RESPONSE_BYTES, timeoutMs: this.forwardTimeoutMs,
     });
+    if (signal?.aborted) throw abortReason(signal);
     const verified = readHashiSignedJson(raw.toString('utf8'), {
       sharedToken, nonce: authHeaders['X-Hashi-Nonce'],
     });
@@ -268,6 +322,7 @@ export class ExchangeRelayBridge {
       );
     }
     const status = Number(verified.status);
+    const finalStatus = Number.isInteger(status) && status >= 200 && status <= 599 ? status : 502;
     const relayedBody = Buffer.from(String(verified.body_b64 || ''), 'base64');
     const relayedHeaders = new Headers();
     for (const [key, value] of Object.entries(verified.headers || {})) {
@@ -276,9 +331,9 @@ export class ExchangeRelayBridge {
       relayedHeaders.set(key, value);
     }
     relayedHeaders.set('x-hashi-workbench-transport', 'exchange_relay');
-    return new Response(Number.isInteger(status) && status >= 200 && status <= 599 ? relayedBody : relayedBody, {
-      status: Number.isInteger(status) && status >= 200 && status <= 599 ? status : 502,
-      headers: relayedHeaders,
-    });
+    // The Response constructor refuses a body on 204/205/304; an empty body
+    // here is a successful write, not a failure to fabricate a response.
+    const bodyForResponse = [204, 205, 304].includes(finalStatus) ? null : relayedBody;
+    return new Response(bodyForResponse, { status: finalStatus, headers: relayedHeaders });
   }
 }

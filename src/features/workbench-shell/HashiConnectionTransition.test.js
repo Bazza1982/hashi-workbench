@@ -356,4 +356,33 @@ test('an Exchange-only instance is labelled as relayed instead of unmeasured', (
   assert.equal(backendConnectionNotMonitored(relayed), false);
   // A direct connection is unchanged.
   assert.equal(backendConnectionStatusText({ id: 'hashi5', enabled: true }, uiLabels), '');
+  // With the boundary copy shipped, the relay-only option says the live stream
+  // is unavailable instead of implying a transparent full-feature link.
+  const uiWithBoundary = {
+    ...uiLabels, backendConnectionTransportExchangeStream: 'Via Exchange relay · live events unavailable',
+  };
+  assert.equal(backendConnectionStatusText(relayed, uiWithBoundary), 'Via Exchange relay · live events unavailable');
+});
+
+test('the relay label follows the actual transport path and disappears on direct recovery', () => {
+  const uiLabels = { ...ui, backendConnectionTransportExchange: 'Via Exchange relay' };
+  const ready = {
+    instance_online: true, gateway_authenticated: true, gateway_status: 'ready',
+  };
+  // A direct instance that fell back over the relay shows the relay path even
+  // though its saved discovery status still says ready.
+  const fallback = { id: 'hashi5', enabled: true, transport_path: 'exchange_relay', discovery_status: ready };
+  assert.equal(backendConnectionStatusText(fallback, uiLabels), 'Via Exchange relay');
+  // When the LAN answers again the marker returns to direct and the label clears.
+  const recovered = { ...fallback, transport_path: 'direct' };
+  assert.equal(backendConnectionStatusText(recovered, uiLabels), '');
+  // Normal direct traffic is unlabelled; a real error still wins over the label.
+  assert.equal(backendConnectionStatusText({ id: 'hashi5', enabled: true, discovery_status: ready }, uiLabels), '');
+  const failed = {
+    ...fallback,
+    discovery_status: {
+      instance_online: true, gateway_authenticated: false, gateway_status: 'authentication_failed',
+    },
+  };
+  assert.equal(backendConnectionStatusText(failed, uiLabels), ui.backendGatewayAuthenticationFailed);
 });

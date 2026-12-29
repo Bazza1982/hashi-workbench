@@ -412,6 +412,18 @@ const hashiGateway = new HashiGatewayClient({
   registry: hashiConnections,
   onGatewayResponse: handleGatewayLivenessObservation,
   exchangeRelay: hashiExchangeRelay,
+  onTransportPathChange: ({ connection, transportPath }) => {
+    // The selector shows the path the last answered request actually took.
+    // Publish it so the label flips (and recovers to direct) without waiting
+    // for the slow runtime poll.
+    try {
+      canvasEvents?.publish?.({
+        type: 'hashi.connection_status',
+        connection_id: connection.id,
+        transport_path: transportPath,
+      });
+    } catch { /* Event bus may not be initialized during early bootstrap. */ }
+  },
 });
 let hashiMdnsDiscovery = null;
 if (!autoDiscoveryEnabled(process.env)) {
@@ -599,6 +611,8 @@ function publicHashiState() {
       authenticated_instance_id:state.active_connection ? hashiGateway.observedInstanceId(state.active_connection) : '',
       connection_epoch: bridgeConnectionRevision,
       sse_state: hashiSseBridge?.publicState()?.state || 'disconnected',
+      ...(hashiSseBridge?.publicState?.()?.reason
+        ? { sse_state_reason: hashiSseBridge.publicState().reason } : {}),
       connections: state.connections.map((connection) => {
         const discoveryStatus = hashiAutoDiscovery.discoveryStatus(connection.id, connection.remote_url);
         return discoveryStatus ? { ...connection, discovery_status: discoveryStatus } : connection;

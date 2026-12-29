@@ -1445,6 +1445,7 @@ const HASHI_CONNECTION_TEXT = Object.freeze({
     backendGatewayError: 'Instance online · gateway returned an error',
     backendConnectionDisabled: 'Ignored',
     backendConnectionTransportExchange: 'Via Exchange relay',
+    backendConnectionTransportExchangeStream: 'Via Exchange relay · live events unavailable',
     remoteDiagnosticsOpen: 'Diagnostics',
     remoteDiagnosticsTitle: 'Remote diagnostics',
     remoteDiagnosticsClose: 'Close',
@@ -1553,6 +1554,7 @@ const HASHI_CONNECTION_TEXT = Object.freeze({
     backendGatewayError: 'インスタンスはオンライン · ゲートウェイでエラーが発生しました',
     backendConnectionDisabled: '無視されています',
     backendConnectionTransportExchange: 'Exchange リレー経由',
+    backendConnectionTransportExchangeStream: 'Exchange リレー経由 · ライブイベントは利用できません',
     remoteDiagnosticsOpen: '診断',
 
     remoteDiagnosticsTitle: 'Remote 診断',
@@ -1691,6 +1693,7 @@ const HASHI_CONNECTION_TEXT = Object.freeze({
     backendGatewayError: '实例在线 · 网关返回错误',
     backendConnectionDisabled: '已忽略',
     backendConnectionTransportExchange: '经 Exchange 中继',
+    backendConnectionTransportExchangeStream: '经 Exchange 中继 · 实时事件不可用',
     remoteDiagnosticsOpen: '诊断',
 
     remoteDiagnosticsTitle: 'Remote 诊断',
@@ -1827,6 +1830,7 @@ const HASHI_CONNECTION_TEXT = Object.freeze({
     backendGatewayError: '執行個體在線 · 閘道回傳錯誤',
     backendConnectionDisabled: '已忽略',
     backendConnectionTransportExchange: '經 Exchange 中繼',
+    backendConnectionTransportExchangeStream: '經 Exchange 中繼 · 即時事件不可用',
     remoteDiagnosticsOpen: '診斷',
 
     remoteDiagnosticsTitle: 'Remote 診斷',

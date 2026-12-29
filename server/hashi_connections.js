@@ -30,6 +30,23 @@ export class HashiConnectionError extends Error {
   }
 }
 
+function abortReason(signal) {
+  if (signal?.reason instanceof Error) return signal.reason;
+  const error = new Error('The operation was aborted.');
+  error.name = 'AbortError';
+  return error;
+}
+
+function isAbortError(error) {
+  return error?.name === 'AbortError' || error?.code === 'ABORT_ERR';
+}
+
+// Relay credential failures must reach the caller unchanged; the direct
+// transport error would otherwise hide that the operator has to fix auth.
+function isRelayAuthError(error) {
+  return error instanceof HashiConnectionError && [401, 403].includes(error.status);
+}
+
 function normalizeRemoteUrl(value) {
   let parsed;
   try { parsed = new URL(String(value || '').trim()); }
@@ -122,6 +139,25 @@ export class HashiConnectionRegistry {
     // not a process-wide credential: the same Workbench may point at several
     // instances, and a token offered to the wrong one is a credential leak.
     this.adminTokenStore = adminTokenStore || new ConnectionAdminTokenStore({ env, stateDir: this.stateDir });
+    // In-memory observation of which transport the last answered request took:
+    // 'direct' or 'exchange_relay'. Never persisted — it describes now, not the
+    // saved connection.
+    this.transportPaths = new Map();
+  }
+
+  /** Record the transport a request actually used; true when it changed. */
+  noteTransportPath(connectionId, transportPath) {
+    const wanted = String(connectionId || '').trim().toLowerCase();
+    const path = transportPath === 'exchange_relay' ? 'exchange_relay' : 'direct';
+    if (!wanted) return false;
+    const previous = this.transportPaths.get(wanted);
+    if (previous === path) return false;
+    this.transportPaths.set(wanted, path);
+    return true;
+  }
+
+  transportPathFor(connectionId) {
+    return this.transportPaths.get(String(connectionId || '').trim().toLowerCase()) || '';
   }
 
   _seed() {
@@ -492,6 +528,7 @@ export class HashiConnectionRegistry {
       shared_token_configured: Boolean(this.sharedToken()),
       connections: config.connections.map((connection) => ({
         ...connection,
+        ...(this.transportPathFor(connection.id) ? { transport_path: this.transportPathFor(connection.id) } : {}),
         // Only whether a credential exists. The value and its fingerprint stay
         // behind the settings endpoint.
         ...(() => {
@@ -516,11 +553,13 @@ export class HashiConnectionRegistry {
 export class HashiGatewayClient {
   constructor({
     registry, fetchImpl = null, fromInstance, timeoutMs, onGatewayResponse = null, exchangeRelay = null,
+    onTransportPathChange = null,
   } = {}) {
     this.registry = registry || new HashiConnectionRegistry();
     this.identityReads = new Map();
     this.fetchImpl = typeof fetchImpl === 'function' ? fetchImpl : null;
     this.onGatewayResponse = typeof onGatewayResponse === 'function' ? onGatewayResponse : null;
+    this.onTransportPathChange = typeof onTransportPathChange === 'function' ? onTransportPathChange : null;
     // Optional Exchange relay bridge. Without it every request stays direct,
     // which is the behaviour a Workbench with no local Remote expects.
     this.exchangeRelay = exchangeRelay && typeof exchangeRelay.forward === 'function' ? exchangeRelay : null;
@@ -557,7 +596,8 @@ export class HashiGatewayClient {
    * caller (relay-only connection) gets a named error and a fallback caller
    * gets null so the original direct failure is what the operator sees.
    */
-  async _relayForward({ connection, targetPath, method, headers, payload, strict = false }) {
+  async _relayForward({ connection, targetPath, method, headers, payload, strict = false, signal }) {
+    if (signal?.aborted) throw abortReason(signal);
     const bridge = this.exchangeRelay;
     if (!bridge) {
       if (strict) {
@@ -567,7 +607,8 @@ export class HashiGatewayClient {
       }
       return null;
     }
-    const available = await bridge.relayAvailable(connection.id).catch(() => false);
+    const available = await bridge.relayAvailable(connection.id, { signal });
+    if (signal?.aborted) throw abortReason(signal);
     if (!available) {
       if (strict) {
         throw new HashiConnectionError(
@@ -576,18 +617,21 @@ export class HashiGatewayClient {
       }
       return null;
     }
+    if (signal?.aborted) throw abortReason(signal);
     return bridge.forward({
-      targetInstanceId: connection.id, path: targetPath, method, headers, body: payload,
+      targetInstanceId: connection.id, path: targetPath, method, headers, body: payload, signal,
     });
   }
 
   async _requestTarget(connection, targetPath, init = {}, fetchImpl = null) {
+    const callerSignal = init.signal;
+    if (callerSignal?.aborted) throw abortReason(callerSignal);
     const activeFetch = this._activeFetch(fetchImpl);
     const method = String(init.method || 'GET').toUpperCase();
     const url = `${connection.remote_url}${targetPath}`;
     const token = this.registry.sharedToken();
     if (!token) {
-      throw new HashiConnectionError('hashi_shared_token_missing', 'HASHI shared token is not configured.', 503);
+      throw new HashiConnectionError('hashi_shared_token_missing', 'HASHI shared token is not configured.', 401);
     }
     const requestOptions = { method, headers: init.headers || {} };
     if (!['GET', 'HEAD'].includes(method) && init.body !== undefined) requestOptions.body = init.body;
@@ -614,7 +658,9 @@ export class HashiGatewayClient {
     // /workbench/v1/proxy route instead would answer for the local instance,
     // which is the wrong device.
     if (connection.transport === 'exchange') {
-      return this._relayForward({ connection, targetPath, method, headers, payload, strict: true });
+      return this._relayForward({
+        connection, targetPath, method, headers, payload, strict: true, signal: callerSignal,
+      });
     }
     // A deadline uses our own controller so the timer is cleared once the
     // request settles; AbortSignal.timeout leaves a hidden referenced timer
@@ -623,7 +669,6 @@ export class HashiGatewayClient {
     const deadlineController = new AbortController();
     const deadlineTimer = setTimeout(() => deadlineController.abort(), this._deadlineMs(init));
     deadlineTimer.unref?.();
-    const callerSignal = init.signal;
     const signals = [];
     if (callerSignal) signals.push(callerSignal);
     signals.push(deadlineController.signal);
@@ -644,21 +689,40 @@ export class HashiGatewayClient {
       // A caller that cancelled its own request is reporting its own decision,
       // not an upstream failure, so it travels unchanged.
       if (callerSignal?.aborted) throw error;
+      const errorCode = String(error?.code || error?.cause?.code || '');
+      const errorName = String(error?.name || error?.cause?.name || '');
+      // A connect timeout is still a timeout: only repeatable methods may fall
+      // back over the relay after one. A POST that timed out may already be
+      // running on the peer.
       const timedOut = deadlineController.signal.aborted
-        || error?.name === 'TimeoutError'
-        || error?.cause?.name === 'TimeoutError';
+        || errorName === 'TimeoutError'
+        || errorName === 'ConnectTimeoutError'
+        || ['UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT', 'ETIMEDOUT']
+          .includes(errorCode);
       // The direct path did not deliver. When this peer is reachable over the
       // Exchange relay, carry the same request there — but only when the direct
       // attempt provably did not reach the peer: a refused or unroutable
-      // connection, or a timeout on a request that is safe to repeat. A POST
-      // that timed out may already be running on the peer, so it is reported
-      // and never replayed over the relay.
-      const connectFailed = /^(ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|ENOTFOUND|EAI_AGAIN|UND_ERR_CONNECT_TIMEOUT)$/u
-        .test(String(error?.code || error?.cause?.code || ''));
+      // connection, or a timeout on a request that is safe to repeat.
+      const connectFailed = /^(ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|ENOTFOUND|EAI_AGAIN)$/u
+        .test(errorCode);
       const repeatable = ['GET', 'HEAD', 'OPTIONS'].includes(method);
       if (this.exchangeRelay && (connectFailed || (timedOut && repeatable))) {
-        const relayed = await this._relayForward({ connection, targetPath, method, headers, payload })
-          .catch(() => null);
+        if (callerSignal?.aborted) throw abortReason(callerSignal);
+        let relayed = null;
+        try {
+          relayed = await this._relayForward({
+            connection, targetPath, method, headers, payload, signal: callerSignal,
+          });
+        } catch (relayError) {
+          // Cancellation and credential refusals are the caller's business:
+          // they must not be hidden behind the direct transport failure.
+          if (callerSignal?.aborted || isAbortError(relayError) || isRelayAuthError(relayError)) {
+            throw relayError;
+          }
+          // An unsupported relay (404/405/501) leaves the original direct
+          // error as the answer.
+          relayed = null;
+        }
         if (relayed) return relayed;
       }
       if (timedOut) {
@@ -674,7 +738,7 @@ export class HashiGatewayClient {
       // connections, mid-restart, or dropping the socket. That is "temporarily
       // unavailable", not an internal defect — reporting it as a bare 500 sent
       // operators looking for a Workbench bug during every restart window.
-      const code = String(error?.code || error?.cause?.code || '');
+      const code = errorCode;
       const wrapped = new HashiConnectionError(
         'hashi_gateway_unreachable',
         'The HASHI Remote did not answer; it may be restarting or unreachable.',
@@ -698,6 +762,15 @@ export class HashiGatewayClient {
       throw new HashiConnectionError('hashi_api_path_invalid', 'HASHI API path must begin with /api.');
     }
     const response = await this._requestTarget(connection, `/workbench/v1/proxy${rawPath}`, init, fetchImpl);
+    // Consume the transport marker: the UI labels the actual path (direct vs
+    // Exchange relay) and drops the relay label as soon as direct answers again.
+    const transportPath = response?.headers?.get?.('x-hashi-workbench-transport') === 'exchange_relay'
+      ? 'exchange_relay' : 'direct';
+    const pathChanged = typeof this.registry.noteTransportPath === 'function'
+      && this.registry.noteTransportPath(connection.id, transportPath);
+    if (pathChanged && this.onTransportPathChange) {
+      try { this.onTransportPathChange({ connection, transportPath }); } catch { /* display only */ }
+    }
     if (this.onGatewayResponse) {
       if (response.status === 503 && typeof response.clone === 'function') {
         response.clone().json().then((body) => {

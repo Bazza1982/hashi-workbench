@@ -512,3 +512,44 @@ test('publisher rejection never breaks the upstream stream or the reconnect stat
   assert.equal(calls, 1, 'publisher rejection must not cause reconnect churn');
   assert.ok(published.some((ev) => ev.type === 'hashi.sse_state' && ev.state === 'connected'));
 });
+
+test('a relay-only instance never subscribes to the local loopback stream endpoint', async () => {
+  const registry = createFakeRegistry({
+    id: 'studio', remote_url: 'http://127.0.0.1:8765', enabled: true, transport: 'exchange',
+  });
+  const events = createFakeEventBus();
+  const fetchedUrls = [];
+  const bridge = new HashiSseBridge({
+    registry,
+    events,
+    fetchImpl: async (url) => {
+      fetchedUrls.push(String(url));
+      return sseResponseFromChunks([readyFrame('HASHI5')]);
+    },
+    reconnectBaseMs: 60_000,
+  });
+
+  bridge.start();
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(fetchedUrls.length, 0, 'must not request the local loopback stream for a relay-only target');
+  assert.equal(bridge.state, 'unsupported');
+  assert.deepEqual(bridge.publicState(), {
+    state: 'unsupported',
+    connection_id: 'studio',
+    supported: false,
+    reason: 'exchange_relay_stream_unsupported',
+    transport: 'exchange',
+  });
+  const boundary = events.published.find((event) => event.type === 'hashi.sse_state');
+  assert.equal(boundary?.reason, 'exchange_relay_stream_unsupported');
+  assert.equal(boundary?.transport, 'exchange');
+
+  // Switching back to a direct instance opens the direct stream and clears the boundary.
+  registry.setActive({ id: 'hashi5', remote_url: 'http://192.168.0.50:8765', enabled: true });
+  bridge.syncActiveConnection({ force: true });
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(fetchedUrls[0], 'http://192.168.0.50:8765/workbench/v1/proxy/api/v2/frontend/events/stream');
+  assert.equal(bridge.publicState().reason, undefined);
+  assert.equal(bridge.publicState().transport, undefined);
+  bridge.stop();
+});

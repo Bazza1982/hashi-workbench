@@ -79,7 +79,12 @@ export async function readPeerConnectivity({ registry, fetchImpl = globalThis.fe
   try {
     const connections = registry.list();
     const activeId = registry.active()?.id;
-    const local = connections.filter(item => item.enabled && localOrigin(item.remote_url));
+    // Relay-only connections borrow the local URL as egress but are not the
+    // local instance; signing the connectivity read as one would fail the
+    // Remote's local-instance proof.
+    const local = connections.filter(item => (
+      item.enabled && item.transport !== 'exchange' && localOrigin(item.remote_url)
+    ));
     const target = local.find(item => item.id === activeId) || local[0];
     if (!target) return noSnapshot;
     const sharedToken = registry.sharedToken();

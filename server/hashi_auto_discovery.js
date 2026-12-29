@@ -336,9 +336,15 @@ export class HashiAutoDiscovery {
     const targetConnection = requestedTarget || activeConnection;
     const manualRouteKey = manualProbe && targetConnection ? connectionRouteKey(targetConnection) : '';
     const manualProbeRoutes = manualRouteKey ? new Set([manualRouteKey]) : null;
+    // Relay-only connections borrow the local loopback URL as their egress;
+    // LAN discovery must never treat that URL as their own endpoint (it would
+    // probe the local instance under the peer's id and fail the identity
+    // check). They are kept in the registry and merged from the Exchange
+    // directory below instead.
+    const lanKnownConnections = knownConnections.filter((connection) => connection.transport !== 'exchange');
     const directoryConnections = [
-      ...knownConnections.filter((connection) => connection.id === activeConnectionId),
-      ...knownConnections.filter((connection) => connection.id !== activeConnectionId),
+      ...lanKnownConnections.filter((connection) => connection.id === activeConnectionId),
+      ...lanKnownConnections.filter((connection) => connection.id !== activeConnectionId),
     ];
     const now = Date.now();
     const includeConfiguredCandidates = !directoryConnections.length

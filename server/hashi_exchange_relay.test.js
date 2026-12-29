@@ -48,6 +48,18 @@ const peer = (id, overrides = {}) => ({
 
 const directoryBody = peers => ({ schema_version: 1, available: true, peers });
 const relayRoute = { schema_version: 1, route: 'exchange_relay', relay_state: 'ok', quality: 'nominal' };
+// The exact route object HASHI Remote publishes per peer
+// (remote/exchange_connectivity.py status() -> peers[].route).
+const hashiRoute = (route, relay_state = 'ok', quality = 'nominal') => ({
+  schema_version: 1,
+  route,
+  relay_state,
+  quality,
+  switch_back_pending: false,
+  samples_remaining: 0,
+  reason: route === 'local_direct' ? 'lan_direct_ok'
+    : route === 'exchange_relay' ? 'lan_unavailable_relay_fallback' : 'no_path_available',
+});
 const refused = () => Object.assign(new Error('connect refused'), { code: 'ECONNREFUSED' });
 
 /** One fetch that answers the loopback directory, the relay forward, and (optionally) a LAN address. */
@@ -232,7 +244,7 @@ test('relay auth failures are refused with named codes and never reach the peer'
   registry.sharedToken = () => '';
   await assert.rejects(
     () => silent.forward({ targetInstanceId: 'studio', path: '/workbench/v1/status' }),
-    (error) => error.code === 'hashi_exchange_relay_unavailable' && error.status === 503,
+    (error) => error.code === 'hashi_shared_token_missing' && error.status === 401,
   );
   registry.sharedToken = noToken;
   assert.equal(sends, 0);
@@ -248,7 +260,7 @@ test('relay auth failures are refused with named codes and never reach the peer'
     });
     await assert.rejects(
       () => bridge.forward({ targetInstanceId: 'studio', path: '/workbench/v1/status' }),
-      (error) => error.code === code && error.status === 403,
+      (error) => error.code === code && error.status === status,
     );
   }
 });
@@ -301,4 +313,345 @@ test('the transport marker survives a registry reload', (t) => {
   const byId = new Map(reloaded.list().map((connection) => [connection.id, connection]));
   assert.equal(byId.get('studio').transport, 'exchange');
   assert.equal(byId.get('hashi5').transport, undefined);
+});
+
+test('local identity stays the real local instance after a relay-only instance is selected', async (t) => {
+  const { registry } = fixture(t);
+  registry.create(LOCAL);
+  const seenFrom = [];
+  const fetchImpl = async (url, init = {}) => {
+    const parsed = new URL(String(url));
+    const from = init.headers?.['X-Hashi-From-Instance'];
+    if (parsed.pathname === EXCHANGE_DIRECTORY_PATH) {
+      seenFrom.push(`directory:${from}`);
+      if (from !== 'HASHI-LOCAL') return new Response('forbidden', { status: 403 });
+      return signedResponse(directoryBody([
+        peer('studio', { status: 'unverified', forward: null, reverse: null, route: hashiRoute('exchange_relay') }),
+        peer('hashi5', {
+          forward: { source: 'LOCAL', target: 'HASHI5', state: 'ok', reason_code: 'connected', address: '192.168.0.50', port: 8765 },
+          route: hashiRoute('local_direct'),
+        }),
+      ]), init.headers['X-Hashi-Nonce']);
+    }
+    if (parsed.pathname === EXCHANGE_RELAY_FORWARD_PATH) {
+      seenFrom.push(`forward:${from}`);
+      if (from !== 'HASHI-LOCAL') return new Response('forbidden', { status: 403 });
+      return signedResponse({
+        v: 1, status: 200, headers: { 'content-type': 'application/json' },
+        body_b64: Buffer.from('{"ok":true}').toString('base64'),
+      }, init.headers['X-Hashi-Nonce']);
+    }
+    return Promise.reject(refused());
+  };
+  const bridge = new ExchangeRelayBridge({ registry, fetchImpl, directoryTtlMs: 0 });
+  const gateway = new HashiGatewayClient({ registry, fetchImpl, exchangeRelay: bridge });
+  const discovery = new HashiAutoDiscovery({
+    registry,
+    env: { HASHI_WORKBENCH_AUTO_DISCOVERY: '1' },
+    fetchImpl,
+    exchangeDirectory: () => bridge.directory({ fresh: true }),
+    advertisementSource: () => [],
+  });
+  await discovery.refresh({ trigger: 'test' });
+  registry.select('studio');
+  // Refreshing discovery and forwarding while a relay-only instance is active
+  // must still sign as the real local instance, never as STUDIO.
+  await discovery.refresh({ trigger: 'test' });
+  registry.select('studio');
+  // The borrowed local loopback URL is never probed as STUDIO's own endpoint.
+  assert.equal(discovery.discoveryStatus('studio', LOCAL.remote_url), null);
+  const directory = await bridge.directory({ fresh: true });
+  assert.equal(directory.available, true);
+  assert.ok(directory.instances.some((item) => item.instance_id === 'studio'));
+  const response = await gateway.request('/api/v1/status', {}, 'studio');
+  assert.equal(response.headers.get('x-hashi-workbench-transport'), 'exchange_relay');
+  assert.ok(seenFrom.includes('directory:HASHI-LOCAL'));
+  assert.ok(seenFrom.includes('forward:HASHI-LOCAL'));
+  assert.ok(seenFrom.every((entry) => entry.endsWith(':HASHI-LOCAL')));
+});
+
+test('a reverse evidence address is never used as the peer direct address', async (t) => {
+  const { registry } = fixture(t);
+  registry.create(LOCAL);
+  const { fetchImpl } = transport({
+    directory: directoryBody([peer('peerside', {
+      status: 'one_way',
+      forward: { source: 'LOCAL', target: 'PEERSIDE', state: 'failed', reason_code: 'tcp_connection_refused' },
+      reverse: { source: 'PEERSIDE', target: 'LOCAL', state: 'ok', reason_code: 'connected', address: '192.168.0.50', port: 8765 },
+      route: hashiRoute('exchange_relay'),
+    })]),
+    forward: () => assert.fail('no relay expected during discovery'),
+  });
+  const bridge = new ExchangeRelayBridge({ registry, fetchImpl, directoryTtlMs: 0 });
+  const discovery = new HashiAutoDiscovery({
+    registry,
+    env: { HASHI_WORKBENCH_AUTO_DISCOVERY: '1' },
+    fetchImpl,
+    exchangeDirectory: () => bridge.directory({ fresh: true }),
+    advertisementSource: () => [],
+  });
+  await discovery.refresh({ trigger: 'test' });
+  const found = registry.list().find((connection) => connection.id === 'peerside');
+  assert.ok(found);
+  assert.equal(found.remote_url, LOCAL.remote_url);
+  assert.equal(found.transport, 'exchange');
+});
+
+test('the HASHI route contract enables fallback and the transport path recovers to direct', async (t) => {
+  const { registry } = fixture(t);
+  registry.create(LOCAL);
+  let lanUp = false;
+  const changes = [];
+  const { fetchImpl } = transport({
+    // HASHI reports the preferred route as local_direct while the relay channel
+    // is still ready. A direct failure may therefore fall back to the relay.
+    directory: directoryBody([peer('hashi5', {
+      forward: { source: 'LOCAL', target: 'HASHI5', state: 'ok', reason_code: 'connected', address: '192.168.0.50', port: 8765 },
+      route: hashiRoute('local_direct'),
+    })]),
+    lan: async () => {
+      if (!lanUp) throw refused();
+      return Response.json({ ok: true, transport: 'direct' });
+    },
+    forward: (init) => signedResponse({
+      v: 1, status: 200, headers: { 'content-type': 'application/json' },
+      body_b64: Buffer.from('{"ok":true,"via":"relay"}').toString('base64'),
+    }, init.headers['X-Hashi-Nonce']),
+  });
+  const bridge = new ExchangeRelayBridge({ registry, fetchImpl, directoryTtlMs: 0 });
+  const discovery = new HashiAutoDiscovery({
+    registry,
+    env: { HASHI_WORKBENCH_AUTO_DISCOVERY: '1' },
+    fetchImpl,
+    exchangeDirectory: () => bridge.directory({ fresh: true }),
+    advertisementSource: () => [],
+  });
+  await discovery.refresh({ trigger: 'test' });
+  const discovered = registry.get('hashi5');
+  assert.equal(discovered.remote_url, 'http://192.168.0.50:8765');
+  assert.equal(discovered.transport, undefined);
+
+  const gateway = new HashiGatewayClient({
+    registry,
+    fetchImpl,
+    exchangeRelay: bridge,
+    onTransportPathChange: (event) => changes.push(event),
+  });
+  const relayed = await gateway.request('/api/v1/status', {}, 'hashi5');
+  assert.equal(relayed.headers.get('x-hashi-workbench-transport'), 'exchange_relay');
+  assert.equal(
+    registry.publicState().connections.find((connection) => connection.id === 'hashi5').transport_path,
+    'exchange_relay',
+  );
+
+  lanUp = true;
+  const direct = await gateway.request('/api/v1/status', {}, 'hashi5');
+  assert.equal(direct.headers.get('x-hashi-workbench-transport'), null);
+  assert.equal(
+    registry.publicState().connections.find((connection) => connection.id === 'hashi5').transport_path,
+    'direct',
+  );
+  assert.deepEqual(changes.map((event) => event.transportPath), ['exchange_relay', 'direct']);
+});
+
+test('a pre-cancelled POST and a cancelled directory lookup send no relay request', async (t) => {
+  // 1) Pre-cancelled relay-only POST: nothing is sent at all.
+  const { registry } = fixture(t);
+  registry.create(LOCAL);
+  registry.create({ id: 'studio', display_name: 'STUDIO', remote_url: LOCAL.remote_url, transport: 'exchange' });
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(String(url));
+    throw new Error('no request may be sent');
+  };
+  const bridge = new ExchangeRelayBridge({ registry, fetchImpl, directoryTtlMs: 0 });
+  const gateway = new HashiGatewayClient({ registry, fetchImpl, exchangeRelay: bridge });
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(
+    () => gateway.request(
+      '/api/v1/sessions/s1/runs',
+      { method: 'POST', body: '{}', signal: controller.signal },
+      'studio',
+    ),
+    (error) => error?.name === 'AbortError',
+  );
+  assert.equal(calls.length, 0);
+
+  // 2) Cancel while the directory lookup is in flight: no forward is sent.
+  const { registry: secondRegistry } = fixture(t);
+  secondRegistry.create(LOCAL);
+  secondRegistry.create({ id: 'studio', display_name: 'STUDIO', remote_url: STUDIO_DIRECT });
+  let announceDirectory;
+  const directoryStarted = new Promise((resolve) => { announceDirectory = resolve; });
+  let forwardCalls = 0;
+  const fetchPending = async (url, init = {}) => {
+    const parsed = new URL(String(url));
+    if (parsed.pathname === EXCHANGE_RELAY_FORWARD_PATH) {
+      forwardCalls += 1;
+      return signedResponse({
+        v: 1, status: 200, headers: {}, body_b64: '',
+      }, init.headers['X-Hashi-Nonce']);
+    }
+    if (parsed.pathname === EXCHANGE_DIRECTORY_PATH) {
+      announceDirectory();
+      return new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(
+          init.signal.reason || Object.assign(new Error('aborted'), { name: 'AbortError' }),
+        ), { once: true });
+      });
+    }
+    throw refused();
+  };
+  const pendingBridge = new ExchangeRelayBridge({
+    registry: secondRegistry, fetchImpl: fetchPending, directoryTtlMs: 0,
+  });
+  const pendingGateway = new HashiGatewayClient({
+    registry: secondRegistry, fetchImpl: fetchPending, exchangeRelay: pendingBridge,
+  });
+  const cancel = new AbortController();
+  const pending = pendingGateway.request('/api/v1/status', { signal: cancel.signal }, 'studio');
+  await directoryStarted;
+  cancel.abort();
+  await assert.rejects(() => pending, (error) => error?.name === 'AbortError');
+  assert.equal(forwardCalls, 0);
+});
+
+test('a connect timeout is still a timeout: POST is not replayed, GET may relay', async (t) => {
+  const { registry } = fixture(t);
+  registry.create(LOCAL);
+  registry.create({ id: 'studio', display_name: 'STUDIO', remote_url: STUDIO_DIRECT });
+  const connectTimeout = () => Object.assign(new Error('connect timeout'), {
+    cause: Object.assign(new Error('underlying'), { code: 'UND_ERR_CONNECT_TIMEOUT' }),
+  });
+  const relayed = [];
+  const { fetchImpl } = transport({
+    directory: directoryBody([peer('studio', { route: hashiRoute('exchange_relay') })]),
+    lan: async () => { throw connectTimeout(); },
+    forward: (init) => {
+      relayed.push(JSON.parse(String(init.body)));
+      return signedResponse({
+        v: 1, status: 200, headers: {}, body_b64: Buffer.from('{"ok":true}').toString('base64'),
+      }, init.headers['X-Hashi-Nonce']);
+    },
+  });
+  const bridge = new ExchangeRelayBridge({ registry, fetchImpl, directoryTtlMs: 0 });
+  const gateway = new HashiGatewayClient({ registry, fetchImpl, exchangeRelay: bridge });
+
+  await assert.rejects(
+    () => gateway.request('/api/v1/sessions/s1/runs', { method: 'POST', body: '{}' }, 'studio'),
+    (error) => error.code === 'hashi_gateway_timeout' && error.status === 504,
+  );
+  assert.equal(relayed.length, 0);
+
+  const read = await gateway.request('/api/v1/status', {}, 'studio');
+  assert.equal(read.headers.get('x-hashi-workbench-transport'), 'exchange_relay');
+  assert.equal(relayed.length, 1);
+});
+
+test('auth failures stay 401/403 and unsupported relays keep the original direct error', async (t) => {
+  // Directory auth failures surface as 401/403, never as an unavailable 503.
+  for (const [status, code] of [[401, 'hashi_exchange_relay_unauthorized'], [403, 'hashi_exchange_relay_forbidden']]) {
+    const { registry } = fixture(t);
+    registry.create(LOCAL);
+    registry.create({ id: 'studio', display_name: 'STUDIO', remote_url: LOCAL.remote_url, transport: 'exchange' });
+    const fetchImpl = async (url) => {
+      if (new URL(String(url)).pathname === EXCHANGE_DIRECTORY_PATH) return new Response('denied', { status });
+      return assert.fail(`no request may be sent after directory ${status}`);
+    };
+    const bridge = new ExchangeRelayBridge({ registry, fetchImpl, directoryTtlMs: 0 });
+    const gateway = new HashiGatewayClient({ registry, fetchImpl, exchangeRelay: bridge });
+    await assert.rejects(
+      () => gateway.request('/api/v1/status', {}, 'studio'),
+      (error) => error.code === code && error.status === status,
+    );
+  }
+
+  // Missing shared token on the gateway path is 401, not 503.
+  {
+    const { registry } = fixture(t);
+    registry.create(LOCAL);
+    registry.sharedToken = () => '';
+    const gateway = new HashiGatewayClient({
+      registry, fetchImpl: async () => assert.fail('no fetch'), exchangeRelay: null,
+    });
+    await assert.rejects(
+      () => gateway.request('/api/v1/status', {}, 'hashi-local'),
+      (error) => error.code === 'hashi_shared_token_missing' && error.status === 401,
+    );
+  }
+
+  // Fallback relay forward auth failures are not hidden behind the direct error.
+  for (const [status, code] of [[401, 'hashi_exchange_relay_unauthorized'], [403, 'hashi_exchange_relay_forbidden']]) {
+    const { registry } = fixture(t);
+    registry.create(LOCAL);
+    registry.create({ id: 'studio', display_name: 'STUDIO', remote_url: STUDIO_DIRECT });
+    const { fetchImpl } = transport({
+      directory: directoryBody([peer('studio', { route: hashiRoute('exchange_relay') })]),
+      forward: () => new Response('denied', { status }),
+    });
+    const bridge = new ExchangeRelayBridge({ registry, fetchImpl, directoryTtlMs: 0 });
+    const gateway = new HashiGatewayClient({ registry, fetchImpl, exchangeRelay: bridge });
+    await assert.rejects(
+      () => gateway.request('/api/v1/status', {}, 'studio'),
+      (error) => error.code === code && error.status === status,
+    );
+  }
+
+  // Relay unsupported (404/405/501) in fallback keeps the original direct error.
+  for (const status of [404, 405, 501]) {
+    const { registry } = fixture(t);
+    registry.create(LOCAL);
+    registry.create({ id: 'studio', display_name: 'STUDIO', remote_url: STUDIO_DIRECT });
+    const { fetchImpl } = transport({
+      directory: directoryBody([peer('studio', { route: hashiRoute('exchange_relay') })]),
+      forward: () => new Response('unsupported', { status }),
+    });
+    const bridge = new ExchangeRelayBridge({ registry, fetchImpl, directoryTtlMs: 0 });
+    const gateway = new HashiGatewayClient({ registry, fetchImpl, exchangeRelay: bridge });
+    await assert.rejects(
+      () => gateway.request('/api/v1/status', {}, 'studio'),
+      (error) => error.code === 'hashi_gateway_unreachable' && error.status === 503,
+    );
+  }
+
+  // A relay-only instance whose local Remote offers no relay egress says so.
+  {
+    const { registry } = fixture(t);
+    registry.create(LOCAL);
+    registry.create({ id: 'studio', display_name: 'STUDIO', remote_url: LOCAL.remote_url, transport: 'exchange' });
+    const { fetchImpl } = transport({
+      directory: directoryBody([peer('studio', {
+        status: 'unverified', forward: null, reverse: null, route: hashiRoute('exchange_relay'),
+      })]),
+      forward: () => new Response('unsupported', { status: 404 }),
+    });
+    const bridge = new ExchangeRelayBridge({ registry, fetchImpl, directoryTtlMs: 0 });
+    const gateway = new HashiGatewayClient({ registry, fetchImpl, exchangeRelay: bridge });
+    await assert.rejects(
+      () => gateway.request('/api/v1/status', {}, 'studio'),
+      (error) => error.code === 'hashi_exchange_relay_unsupported' && error.status === 501,
+    );
+  }
+});
+
+test('signed null-body statuses (204/205/304) return without throwing', async (t) => {
+  for (const status of [204, 205, 304]) {
+    const { registry } = fixture(t);
+    registry.create(LOCAL);
+    registry.create({ id: 'studio', display_name: 'STUDIO', remote_url: LOCAL.remote_url, transport: 'exchange' });
+    const { fetchImpl } = transport({
+      directory: directoryBody([peer('studio', {
+        status: 'unverified', forward: null, reverse: null, route: hashiRoute('exchange_relay'),
+      })]),
+      forward: (init) => signedResponse({
+        v: 1, status, headers: { 'content-type': 'text/plain' }, body_b64: '',
+      }, init.headers['X-Hashi-Nonce']),
+    });
+    const bridge = new ExchangeRelayBridge({ registry, fetchImpl, directoryTtlMs: 0 });
+    const gateway = new HashiGatewayClient({ registry, fetchImpl, exchangeRelay: bridge });
+    const response = await gateway.request('/api/v1/status', {}, 'studio');
+    assert.equal(response.status, status);
+    assert.equal(await response.text(), '');
+  }
 });
