@@ -201,12 +201,14 @@ function createProbe(target, options = {}) {
   let openCompositionAt = null;
   let lastActivityAt = 0;
   let stopTimer = null;
-  let composerNode = null;
-  let domObserver = null;
+  // 多会话（ChatMode 最多同时挂着 6 个输入框）下每个输入框各管各的：
+  // observer 按节点登记，组合渲染/变更计数按节点记，快照永远对应当前出事的那一个节点。
+  const watched = new Map();
+  const nodeStates = new WeakMap();
+  const sizingCache = new WeakMap();
+  const detachedState = { composing: false, renders: 0, mutations: 0 };
   let viewportTarget = null;
   let viewportListener = null;
-  let compositionRenders = 0;
-  let compositionMutations = 0;
   const standalone = (() => {
     try {
       if (nav.standalone === true) return true;
@@ -217,50 +219,89 @@ function createProbe(target, options = {}) {
     }
   })();
 
-  function composerFocused() {
-    const doc = composerNode?.ownerDocument || null;
-    return Boolean(doc && doc.activeElement === composerNode);
+  function nodeState(node) {
+    if (!node || typeof node !== 'object') return detachedState;
+    let state = nodeStates.get(node);
+    if (!state) {
+      state = { composing: false, renders: 0, mutations: 0 };
+      nodeStates.set(node, state);
+    }
+    return state;
   }
 
-  function onDomMutations(records) {
-    if (stopped || !composerNode) return;
-    const focused = composerFocused();
+  function composerFocused(node) {
+    const doc = node?.ownerDocument || null;
+    return Boolean(doc && doc.activeElement === node);
+  }
+
+  // 计算样式只在非组合态读：挂载、聚焦，或非组合态的事故瞬间。组合期间一律用
+  // 这里缓存下来的值，绝不触发强制回流打断正在进行的原生输入会话。
+  function rememberFieldSizing(node) {
+    if (!node || typeof node !== 'object') return sizingCache.get(node) || '';
+    const view = node.ownerDocument?.defaultView || target;
+    try {
+      const sizing = typeof view?.getComputedStyle === 'function' ? view.getComputedStyle(node).fieldSizing : '';
+      if (typeof sizing === 'string' && sizing) {
+        const value = sizing.slice(0, 16);
+        sizingCache.set(node, value);
+        return value;
+      }
+    } catch {
+      // 读不到计算样式就沿用上一次缓存。
+    }
+    return sizingCache.get(node) || '';
+  }
+
+  function onDomMutations(records, node) {
+    if (stopped) return;
+    const state = nodeState(node);
+    const interested = state.composing || composerFocused(node);
     for (const mutation of records || []) {
-      if (openCompositionAt !== null) compositionMutations += 1;
-      if (!focused && openCompositionAt === null) continue;
-      record(composerNode, 'dom_mutation', 'observed', {
+      if (state.composing) state.mutations += 1;
+      if (!interested) continue;
+      record(node, 'dom_mutation', 'observed', {
         attr: String(mutation?.attributeName || ''),
-        target: mutation?.target === composerNode ? 'textarea' : 'field',
+        target: mutation?.target === node ? 'textarea' : 'field',
       });
     }
   }
 
   function onViewportChange() {
     if (stopped) return;
-    if (!composerFocused() && openCompositionAt === null) return;
     const view = target.visualViewport;
-    record(composerNode, 'viewport_change', 'observed', {
-      vv_h: view?.height,
-      vv_top: view?.offsetTop,
-      inner_h: target.innerHeight,
-    });
+    for (const node of Array.from(watched.keys())) {
+      const state = nodeState(node);
+      if (!state.composing && !composerFocused(node)) continue;
+      record(node, 'viewport_change', 'observed', {
+        vv_h: view?.height,
+        vv_top: view?.offsetTop,
+        inner_h: target.innerHeight,
+      });
+    }
   }
 
-  function disconnectComposer() {
-    try { domObserver?.disconnect?.(); } catch { /* observer may be gone */ }
-    domObserver = null;
-    if (viewportTarget && viewportListener) {
-      try { viewportTarget.removeEventListener('resize', viewportListener); } catch { /* ignore */ }
-      try { viewportTarget.removeEventListener('scroll', viewportListener); } catch { /* ignore */ }
-    }
+  function attachViewport() {
+    if (viewportTarget) return;
+    const view = target.visualViewport;
+    if (!view || typeof view.addEventListener !== 'function') return;
+    viewportTarget = view;
+    viewportListener = onViewportChange;
+    view.addEventListener('resize', viewportListener);
+    view.addEventListener('scroll', viewportListener);
+  }
+
+  function detachViewport() {
+    if (!viewportTarget) return;
+    try { viewportTarget.removeEventListener('resize', viewportListener); } catch { /* ignore */ }
+    try { viewportTarget.removeEventListener('scroll', viewportListener); } catch { /* ignore */ }
     viewportTarget = null;
     viewportListener = null;
-    composerNode = null;
   }
 
   function trailToken(entry, referenceAt) {
     const delta = Math.max(0, Math.round(referenceAt - entry.at));
     const parts = [`${delta ? `-${delta}` : '0'}ms`, entry.event];
+    if (entry.repeat > 1) parts.push(`x${entry.repeat}`);
     if (entry.phase && entry.phase !== 'observed') parts.push(entry.phase);
     if (entry.focused !== undefined) parts.push(`f=${entry.focused ? 1 : 0}`);
     if (entry.value_length !== undefined) parts.push(`v=${entry.value_length}`);
@@ -293,31 +334,30 @@ function createProbe(target, options = {}) {
     return tokens.reverse().join('; ');
   }
 
-  // 只在事故瞬间读一次布局/计算样式，正常打字与组合更新期间零读取。
-  function incidentSnapshot() {
-    const node = composerNode;
+  // 只在事故瞬间拼一行快照。组合进行中绝不读布局或计算样式（会打断原生 IME 会话），
+  // 只用挂载/聚焦时缓存的 fieldSizing 与零回流字段；非组合态的事故才补几何尺寸。
+  function incidentSnapshot(entry, node, composingHint) {
     const doc = node?.ownerDocument || null;
-    const view = doc?.defaultView || target;
+    // 三个来源里任一为真都按组合中处理：调用方给的字段、探针自己记的逐节点组合状态。
+    const composing = Boolean(composingHint || entry.composing || entry.field_state === 'composing');
+    const state = nodeState(node);
     const round = value => {
       const number = Number(value);
       return Number.isFinite(number) ? Math.round(number) : 0;
     };
     const parts = [`ios=${iosLike ? 1 : 0}`, `pwa=${standalone ? 1 : 0}`];
-    try {
-      const sizing = node && typeof view?.getComputedStyle === 'function'
-        ? view.getComputedStyle(node).fieldSizing
-        : '';
-      parts.push(`fs=${typeof sizing === 'string' && sizing ? sizing.slice(0, 16) : 'na'}`);
-    } catch {
-      parts.push('fs=na');
-    }
-    try {
-      const rect = node && typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null;
-      parts.push(rect ? `ta=${round(rect.width)}x${round(rect.height)}@${round(rect.top)}` : 'ta=na');
-      parts.push(node ? `sh=${round(node.scrollHeight)}` : 'sh=na');
-      parts.push(node ? `st=${round(node.scrollTop)}` : 'st=na');
-    } catch {
-      parts.push('ta=na', 'sh=na', 'st=na');
+    const cached = node && typeof node === 'object' ? sizingCache.get(node) || '' : '';
+    const sizing = composing ? cached : (rememberFieldSizing(node) || cached);
+    parts.push(`fs=${sizing || 'na'}`);
+    if (!composing) {
+      try {
+        const rect = node && typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null;
+        parts.push(rect ? `ta=${round(rect.width)}x${round(rect.height)}@${round(rect.top)}` : 'ta=na');
+        parts.push(node ? `sh=${round(node.scrollHeight)}` : 'sh=na');
+        parts.push(node ? `st=${round(node.scrollTop)}` : 'st=na');
+      } catch {
+        parts.push('ta=na', 'sh=na', 'st=na');
+      }
     }
     try {
       const visual = target.visualViewport;
@@ -335,7 +375,7 @@ function createProbe(target, options = {}) {
     }
     const active = doc?.activeElement;
     parts.push(`active=${!active ? 'none' : active === node ? 'same' : 'tag'}`);
-    parts.push(`renders=${compositionRenders}`, `muts=${compositionMutations}`);
+    parts.push(`renders=${state.renders}`, `muts=${state.mutations}`);
     return parts.join(' ');
   }
 
@@ -371,30 +411,37 @@ function createProbe(target, options = {}) {
       };
     },
     observeComposer(node) {
-      if (stopped || !node || typeof node !== 'object' || node === composerNode) return () => {};
-      disconnectComposer();
-      composerNode = node;
+      if (stopped || !node || typeof node !== 'object') return () => {};
+      const existing = watched.get(node);
+      if (existing) return existing.disconnect;
+      const entry = { observer: null, disconnect: null };
+      entry.disconnect = () => {
+        if (watched.get(node) !== entry) return;
+        watched.delete(node);
+        try { entry.observer?.disconnect?.(); } catch { /* observer may be gone */ }
+        if (!watched.size) detachViewport();
+      };
+      watched.set(node, entry);
       const Observer = typeof target.MutationObserver === 'function' ? target.MutationObserver : null;
       if (Observer) {
         try {
-          domObserver = new Observer(onDomMutations);
-          domObserver.observe(node, { attributes: true });
-          if (node.parentElement) domObserver.observe(node.parentElement, { attributes: true });
+          const observer = new Observer(records => onDomMutations(records, node));
+          observer.observe(node, { attributes: true });
+          if (node.parentElement) observer.observe(node.parentElement, { attributes: true });
+          entry.observer = observer;
         } catch {
-          domObserver = null;
+          entry.observer = null;
         }
       }
-      const view = target.visualViewport;
-      if (view && typeof view.addEventListener === 'function') {
-        viewportTarget = view;
-        viewportListener = onViewportChange;
-        view.addEventListener('resize', viewportListener);
-        view.addEventListener('scroll', viewportListener);
-      }
-      return disconnectComposer;
+      attachViewport();
+      return entry.disconnect;
     },
     stop() {
-      disconnectComposer();
+      for (const entry of Array.from(watched.values())) {
+        try { entry.observer?.disconnect?.(); } catch { /* observer may be gone */ }
+      }
+      watched.clear();
+      detachViewport();
       stopped = true;
       entries.length = 0;
       incidents.length = 0;
@@ -407,7 +454,7 @@ function createProbe(target, options = {}) {
     },
   };
 
-  function emitIncident(entry, kind) {
+  function emitIncident(entry, kind, node, composingHint) {
     const now = Date.now();
     entry.incident = kind;
     const previous = emitted.get(kind) || 0;
@@ -431,11 +478,21 @@ function createProbe(target, options = {}) {
         mount: entry.mount,
         chars: entry.chars,
         ime_trail: incidentTrail(entry),
-        ime_snapshot: incidentSnapshot(),
+        ime_snapshot: incidentSnapshot(entry, node, composingHint),
       });
     } catch {
       // 观测管道不可用时只保留本地环形，不影响输入。
     }
+  }
+
+  // 连续重复的被动事件就地合并成一条并记 repeat：一串视口抖动不该把 focus /
+  // composition_start 挤出 30 条的轨迹。
+  function coalescePassive(previous, entry) {
+    if (!previous || !PASSIVE_EVENTS.has(entry.event) || previous.event !== entry.event) return null;
+    if (previous.mount !== entry.mount) return null;
+    if (entry.event === 'dom_mutation'
+      && (previous.attr !== entry.attr || previous.target !== entry.target)) return null;
+    return previous;
   }
 
   function record(node, event, phase = 'observed', details = {}) {
@@ -444,6 +501,8 @@ function createProbe(target, options = {}) {
     // sessions and iOS, where a missing compositionstart is the failure mode.
     if (event === 'plain_insert' && !iosLike) return null;
     const doc = node?.ownerDocument || null;
+    const state = nodeState(node);
+    const wasComposing = state.composing;
     const entry = {
       at: monotonic(),
       event,
@@ -457,20 +516,34 @@ function createProbe(target, options = {}) {
     if (event === 'composition_start') {
       openCompositionAt = entry.at;
       lastActivityAt = entry.at;
-      compositionRenders = 0;
-      compositionMutations = 0;
+      state.composing = true;
+      state.renders = 0;
+      state.mutations = 0;
       if (!entry.field_state) entry.field_state = 'composing';
     } else if (event === 'composition_end' || event === 'composition_end_late' || event === 'composition_recover') {
       if (openCompositionAt !== null) entry.elapsed_ms = Math.max(0, entry.at - openCompositionAt);
+      state.composing = false;
     }
-    if (event === 'composer_render' && openCompositionAt !== null) compositionRenders += 1;
+    if (event === 'composer_render' && state.composing) state.renders += 1;
+    // fieldSizing 只在非组合态（挂载、聚焦）读一次并缓存，组合中的事故快照复用它。
+    if (event === 'textarea_mount' || event === 'focus') rememberFieldSizing(node);
     // 停顿要用事件更新之前的状态判定：先判、再推进，否则 end / recover / update 上的停顿会漏报。
     const kind = detectIncident(entry, openCompositionAt, lastActivityAt);
-    if (kind) emitIncident(entry, kind);
+    if (kind) emitIncident(entry, kind, node, wasComposing);
     if (event === 'composition_update') {
       lastActivityAt = entry.at;
     } else if (event === 'composition_end' || event === 'composition_end_late' || event === 'composition_recover') {
       openCompositionAt = null;
+    }
+    const merge = coalescePassive(entries[entries.length - 1], entry);
+    if (merge) {
+      merge.repeat = (merge.repeat || 1) + 1;
+      merge.at = entry.at;
+      for (const key of ['vv_h', 'vv_top', 'inner_h', 'value_length', 'confirmed_length']) {
+        if (entry[key] !== undefined) merge[key] = entry[key];
+      }
+      lastEvent = merge;
+      return merge;
     }
     entries.push(entry);
     if (entries.length > RING_LIMIT) entries.splice(0, entries.length - RING_LIMIT);

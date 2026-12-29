@@ -96,7 +96,7 @@ function withoutTimers(run) {
   try { return run(); } finally { globalThis.setTimeout = originalSetTimeout; }
 }
 
-function probeWindow() {
+function probeWindow(options = {}) {
   const clock = { now: 0 };
   const observers = [];
   const viewListeners = new Map();
@@ -111,21 +111,30 @@ function probeWindow() {
     disconnect() { this.disconnected = true; }
   }
   const doc = { activeElement: null, visibilityState: 'visible' };
-  const field = { className: 'composer-field' };
   const reads = { rect: 0, style: 0 };
-  const node = {
-    ownerDocument: doc,
-    parentElement: field,
-    value: '',
-    selectionStart: 0,
-    selectionEnd: 0,
-    readOnly: false,
-    disabled: false,
-    scrollHeight: 84,
-    scrollTop: 0,
-    getBoundingClientRect() { reads.rect += 1; return { width: 320, height: 42, top: 618 }; },
+  const makeComposer = width => {
+    const field = { className: 'composer-field' };
+    const node = {
+      ownerDocument: doc,
+      parentElement: field,
+      value: '',
+      selectionStart: 0,
+      selectionEnd: 0,
+      readOnly: false,
+      disabled: false,
+      scrollHeight: 84,
+      scrollTop: 0,
+      getBoundingClientRect() { reads.rect += 1; return { width, height: 42, top: 618 }; },
+    };
+    return { node, field };
   };
+  const first = makeComposer(320);
+  const node = first.node;
+  const field = first.field;
   doc.activeElement = node;
+  // A second session (ChatMode keeps up to six composers mounted) for the
+  // "one observer per composer" cases.
+  const second = options.second ? makeComposer(300) : null;
   const visualViewport = {
     width: 390,
     height: 500,
@@ -143,7 +152,18 @@ function probeWindow() {
     MutationObserver: FakeMutationObserver,
     getComputedStyle() { reads.style += 1; return { fieldSizing: 'content' }; },
   };
-  return { target, node, field, doc, observers, viewListeners, reads, advance: (ms) => { clock.now += ms; } };
+  return {
+    target,
+    node,
+    field,
+    doc,
+    observers,
+    viewListeners,
+    reads,
+    second: second ? second.node : null,
+    secondField: second ? second.field : null,
+    advance: ms => { clock.now += ms; },
+  };
 }
 
 test('an ime.incident carries a compact trail and a one-shot snapshot of the composer', async () => {
@@ -196,8 +216,12 @@ test('an ime.incident carries a compact trail and a one-shot snapshot of the com
   assert.ok(incident.ime_trail.includes('a=style t=field'), incident.ime_trail);
   assert.ok(incident.ime_trail.includes('a=other t=textarea'), incident.ime_trail);
   assert.match(incident.ime_trail, /-\d+ms [a-z_]+ [fs]=/);
+  // A stall fires while composing, so the snapshot keeps only the cached
+  // fieldSizing and the zero-reflow fields: no rect, no scroll sizes.
   assert.equal(incident.ime_snapshot,
-    'ios=1 pwa=1 fs=content ta=320x42@618 sh=84 st=0 vv=390x500@3 ih=664 sel=1:2 active=same renders=1 muts=2');
+    'ios=1 pwa=1 fs=content vv=390x500@3 ih=664 sel=1:2 active=same renders=1 muts=2');
+  assert.equal(env.reads.rect, 0, 'a stall inside a composition reads no layout');
+  assert.equal(env.reads.style, 1, 'only the focus-time fieldSizing cache read computed style');
   assert.ok(!JSON.stringify(probeJournal).includes('秘密'), 'the probe never reports typed text');
   assert.ok(!JSON.stringify(probeJournal).includes('mimi'), 'the probe never reports typed text');
 
@@ -225,6 +249,108 @@ test('normal composition updates never read layout or computed style', () => {
   env.advance(2300);
   withoutTimers(() => recordComposerImeDiagnostic(env.node, 'composition_update', 'observed', { value_length: 2 }));
   assert.equal(readComposerImeDiagnostics().at(-1).incident, 'composition_stalled');
-  assert.equal(env.reads.rect, 1, 'only the incident itself reads the layout once');
-  assert.equal(env.reads.style, 1, 'only the incident itself reads the computed style once');
+  assert.equal(env.reads.rect, 0, 'a stall inside a composition still reads no layout');
+  assert.equal(env.reads.style, 0, 'a stall inside a composition still reads no computed style');
+});
+
+test('an incident after the composition released reads the layout exactly once', async () => {
+  wireProbeTelemetry();
+  probeJournal.length = 0;
+  const env = probeWindow();
+  enableComposerImeDiagnostics(env.target, { expiresInMs: 0 });
+  observeComposerImeDom(env.node);
+  recordComposerImeDiagnostic(env.node, 'focus', 'observed', { value_length: 4 });
+  const styleAfterFocus = env.reads.style;
+  assert.equal(styleAfterFocus, 1, 'focus caches fieldSizing once');
+  recordComposerImeDiagnostic(env.node, 'composition_start', 'observed', {
+    value_length: 4, confirmed_length: 0,
+  });
+  recordComposerImeDiagnostic(env.node, 'composition_end', 'observed', {
+    value_length: 4, confirmed_length: 0, field_state: 'released',
+  });
+  assert.equal(env.reads.rect, 0, 'a composition ending normally reads no layout');
+  withoutTimers(() => recordComposerImeDiagnostic(env.node, 'composition_end_late', 'observed', {
+    value_length: 4, confirmed_length: 0, field_state: 'released',
+  }));
+  assert.equal(await flushUiDiagnostics(), true);
+  const incident = probeJournal.filter(event => event.event === 'ime.incident').at(-1);
+  assert.ok(incident, 'the late composition end was reported');
+  assert.equal(incident.incident_kind, 'tentative_text_left');
+  assert.match(incident.ime_snapshot, /^ios=1 pwa=1 fs=content ta=320x42@618 sh=84 st=0 /, incident.ime_snapshot);
+  assert.equal(env.reads.rect, 1, 'only a post-composition incident reads the layout, once');
+});
+
+test('a second mounted session keeps its own observer and its own snapshot', async () => {
+  wireProbeTelemetry();
+  probeJournal.length = 0;
+  const env = probeWindow({ second: true });
+  enableComposerImeDiagnostics(env.target, { expiresInMs: 0 });
+  const nodeA = env.node;
+  const nodeB = env.second;
+  nodeA.selectionStart = 2;
+  nodeA.selectionEnd = 5;
+  const detachA = observeComposerImeDom(nodeA);
+  const detachB = observeComposerImeDom(nodeB);
+  const [observerA, observerB] = env.observers;
+  assert.ok(observerA && observerB && observerA !== observerB, 'one observer per mounted composer');
+  assert.deepEqual(observerA.observed.map(entry => entry.target), [nodeA, env.field]);
+  assert.deepEqual(observerB.observed.map(entry => entry.target), [nodeB, env.secondField]);
+
+  // B is mounted in another session but idle: its attribute churn belongs to no one.
+  observerB.callback([{ attributeName: 'style', target: env.secondField }]);
+  recordComposerImeDiagnostic(nodeA, 'focus', 'observed', { value_length: 3 });
+  recordComposerImeDiagnostic(nodeA, 'composition_start', 'observed', {
+    value_length: 3, confirmed_length: 0,
+  });
+  observerB.callback([{ attributeName: 'class', target: nodeB }]);
+  assert.equal(readComposerImeDiagnostics().filter(entry => entry.event === 'dom_mutation').length, 0,
+    'an idle session records no mutations');
+
+  detachB();
+  assert.equal(observerB.disconnected, true);
+  assert.equal(observerA.disconnected, false, 'unmounting B never disconnects A');
+  observerA.callback([{ attributeName: 'style', target: nodeA }]);
+  observerA.callback([{ attributeName: 'rows', target: env.field }]);
+
+  env.advance(2300);
+  withoutTimers(() => recordComposerImeDiagnostic(nodeA, 'composition_update', 'observed', {
+    value_length: 3, confirmed_length: 0,
+  }));
+  assert.equal(await flushUiDiagnostics(), true);
+  const incident = probeJournal.filter(event => event.event === 'ime.incident').at(-1);
+  assert.ok(incident, 'the stalled composition was reported from the session in use');
+  assert.equal(incident.mount, 'node_1');
+  assert.match(incident.ime_snapshot, /sel=2:5 active=same renders=0 muts=2$/, incident.ime_snapshot);
+  assert.ok(incident.ime_snapshot.includes('fs=content'), incident.ime_snapshot);
+  assert.ok(!incident.ime_snapshot.includes('ta='), 'no geometry is read while composing');
+  detachA();
+});
+
+test('a burst of passive events coalesces instead of pushing the composition out of the trail', async () => {
+  wireProbeTelemetry();
+  probeJournal.length = 0;
+  const env = probeWindow();
+  enableComposerImeDiagnostics(env.target, { expiresInMs: 0 });
+  observeComposerImeDom(env.node);
+  recordComposerImeDiagnostic(env.node, 'focus', 'observed', { value_length: 4 });
+  recordComposerImeDiagnostic(env.node, 'composition_start', 'observed', {
+    value_length: 4, confirmed_length: 0,
+  });
+  for (let index = 0; index < 36; index += 1) env.viewListeners.get('resize')();
+  env.advance(2300);
+  withoutTimers(() => recordComposerImeDiagnostic(env.node, 'composition_update', 'observed', {
+    value_length: 4, confirmed_length: 0,
+  }));
+  assert.equal(await flushUiDiagnostics(), true);
+  const incident = probeJournal.filter(event => event.event === 'ime.incident').at(-1);
+  assert.ok(incident, 'the stall incident was emitted');
+  assert.ok(incident.ime_trail.includes('focus'), incident.ime_trail);
+  assert.ok(incident.ime_trail.includes('composition_start'), incident.ime_trail);
+  assert.match(incident.ime_trail, /viewport_change x36\b/, incident.ime_trail);
+  assert.equal((incident.ime_trail.match(/viewport_change/g) || []).length, 1,
+    'the burst occupies a single slot in the trail');
+  const ring = readComposerImeDiagnostics();
+  const bursts = ring.filter(entry => entry.event === 'viewport_change');
+  assert.equal(bursts.length, 1);
+  assert.equal(bursts[0].repeat, 36);
 });
