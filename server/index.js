@@ -328,6 +328,7 @@ import { createHttpObservability } from './http_observability.js';
 import { readBoundedResponse } from './bounded_response.js';
 import debugLogging from '../debug_log.cjs';
 import diskHygiene from './disk_hygiene.js';
+import { shouldRecordServerRequestCompletion } from './log_diet.js';
 
 const { createWorkbenchDebugLogger } = debugLogging;
 const debugLog = createWorkbenchDebugLogger('workbench-server');
@@ -1420,9 +1421,16 @@ app.use((req, res, next) => {
   const finish = (event) => {
     if (completed) return;
     completed = true;
+    const requestPath = unreadSync ? '/api/chat/unread-state/sync' : req.path;
+    const durationMs = Number(process.hrtime.bigint() - started) / 1e6;
+    // Log diet: healthy fast calls to the fixed-cadence poll routes stay out
+    // of workbench-server.jsonl; failures, slow calls and writes keep their row.
+    if (!shouldRecordServerRequestCompletion({
+      method: req.method, requestPath, status: res.statusCode, durationMs, completionEvent: event,
+    })) return;
     debugLog.record(`http.request.${event}`, {
       method: req.method,
-      path: unreadSync ? '/api/chat/unread-state/sync' : req.path,
+      path: requestPath,
       ...(cfRay ? { cf_ray: cfRay } : {}),
       status: res.statusCode,
       request_aborted: requestAborted,
@@ -1430,7 +1438,7 @@ app.use((req, res, next) => {
       writable_ended: res.writableEnded,
       writable_finished: res.writableFinished,
       socket_destroyed: Boolean(res.socket?.destroyed),
-      duration_ms: Number(process.hrtime.bigint() - started) / 1e6,
+      duration_ms: durationMs,
     }, {
       severity: res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warning' : 'info',
       correlationId,
@@ -4946,7 +4954,7 @@ startAgentGateway({
 function runDiskHygiene() {
   try {
     const removed = diskHygiene.sweepWorkbenchDisk();
-    const count = removed.diagnostics.length + removed.logs.length;
+    const count = removed.diagnostics.length + removed.logs.length + removed.stallTraces.length;
     if (count) debugLog.record('workbench.disk_hygiene.swept', { removed: count });
   } catch (error) {
     debugLog.record('workbench.disk_hygiene.failed', { reason: error?.message });

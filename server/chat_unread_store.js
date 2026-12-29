@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import debugLogging from '../debug_log.cjs';
 import { cloudflareRayId, responseMediaType } from '../shared/http_response_facts.js';
+import { shouldPersistUiTelemetryEvent } from './log_diet.js';
 
 import {
   CHAT_UNREAD_SCHEMA_VERSION,
@@ -963,11 +964,16 @@ export function createChatUnreadRouter({ store, debugLog = null } = {}) {
       if (!name) return res.status(400).json({ ok: false, persisted: false, error_code: 'ui_telemetry_event_name_invalid' });
       normalized.push({ body, name });
     }
+    // Log diet: routine info events (scroll, poll summaries, draft sync) stay out
+    // of workbench-ui-telemetry.jsonl unless verbose logging is on. They are
+    // still accepted, so the renderer's batch is acknowledged rather than retried.
+    const persisted = normalized.filter(({ body, name }) => shouldPersistUiTelemetryEvent(name, body.severity));
+    const filteredCount = normalized.length - persisted.length;
     try {
       // Settle every event on its own: the writer resolves a record only once its
       // bytes are confirmed, so the count reported back is the count on disk and a
       // partly written batch cannot be answered with a plain 200.
-      const settled = await Promise.allSettled(normalized.map(({ body, name }) => telemetryLog.recordAsync(`ui.${name}`, telemetryDetails(telemetryLog, body), {
+      const settled = await Promise.allSettled(persisted.map(({ body, name }) => telemetryLog.recordAsync(`ui.${name}`, telemetryDetails(telemetryLog, body), {
         eventId: body.event_id,
         severity: ['info', 'warning', 'error', 'critical'].includes(body.severity) ? body.severity : undefined,
         correlationId: String(body.correlation_id || body.trace_id || req.hashiCorrelationId || '').slice(0, 160),
@@ -984,6 +990,7 @@ export function createChatUnreadRouter({ store, debugLog = null } = {}) {
           persisted: true,
           accepted_count: normalized.length,
           persisted_count: persistedCount,
+          filtered_count: filteredCount,
           renderer_session_id: String(envelope.renderer_session_id || '').slice(0, 160) || null,
           writer: telemetryLog.health?.() || null,
         });
@@ -1004,6 +1011,7 @@ export function createChatUnreadRouter({ store, debugLog = null } = {}) {
         error_code: 'ui_telemetry_persist_failed',
         accepted_count: normalized.length,
         persisted_count: persistedCount,
+        filtered_count: filteredCount,
         writer,
       });
     } catch (error) {
@@ -1020,6 +1028,7 @@ export function createChatUnreadRouter({ store, debugLog = null } = {}) {
         error_code: 'ui_telemetry_persist_failed',
         accepted_count: normalized.length,
         persisted_count: 0,
+        filtered_count: filteredCount,
         writer,
       });
     }

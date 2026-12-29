@@ -164,16 +164,25 @@ function defaultLogPath(component) {
   return path.join(__dirname, "state", "logs", `${component}.jsonl`);
 }
 
+const LOG_MAX_BYTES_DEFAULT = 10 * 1024 * 1024;
+const LOG_BACKUPS_DEFAULT = 4;
+
 function configuredPositive(value, fallback, minimum, maximum) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? Math.max(minimum, Math.min(Math.floor(parsed), maximum)) : fallback;
 }
 
+// HASHI_WORKBENCH_VERBOSE_LOGS=1 restores the full-volume diagnostics that the
+// default log diet silences (healthy fast requests, routine UI telemetry).
+function verboseLogsEnabled(env = process.env) {
+  return /^(?:1|true|on|yes)$/i.test(String(env?.HASHI_WORKBENCH_VERBOSE_LOGS || "").trim());
+}
+
 function retentionOptions(options = {}) {
   return {
     maximumBytes: configuredPositive(options.maximumBytes ?? process.env.HASHI_WORKBENCH_LOG_MAX_BYTES,
-      25 * 1024 * 1024, 1024 * 1024, 256 * 1024 * 1024),
-    backups: configuredPositive(options.backups ?? process.env.HASHI_WORKBENCH_LOG_BACKUPS, 12, 2, 48),
+      LOG_MAX_BYTES_DEFAULT, 1024 * 1024, 256 * 1024 * 1024),
+    backups: configuredPositive(options.backups ?? process.env.HASHI_WORKBENCH_LOG_BACKUPS, LOG_BACKUPS_DEFAULT, 2, 48),
     retentionMs: configuredPositive(options.retentionHours ?? process.env.HASHI_WORKBENCH_LOG_RETENTION_HOURS,
       72, 24, 168) * 60 * 60 * 1000,
   };
@@ -980,4 +989,7 @@ function createWorkbenchDebugLogger(component, options = {}) {
   });
 }
 
-module.exports = { createWorkbenchDebugLogger, safe, diagnosticMetadata };
+module.exports = {
+  createWorkbenchDebugLogger, safe, diagnosticMetadata, verboseLogsEnabled,
+  LOG_MAX_BYTES_DEFAULT, LOG_BACKUPS_DEFAULT,
+};

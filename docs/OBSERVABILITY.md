@@ -8,7 +8,7 @@ This document defines the Workbench logging contract. The goal is **forensic deb
 2. **User/workspace content is opt-in.** Chat text, request bodies, response bodies, stacks and other content-bearing values are stored only when debug content logging is explicitly enabled.
 3. **One action should be traceable end to end.** Renderer interaction IDs, trace IDs, correlation IDs and request/request-run identities are preserved wherever the protocol exposes them.
 4. **Logging must not distort Workbench.** Normal JSONL writes are queued and batched. Outbound observation never consumes streaming or unknown/large response bodies merely to log them.
-5. **An ACK means persisted.** Renderer telemetry is retried locally until the server confirms that every event in the batch was actually written.
+5. **An ACK means persisted or deliberately filtered.** Renderer telemetry is retried locally until the server confirms that every event in the batch was either actually written or dropped by the log-diet filter; the acknowledgement reports both counts.
 6. **High-frequency behaviour is logged by decisions, not raw pixels/content.** For example scroll diagnostics record programmatic reposition reasons and before/after positions, not every pixel of a touch gesture.
 7. **Normal traffic is summarized; slow and failed traffic remains exact.** Routine fast fetches, ordinary browser event delay and repeatable no-change transcript decisions are aggregated into bounded ten-second distributions. Requests attached to a user interaction, requests taking at least one second, errors and browser stalls of at least 250 ms retain individual trace evidence.
 
@@ -42,7 +42,20 @@ The logger uses this precedence:
 2. `<HASHI_WORKBENCH_STATE_DIR>/logs`
 3. repository-local `state/logs` fallback
 
-Each JSONL component log rotates at approximately 25 MiB, keeps twelve backups and removes backups older than 72 hours by default. The bounds can be tuned with `HASHI_WORKBENCH_LOG_MAX_BYTES`, `HASHI_WORKBENCH_LOG_BACKUPS` and `HASHI_WORKBENCH_LOG_RETENTION_HOURS` (24--168 hours). The WSL launcher additionally keeps the most recent five raw startup/console logs instead of truncating the only prior copy on every restart.
+Each JSONL component log rotates at approximately 10 MiB, keeps four backups and removes backups older than 72 hours by default. The bounds can be tuned with `HASHI_WORKBENCH_LOG_MAX_BYTES`, `HASHI_WORKBENCH_LOG_BACKUPS` and `HASHI_WORKBENCH_LOG_RETENTION_HOURS` (24--168 hours). The WSL launcher additionally keeps the most recent five raw startup/console logs instead of truncating the only prior copy on every restart.
+
+Disk hygiene also reclaims `workbench-stall-*.etl` traces older than 14 days (files inside the 60-second write grace window are kept).
+
+## 3a. Log diet
+
+By default Workbench keeps the JSONL journals lean and records the exceptional instead of the routine:
+
+- `upstream.request.completed` is written only for `status >= 400`, requests taking at least one second, and write methods (`POST`, `PUT`, `PATCH`, `DELETE`). `upstream.request.failed` and `upstream.request.cancelled` are always written.
+- `workbench-server.jsonl` does not write `http.request.completed` for a healthy `< 1s` `GET 200` on the fixed-cadence poll routes (`/api/conversation-previews`, `/api/transcript/*/poll`, `/api/chat/ingress-confirmations`, `/api/frontend/sessions/*`, `.../sync`). Non-2xx, slow and write requests are kept.
+- `workbench-ui-telemetry.jsonl` persists `warning`/`error` events and key fault events (SSE disconnect/reconnect, request failures, slow-render/stall alerts); routine `info` events such as `ui.chat_scroll.*`, `ui.refresh.poll_completed*` and `ui.draft.sync.completed` are acknowledged to the renderer but not written.
+- `call.proxy.upstream_started|upstream_headers|upstream_body_started|upstream_body_completed` fold into the single `call.proxy.completed` / `call.proxy.upstream_failed` outcome record.
+
+Set `HASHI_WORKBENCH_VERBOSE_LOGS=1` to restore the previous full-volume logging (all the rows above are written again).
 
 The launcher explicitly sets `HASHI_WORKBENCH_OBSERVABILITY_DIR` to its private state log directory.
 

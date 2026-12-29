@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
 import { readBoundedResponse } from './bounded_response.js';
 import { containsPrivateUpstreamContent } from './request_privacy_policy.js';
+import { shouldRecordUpstreamCompletion } from './log_diet.js';
 
 function bounded(value, maximum = 160) {
   return String(value || '').slice(0, maximum);
@@ -149,35 +150,40 @@ export function createHttpObservability({ debugLog } = {}) {
           interactionId: ctx?.interactionId,
         });
         const response = await nativeFetch(...args);
-        const contentType = String(response.headers.get('content-type') || '');
-        const contentLength = Number(response.headers.get('content-length') || 0);
-        let responseBody;
-        const captureSafe = debugLog.contentLogging
-          && !privateContent
-          && !/text\/event-stream/i.test(contentType)
-          && /json|text|javascript|xml/i.test(contentType)
-          && contentLength > 0 && contentLength <= 1_048_576;
-        if (captureSafe) {
-          try { responseBody = (await readBoundedResponse(response.clone(), { maxBytes: 1_048_576, timeoutMs: 1000 })).toString('utf8'); }
-          catch (error) {
-            debugLog.record('upstream.response_capture_failed', {
-              method, target: targetPath, status: response.status,
-              exception_type: error?.constructor?.name || 'Error',
-            }, { severity: 'warning', correlationId, traceId, spanId, parentSpanId });
+        const durationMs = Number(process.hrtime.bigint() - started) / 1e6;
+        // Log diet: a healthy fast GET is routine and stays out of the journal
+        // unless verbose logging is on. Failures, slow calls and writes keep it.
+        if (shouldRecordUpstreamCompletion({ method, status: response.status, durationMs })) {
+          const contentType = String(response.headers.get('content-type') || '');
+          const contentLength = Number(response.headers.get('content-length') || 0);
+          let responseBody;
+          const captureSafe = debugLog.contentLogging
+            && !privateContent
+            && !/text\/event-stream/i.test(contentType)
+            && /json|text|javascript|xml/i.test(contentType)
+            && contentLength > 0 && contentLength <= 1_048_576;
+          if (captureSafe) {
+            try { responseBody = (await readBoundedResponse(response.clone(), { maxBytes: 1_048_576, timeoutMs: 1000 })).toString('utf8'); }
+            catch (error) {
+              debugLog.record('upstream.response_capture_failed', {
+                method, target: targetPath, status: response.status,
+                exception_type: error?.constructor?.name || 'Error',
+              }, { severity: 'warning', correlationId, traceId, spanId, parentSpanId });
+            }
           }
+          debugLog.record('upstream.request.completed', {
+            method, target: targetPath, status: response.status, ok: response.ok,
+            content_type: contentType,
+            content_length: contentLength || null,
+            body_capture: captureSafe ? (responseBody === undefined ? 'failed' : 'captured')
+              : privateContent ? 'skipped_private'
+                : debugLog.contentLogging ? 'skipped_stream_unknown_or_size' : 'disabled',
+            duration_ms: durationMs,
+          }, {
+            correlationId, traceId, spanId, parentSpanId, interactionId: ctx?.interactionId,
+            content: responseBody === undefined ? undefined : { response_body: responseBody },
+          });
         }
-        debugLog.record('upstream.request.completed', {
-          method, target: targetPath, status: response.status, ok: response.ok,
-          content_type: contentType,
-          content_length: contentLength || null,
-          body_capture: captureSafe ? (responseBody === undefined ? 'failed' : 'captured')
-            : privateContent ? 'skipped_private'
-              : debugLog.contentLogging ? 'skipped_stream_unknown_or_size' : 'disabled',
-          duration_ms: Number(process.hrtime.bigint() - started) / 1e6,
-        }, {
-          correlationId, traceId, spanId, parentSpanId, interactionId: ctx?.interactionId,
-          content: responseBody === undefined ? undefined : { response_body: responseBody },
-        });
         return response;
       } catch (error) {
         const causeFacts = networkCauseFacts(error);
