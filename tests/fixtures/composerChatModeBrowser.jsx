@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import ChatMode from '../../src/features/chat-mode/ChatMode.jsx';
 import { AgentPanel } from '../../src/features/chat-panel/AgentPanel.jsx';
@@ -45,13 +46,15 @@ window.fixture = {
 };
 function Fixture() {
   const layout = useMobileWorkbench();
+  const [roster, setRoster] = useState(agents);
+  window.fixture.reverseRoster = () => flushSync(() => setRoster(items => [...items].reverse()));
   const [mobilePage, setMobilePage] = useState('chat');
   const [activeAgentId, setActiveAgentId] = useState(firstChat ? previousAgent.id : agent.id);
   const [unreadWarningCount, setUnreadWarningCount] = useState(unreadBatch ? agents.length : 0);
   window.fixture.layout = layout.layoutMode;
   window.fixture.setUnreadWarningCount = setUnreadWarningCount;
   return <div ref={layout.rootRef} className={'app theme-dark ' + (layout.mobile ? 'is-mobile' : 'is-' + layout.layoutMode)}>
-    <ChatMode agents={agents} sessions={{}} stateMap={stateMap} activeAgentId={activeAgentId}
+    <ChatMode agents={roster} sessions={{}} stateMap={stateMap} activeAgentId={activeAgentId}
       unreadByAgent={Object.fromEntries(agents.slice(0, unreadWarningCount)
         .map(item => [item.id, { storageError: true, syncError: true }]))}
       language="zh-CN" ui={ui} connectionId={connectionId} connectionScope={connectionScope}
