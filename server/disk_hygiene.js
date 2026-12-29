@@ -164,12 +164,30 @@ export function defaultDirectories(root = path.resolve(MODULE_DIR, '..')) {
   return { diagnostics, logs };
 }
 
+// Stall traces are written next to the diagnostics bundles
+// (`state/diagnostics/workbench-stall-*.etl`), which is where the recorded
+// stalls actually piled up; an older install may still hold them under `logs`.
+// Sweep both, once per directory, so neither location is missed.
+function stallTraceDirectories(directories) {
+  const seen = new Set();
+  const result = [];
+  for (const directory of [directories.diagnostics, directories.logs]) {
+    if (!directory) continue;
+    const key = comparableDir(directory);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(directory);
+  }
+  return result;
+}
+
 export function sweepWorkbenchDisk(options = {}) {
   const directories = options.directories || defaultDirectories(options.root);
   return {
     diagnostics: sweepDiagnostics(directories.diagnostics, options),
     logs: sweepRotatedLogs(directories.logs, options),
-    stallTraces: sweepStallTraces(directories.logs, options),
+    stallTraces: stallTraceDirectories(directories)
+      .flatMap((directory) => sweepStallTraces(directory, options)),
   };
 }
 
