@@ -16,7 +16,19 @@ function stubStore() {
   return { sync() { return { schema_version: 2, revision: 0, scopes: [] }; } };
 }
 
+// These cases verify the writer/evidence path with every event recorded; the
+// default log diet filter is covered separately in log_diet.test.js.
+function withVerboseLogs(t) {
+  const previous = process.env.HASHI_WORKBENCH_VERBOSE_LOGS;
+  process.env.HASHI_WORKBENCH_VERBOSE_LOGS = '1';
+  t.after(() => {
+    if (previous === undefined) delete process.env.HASHI_WORKBENCH_VERBOSE_LOGS;
+    else process.env.HASHI_WORKBENCH_VERBOSE_LOGS = previous;
+  });
+}
+
 test('call evidence survives the real telemetry writer without content logging or relabelling late callbacks',async t=>{
+  withVerboseLogs(t);
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),'call-telemetry-'));
   t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
   const prior=process.env.HASHI_WORKBENCH_DEBUG_CONTENT_LOGGING;
@@ -74,6 +86,7 @@ async function withServer(t, debugLog) {
 }
 
 test('renderer telemetry ACK means every accepted event was durably recorded', async (t) => {
+  withVerboseLogs(t);
   const rows = [];
   const debugLog = {
     diagnosticMetadata(value) {
@@ -115,6 +128,7 @@ test('renderer telemetry ACK means every accepted event was durably recorded', a
 });
 
 test('renderer telemetry returns 503 instead of false success when persistence fails', async (t) => {
+  withVerboseLogs(t);
   const debugLog = {
     diagnosticMetadata() { return {}; },
     async recordAsync() { throw new Error('disk full'); },
@@ -156,6 +170,7 @@ test('renderer telemetry rejects malformed or oversized batches before persisten
 });
 
 test('refresh poll diagnostics keep poller, hidden, frozen and in-flight fields', async (t) => {
+  withVerboseLogs(t);
   const rows = [];
   const debugLog = {
     diagnosticMetadata(value) { return { client_sequence: value.client_sequence }; },

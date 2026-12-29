@@ -18,6 +18,17 @@ function memoryLog({ contentLogging = false } = {}) {
   };
 }
 
+// These cases exercise the legacy full-volume evidence path; the default log
+// diet keeps healthy fast GET rows out unless verbose logging is on.
+function withVerboseLogs(t) {
+  const previous = process.env.HASHI_WORKBENCH_VERBOSE_LOGS;
+  process.env.HASHI_WORKBENCH_VERBOSE_LOGS = '1';
+  t.after(() => {
+    if (previous === undefined) delete process.env.HASHI_WORKBENCH_VERBOSE_LOGS;
+    else process.env.HASHI_WORKBENCH_VERBOSE_LOGS = previous;
+  });
+}
+
 test('express JSON bootstrap records receipt and parse latency before downstream work and preserves trace context', async (t) => {
   const log = memoryLog();
   const observed = createHttpObservability({ debugLog: log });
@@ -76,7 +87,8 @@ test('express JSON bootstrap records receipt and parse latency before downstream
   assert.equal(parsed.options.correlationId, 'corr-test');
 });
 
-test('outbound observer never clones response bodies when content logging is disabled', async () => {
+test('outbound observer never clones response bodies when content logging is disabled', async (t) => {
+  withVerboseLogs(t);
   const log = memoryLog({ contentLogging: false });
   let cloned = false;
   let observedHeaders = null;
@@ -144,7 +156,8 @@ test('live voice upstream bodies and responses are never captured by opt-in cont
   assert.equal(completed.details.body_capture, 'skipped_private');
 });
 
-test('content logging enforces actual bytes even when upstream declares a smaller body', async () => {
+test('content logging enforces actual bytes even when upstream declares a smaller body', async (t) => {
+  withVerboseLogs(t);
   const log = memoryLog({ contentLogging: true });
   const response = new Response('x'.repeat(1_048_577), {
     headers: { 'content-type': 'text/plain', 'content-length': '2' },

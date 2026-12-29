@@ -1,5 +1,6 @@
 /** /call transport only. Existing provenance guard + Remote HMAC remain owners. */
 import { operationFailureDetails } from '../shared/operation_failure_contract.js';
+import { verboseLogsEnabled } from './log_diet.js';
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/;
 const COMMON = ['operation', 'connection_id', 'connection_key', 'client_id', 'agent_id', 'session_id', 'context_generation'];
 const EXTRA = {
@@ -122,7 +123,11 @@ export function createCallProxy({ registry, gateway, connectionKeyFor, enabled =
       const key = connectionKeyFor(connection, gateway.fromInstance);
       if (!['context', 'route'].includes(req.body.operation) && req.body.connection_key !== key) fail('call_connection_changed', 409);
       transportPhase='upstream_request';
-      try {debugLog?.record('call.proxy.upstream_started',{...facts,transport_phase:transportPhase},
+      // Log diet: the four upstream_* process rows fold into the single
+      // call.proxy.completed / call.proxy.upstream_failed outcome record unless
+      // verbose logging is on.
+      const verboseLogs = verboseLogsEnabled();
+      if (verboseLogs) try {debugLog?.record('call.proxy.upstream_started',{...facts,transport_phase:transportPhase},
         {correlationId:req.hashiCorrelationId});}catch{}
       const readonly = ['context', 'route'].includes(payload.operation);
       const query = new URLSearchParams(Object.entries(payload)
@@ -144,15 +149,15 @@ export function createCallProxy({ registry, gateway, connectionKeyFor, enabled =
         }, connection.id);
       }
       transportPhase='upstream_headers';upstreamStatus=upstream.status;
-      try {debugLog?.record('call.proxy.upstream_headers',{...facts,transport_phase:transportPhase,
+      if (verboseLogs) try {debugLog?.record('call.proxy.upstream_headers',{...facts,transport_phase:transportPhase,
         upstream_status:upstreamStatus,upstream_correlation_id:upstream.headers.get('x-hashi-correlation-id')},
       {correlationId:req.hashiCorrelationId,severity:upstream.ok?'info':'warning'});}catch{}
       const value = await boundedCallJson(upstream,{onStart:()=>{
         transportPhase='upstream_body';
-        try{debugLog?.record('call.proxy.upstream_body_started',{...facts,transport_phase:transportPhase,
+        if (verboseLogs) try{debugLog?.record('call.proxy.upstream_body_started',{...facts,transport_phase:transportPhase,
           upstream_status:upstreamStatus},{correlationId:req.hashiCorrelationId});}catch{}
       },onComplete:responseBytes=>{
-        try{debugLog?.record('call.proxy.upstream_body_completed',{...facts,transport_phase:transportPhase,
+        if (verboseLogs) try{debugLog?.record('call.proxy.upstream_body_completed',{...facts,transport_phase:transportPhase,
           upstream_status:upstreamStatus,response_bytes:responseBytes},{correlationId:req.hashiCorrelationId});}catch{}
       }});
       if (!upstream.ok || value.ok !== true) {
