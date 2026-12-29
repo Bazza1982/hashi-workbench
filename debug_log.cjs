@@ -26,11 +26,17 @@ const DIAGNOSTIC_EXPLICIT = new Set([
   "cache_key", "latest_key", "config_source", "approval_source", "body_capture",
   "operation", "outcome", "sync_scheduled",
   "incident_kind", "ime_event", "field_state", "mount",
+  "ime_trail", "ime_snapshot",
   "selection_start", "selection_end", "confirmed_length",
   "sample_rate_hz", "rms_ratio", "peak_ratio", "clipping_ratio",
   "speech_probability_min", "speech_probability_max", "speech_probability_mean",
   "echo_cancellation", "noise_suppression", "auto_gain_control",
 ]);
+
+// The two IME incident probe strings are compact enum/number lists. Keep them
+// whole (up to 2000 chars) so the incident can be read back from the JSONL,
+// instead of the 160-char diagnostic budget the telemetry router applies.
+const DIAGNOSTIC_LONG_TEXT = new Map([["ime_trail", 2000], ["ime_snapshot", 2000]]);
 
 function normalizedKey(value) {
   return String(value || "").replace(/[^a-z0-9]/gi, "").toLowerCase();
@@ -137,8 +143,12 @@ function diagnosticMetadata(value, depth = 0) {
       /(^|_)(id|count|ms|status|state|phase|reason|source|method|path|mode|type|code|sequence|revision|offset|cursor|bytes|characters|length|attempt|online|degraded|queued|cached|visible|focused|working|ok|line|column|persisted|controlled|installing|waiting|active|repeat|composing|prevented|rotated|session)$/i.test(key)
       || DIAGNOSTIC_EXPLICIT.has(normalized)
     );
-    if (permitted) output[key] = safe(child);
-    else if (child && typeof child === "object" && !Array.isArray(child)) {
+    if (permitted) {
+      const longTextLimit = DIAGNOSTIC_LONG_TEXT.get(normalized);
+      output[key] = typeof longTextLimit === "number" && typeof child === "string"
+        ? cleanString(child, longTextLimit)
+        : safe(child);
+    } else if (child && typeof child === "object" && !Array.isArray(child)) {
       const nested = diagnosticMetadata(child, depth + 1);
       if (Object.keys(nested).length) output[key] = nested;
     }

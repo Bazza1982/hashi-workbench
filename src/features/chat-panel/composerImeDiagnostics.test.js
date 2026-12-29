@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   enableComposerImeDiagnostics,
+  observeComposerImeDom,
   recordComposerImeDiagnostic,
   readComposerImeDiagnostics,
   composerImeDiagnosticLabels,
 } from './composerImeDiagnostics.js';
+import { installUiFetchTracing, flushUiDiagnostics } from '../../uiObservability.js';
 
 function clockWindow() {
   const state = { now: 0 };
@@ -68,4 +70,161 @@ test('AgentPanel never passes a phase the probe drops', () => {
       assert.ok(phases.has(literal) || events.has(literal), 'unexpected literal: ' + literal);
     }
   }
+});
+
+const probeJournal = [];
+let probeTelemetryWired = false;
+
+function wireProbeTelemetry() {
+  if (probeTelemetryWired) return;
+  globalThis.fetch = async (input, init = {}) => {
+    if (String(input) === '/api/chat/unread-state/telemetry') {
+      const envelope = JSON.parse(String(init.body || '{}'));
+      probeJournal.push(...(envelope.events || []));
+      return Response.json({ ok: true, persisted: true, accepted_count: (envelope.events || []).length });
+    }
+    return Response.json({});
+  };
+  installUiFetchTracing(globalThis);
+  probeTelemetryWired = true;
+}
+
+// 观测管道会为遥测批次挂定时器；测试里不让它们留在事件循环上。
+function withoutTimers(run) {
+  const originalSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = () => 0;
+  try { return run(); } finally { globalThis.setTimeout = originalSetTimeout; }
+}
+
+function probeWindow() {
+  const clock = { now: 0 };
+  const observers = [];
+  const viewListeners = new Map();
+  class FakeMutationObserver {
+    constructor(callback) {
+      this.callback = callback;
+      this.observed = [];
+      this.disconnected = false;
+      observers.push(this);
+    }
+    observe(target, options) { this.observed.push({ target, options }); }
+    disconnect() { this.disconnected = true; }
+  }
+  const doc = { activeElement: null, visibilityState: 'visible' };
+  const field = { className: 'composer-field' };
+  const reads = { rect: 0, style: 0 };
+  const node = {
+    ownerDocument: doc,
+    parentElement: field,
+    value: '',
+    selectionStart: 0,
+    selectionEnd: 0,
+    readOnly: false,
+    disabled: false,
+    scrollHeight: 84,
+    scrollTop: 0,
+    getBoundingClientRect() { reads.rect += 1; return { width: 320, height: 42, top: 618 }; },
+  };
+  doc.activeElement = node;
+  const visualViewport = {
+    width: 390,
+    height: 500,
+    offsetTop: 3,
+    addEventListener(type, listener) { viewListeners.set(type, listener); },
+    removeEventListener(type, listener) {
+      if (viewListeners.get(type) === listener) viewListeners.delete(type);
+    },
+  };
+  const target = {
+    performance: { now: () => clock.now },
+    navigator: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', standalone: true },
+    innerHeight: 664,
+    visualViewport,
+    MutationObserver: FakeMutationObserver,
+    getComputedStyle() { reads.style += 1; return { fieldSizing: 'content' }; },
+  };
+  return { target, node, field, doc, observers, viewListeners, reads, advance: (ms) => { clock.now += ms; } };
+}
+
+test('an ime.incident carries a compact trail and a one-shot snapshot of the composer', async () => {
+  wireProbeTelemetry();
+  probeJournal.length = 0;
+  const env = probeWindow();
+  enableComposerImeDiagnostics(env.target, { expiresInMs: 0 });
+  const detach = observeComposerImeDom(env.node);
+  const observer = env.observers.at(-1);
+  assert.ok(observer, 'the composer is observed with a MutationObserver');
+  assert.deepEqual(observer.observed.map(entry => entry.target), [env.node, env.field]);
+  for (const entry of observer.observed) {
+    assert.deepEqual(entry.options, { attributes: true }, 'only attribute changes, no subtree or text');
+  }
+
+  const secret = '秘密拼音mimi';
+  env.node.value = secret;
+  env.node.selectionStart = 1;
+  env.node.selectionEnd = 2;
+
+  recordComposerImeDiagnostic(env.node, 'focus', 'observed', { value_length: secret.length });
+  recordComposerImeDiagnostic(env.node, 'composition_start', 'observed', {
+    value_length: secret.length, confirmed_length: 3,
+  });
+  recordComposerImeDiagnostic(env.node, 'composer_render', 'observed', {
+    value_length: secret.length, confirmed_length: 3,
+  });
+  observer.callback([{ attributeName: 'style', target: env.field }]);
+  observer.callback([{ attributeName: 'data-unknown', target: env.node }]);
+  env.viewListeners.get('resize')();
+  env.advance(2300);
+  withoutTimers(() => recordComposerImeDiagnostic(env.node, 'composition_update', 'observed', {
+    value_length: secret.length, confirmed_length: 3,
+  }));
+
+  assert.equal(await flushUiDiagnostics(), true);
+  // Earlier cases in this file enqueue their own incidents; the last one is this probe's.
+  const incident = probeJournal.filter(event => event.event === 'ime.incident').at(-1);
+  assert.ok(incident, 'the stall incident was emitted');
+  assert.equal(incident.incident_kind, 'composition_stalled');
+  assert.equal(incident.ime_event, 'composition_update');
+  assert.equal(typeof incident.ime_trail, 'string');
+  assert.equal(typeof incident.ime_snapshot, 'string');
+  for (const stage of ['focus', 'composition_start', 'composition_update',
+    'composer_render', 'dom_mutation', 'viewport_change']) {
+    assert.ok(incident.ime_trail.includes(stage), 'trail keeps ' + stage);
+  }
+  assert.ok(incident.ime_trail.length <= 1900, 'trail stays under the 1900 character budget');
+  assert.match(incident.ime_trail, /(^|; )0ms composition_update\b/, incident.ime_trail);
+  assert.ok(incident.ime_trail.includes('a=style t=field'), incident.ime_trail);
+  assert.ok(incident.ime_trail.includes('a=other t=textarea'), incident.ime_trail);
+  assert.match(incident.ime_trail, /-\d+ms [a-z_]+ [fs]=/);
+  assert.equal(incident.ime_snapshot,
+    'ios=1 pwa=1 fs=content ta=320x42@618 sh=84 st=0 vv=390x500@3 ih=664 sel=1:2 active=same renders=1 muts=2');
+  assert.ok(!JSON.stringify(probeJournal).includes('秘密'), 'the probe never reports typed text');
+  assert.ok(!JSON.stringify(probeJournal).includes('mimi'), 'the probe never reports typed text');
+
+  detach();
+  assert.equal(observer.disconnected, true);
+  assert.equal(env.viewListeners.size, 0);
+});
+
+test('normal composition updates never read layout or computed style', () => {
+  const env = probeWindow();
+  enableComposerImeDiagnostics(env.target, { expiresInMs: 0 });
+  observeComposerImeDom(env.node);
+  const observer = env.observers.at(-1);
+  recordComposerImeDiagnostic(env.node, 'composition_start', 'observed', { value_length: 2 });
+  observer.callback([{ attributeName: 'style', target: env.field }]);
+  env.viewListeners.get('scroll')();
+  env.advance(120);
+  recordComposerImeDiagnostic(env.node, 'composer_render', 'observed', { value_length: 2 });
+  recordComposerImeDiagnostic(env.node, 'composition_update', 'observed', { value_length: 2 });
+  env.advance(120);
+  recordComposerImeDiagnostic(env.node, 'composition_update', 'observed', { value_length: 2 });
+  assert.equal(env.reads.rect, 0, 'typing never reads getBoundingClientRect');
+  assert.equal(env.reads.style, 0, 'typing never reads getComputedStyle');
+
+  env.advance(2300);
+  withoutTimers(() => recordComposerImeDiagnostic(env.node, 'composition_update', 'observed', { value_length: 2 }));
+  assert.equal(readComposerImeDiagnostics().at(-1).incident, 'composition_stalled');
+  assert.equal(env.reads.rect, 1, 'only the incident itself reads the layout once');
+  assert.equal(env.reads.style, 1, 'only the incident itself reads the computed style once');
 });

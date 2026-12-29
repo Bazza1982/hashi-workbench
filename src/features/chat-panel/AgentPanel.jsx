@@ -46,7 +46,7 @@ import { agentStatusTone, agentRegistryStatus, agentRequiresInternet } from '../
 import { getAgentRegistryText } from '../agent-registry/agentRegistryText.js';
 import PinnedMessageBar from './PinnedMessageBar.jsx';
 import ComposerIcon from './ComposerIcon.jsx';
-import { useComposerIme } from './useComposerIme.js';
+import { useComposerIme, composerFocusGraceRemaining } from './useComposerIme.js';
 import { recordComposerImeDiagnostic as diagnoseIme } from './composerImeDiagnostics.js';
 import AttachmentMenu from './AttachmentMenu.jsx';
 import {
@@ -1581,6 +1581,19 @@ export function AgentPanel({
   const [composerExpanded, setComposerExpanded] = useState(false);
   const [scrollToLatestRequest, setScrollToLatestRequest] = useState(0);
   const { guard: composerIme, epoch: compositionEpoch } = useComposerIme(draftScope, draftKey);
+  // 组合中或键盘刚抬起的宽限期内的重渲染可能写布局并打断原生输入会话；
+  // 只记两个长度数字，事故快照的 renders 计数说明渲染是否在此期间发生。
+  const composerRenderNode = composerIme.ref.current;
+  const composerRenderValue = composerRenderNode && typeof composerRenderNode.value === 'string'
+    ? composerRenderNode.value.length : undefined;
+  const composerRenderConfirmed = typeof composerIme.confirmedText === 'string'
+    ? composerIme.confirmedText.length : undefined;
+  if (composerIme.active || (composerRenderNode && composerFocusGraceRemaining(composerRenderNode) > 0)) {
+    diagnoseIme(composerRenderNode, 'composer_render', 'observed', {
+      value_length: composerRenderValue,
+      confirmed_length: composerRenderConfirmed,
+    });
+  }
   const placeDraftCaretRef = useRef(false);
   // Only application edits (restore, clear, send) need a DOM write. The IME
   // owns both value and selection for the entire native composition.

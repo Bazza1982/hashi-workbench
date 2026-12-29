@@ -251,3 +251,46 @@ test('input latency segments and long-task attribution survive the real telemetr
   assert.deepEqual(frame.details.script_functions, ['onComposerInput']);
   assert.ok(rows.every((row) => row.debug_content === undefined));
 });
+
+test('ime incident probe strings survive the real telemetry writer without truncation', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ime-incident-telemetry-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const prior = process.env.HASHI_WORKBENCH_DEBUG_CONTENT_LOGGING;
+  process.env.HASHI_WORKBENCH_DEBUG_CONTENT_LOGGING = '0';
+  t.after(() => {
+    if (prior === undefined) delete process.env.HASHI_WORKBENCH_DEBUG_CONTENT_LOGGING;
+    else process.env.HASHI_WORKBENCH_DEBUG_CONTENT_LOGGING = prior;
+  });
+  const filePath = path.join(directory, 'ime-incident.jsonl');
+  const logger = debugLogging.createWorkbenchDebugLogger('ime-incident-test', { filePath });
+  const origin = await withServer(t, logger);
+  const trail = Array.from({ length: 28 }, (_, index) => (
+    `-${4000 - index * 100}ms composition_update f=1 v=12 c=3 s=4:4 fs=composing`)).join('; ');
+  assert.ok(trail.length > 500, 'the probe trail is longer than the 160 character diagnostic budget');
+  const snapshot = 'ios=1 pwa=1 fs=content ta=320x42@618 sh=84 st=0 vv=390x500@3 ih=664 sel=1:2 active=same renders=4 muts=2';
+  const response = await fetch(`${origin}/api/chat/unread-state/telemetry`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      schema_version: 2,
+      renderer_session_id: 'renderer-ime',
+      events: [{
+        event: 'ime.incident', event_id: 'ui-ime-1', incident_kind: 'composition_stalled',
+        ime_event: 'composition_update', field_state: 'composing', mount: 'node_1',
+        step_count: 37, value_length: 12, confirmed_length: 3,
+        ime_trail: trail, ime_snapshot: snapshot,
+      }],
+    }),
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).persisted, true);
+  const rows = fs.readFileSync(filePath, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].event, 'ui.ime.incident');
+  assert.equal(rows[0].details.incident_kind, 'composition_stalled');
+  assert.equal(rows[0].details.ime_trail, trail);
+  assert.equal(rows[0].details.ime_snapshot, snapshot);
+  assert.equal(rows[0].diagnostics.ime_trail, trail);
+  assert.equal(rows[0].diagnostics.ime_snapshot, snapshot);
+  assert.ok(rows[0].debug_content === undefined);
+});
