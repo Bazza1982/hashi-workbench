@@ -313,7 +313,7 @@ export function useConversationScroll(
 
   useLayoutEffect(() => {
     const element = chatRef.current;
-    if (!visible || !element?.clientHeight) { wasVisible.current = false; return; }
+    if (!visible || !element) { wasVisible.current = false; return; }
     if (!followLatest) { wasVisible.current = false; return; }
     // 输入框与 .chat 是同一个会话面板里的兄弟节点；以面板为作用域判断组合保护。
     const scope = element.closest?.('[data-chat-agent-id]') || element;
@@ -331,6 +331,8 @@ export function useConversationScroll(
       }
       return;
     }
+    // Reading clientHeight can force layout while the IME owns the field.
+    if (!element.clientHeight) { wasVisible.current = false; return; }
     if (scrollRequest !== lastRequest.current) {
       lastRequest.current = scrollRequest;
       resume('external_scroll_request');
@@ -350,8 +352,8 @@ export function useConversationScroll(
     const element = chatRef.current;
     if (!visible || !followLatest || !element || typeof ResizeObserver === 'undefined') return undefined;
     const observer = new ResizeObserver(() => {
-      if (!element.clientHeight || !following.current || isLeavingLatest(element)) return;
       if (isComposerInputProtected(element.closest?.('[data-chat-agent-id]') || element)) return;
+      if (!element.clientHeight || !following.current || isLeavingLatest(element)) return;
       assignScrollTop(element, followPosition(element), 'resize_follow', {
         message_count: messages.length,
       });
