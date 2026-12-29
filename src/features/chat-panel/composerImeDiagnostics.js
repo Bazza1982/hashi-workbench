@@ -319,31 +319,35 @@ function createProbe(target, options = {}) {
     return parts.join(' ');
   }
 
-  // 最近若干条环形记录，含本次事故那一条；按相对事故时刻的毫秒差拼接，超长就丢最旧的。
-  // 名额先给最近的关键（非被动）事件，剩下的才填最新的被动事件：被动事件再怎么交替
-  // 刷屏，也挤不掉 focus / composition_start / field_write 这些判因依据。
+  // 最近若干条环形记录，含本次事故那一条；按相对事故时刻的毫秒差拼接。
+  // 判定顺序固定：先扣本次事故那条的字符预算，再按「条数 + 剩余预算」从后往前挑关键
+  // （非被动）事件，最后才用剩下的条数名额与预算填被动事件。这样长草稿下晚发生的
+  // 被动事件吃不掉预算，也挤不掉 focus / composition_start / field_write 这些判因依据。
   function incidentTrail(entry) {
+    const tail = trailToken(entry, entry.at);
+    let total = tail.length;
+    const picked = [];
+    const take = (indices, limit) => {
+      let count = 0;
+      for (let position = indices.length - 1; position >= 0 && count < limit; position -= 1) {
+        const token = trailToken(entries[indices[position]], entry.at);
+        const cost = token.length + 2; // 拼进 trail 时每条前面还有 "; "
+        if (total + cost > TRAIL_MAX_CHARS) continue;
+        picked.push({ index: indices[position], token });
+        total += cost;
+        count += 1;
+      }
+      return count;
+    };
     const keys = [];
     const passives = [];
     entries.forEach((item, index) => {
       (PASSIVE_EVENTS.has(item.event) ? passives : keys).push(index);
     });
-    const keep = new Set(keys.slice(-TRAIL_KEY_ENTRIES));
-    const slots = Math.max(0, TRAIL_ENTRIES - 1 - keep.size);
-    if (slots > 0) {
-      for (const index of passives.slice(-slots)) keep.add(index);
-    }
-    const all = entries.filter((_, index) => keep.has(index)).concat([entry]);
-    const tokens = [];
-    let total = 0;
-    for (let index = all.length - 1; index >= 0; index -= 1) {
-      const token = trailToken(all[index], entry.at);
-      const cost = token.length + (tokens.length ? 2 : 0);
-      if (total + cost > TRAIL_MAX_CHARS) break;
-      tokens.push(token);
-      total += cost;
-    }
-    return tokens.reverse().join('; ');
+    const keyCount = take(keys, TRAIL_KEY_ENTRIES);
+    take(passives, Math.max(0, TRAIL_ENTRIES - 1 - keyCount));
+    picked.sort((left, right) => left.index - right.index);
+    return picked.map(item => item.token).concat([tail]).join('; ');
   }
 
   // 只在事故瞬间拼一行快照。组合进行中绝不读布局或计算样式（会打断原生 IME 会话），

@@ -408,3 +408,41 @@ test('alternating passive events never crowd focus or composition_start out of t
   const startAt = incident.ime_trail.indexOf('composition_start');
   assert.ok(focusAt !== -1 && focusAt < startAt, 'key events stay in chronological order');
 });
+
+test('a long draft leaves focus and composition_start inside the 1900 character trail budget', async () => {
+  wireProbeTelemetry();
+  probeJournal.length = 0;
+  const env = probeWindow();
+  enableComposerImeDiagnostics(env.target, { expiresInMs: 0 });
+  observeComposerImeDom(env.node);
+  const observer = env.observers.at(-1);
+  const draft = {
+    value_length: 1032,
+    confirmed_length: 0,
+    selection_start: 1032,
+    selection_end: 1032,
+    input_type: 'insertCompositionText',
+    chars: 1032,
+  };
+  recordComposerImeDiagnostic(env.node, 'focus', 'observed', draft);
+  recordComposerImeDiagnostic(env.node, 'composition_start', 'observed', draft);
+  for (let index = 0; index < 17; index += 1) {
+    withoutTimers(() => recordComposerImeDiagnostic(env.node, 'composition_update', 'observed', draft));
+  }
+  // 五轮交替被动事件，都在关键事件之后：按时间倒序截断时它们会先吃掉字符预算。
+  for (let round = 0; round < 5; round += 1) {
+    env.viewListeners.get('resize')();
+    observer.callback([{ attributeName: 'style', target: env.field }]);
+  }
+  env.advance(2300);
+  withoutTimers(() => recordComposerImeDiagnostic(env.node, 'composition_update', 'observed', draft));
+  assert.equal(await flushUiDiagnostics(), true);
+  const incident = probeJournal.filter(event => event.event === 'ime.incident').at(-1);
+  assert.ok(incident, 'the stalled composition was reported under a long draft');
+  assert.ok(incident.ime_trail.length <= 1900,
+    `trail stays inside the budget, got ${incident.ime_trail.length}`);
+  assert.ok(incident.ime_trail.includes('focus'), incident.ime_trail);
+  assert.ok(incident.ime_trail.includes('composition_start'), incident.ime_trail);
+  assert.ok(incident.ime_trail.indexOf('focus') < incident.ime_trail.indexOf('composition_start'),
+    'key events stay in chronological order');
+});
