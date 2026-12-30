@@ -1642,6 +1642,10 @@ export function AgentPanel({
   const [dismissedCommandInput, setDismissedCommandInput] = useState(null);
   const slashQuery = slashMenuQuery(input);
   const [attachments, setAttachments] = useState(() => readRecoverableComposerDraftAttachments(draftKey));
+  // Files and slash commands do not travel together: an attachment takes back
+  // any manual picker open state. Left behind, it would surface once the files
+  // leave with the send and take the next message's Enter.
+  useEffect(() => { if (attachments.length > 0) setCommandPickerOpen(false); }, [attachments.length]);
   const commandPickerVisible = commandPickerVisibleFor(input, attachments.length, {
     open: commandPickerOpen, dismissed: dismissedCommandInput,
   });
@@ -3529,7 +3533,7 @@ export function AgentPanel({
             disabled={draftReadOnly || requestCancelling || attachmentPending}
             nativePaths={nativePaths}
             onOpen={retryPathPolicyIfTransient}
-            onCommands={!historyReadOnly ? () => setCommandPickerOpen(true) : null}
+            onCommands={!historyReadOnly && attachments.length === 0 ? () => setCommandPickerOpen(true) : null}
             onCommandPanel={!historyReadOnly ? () => setCommandPanelOpen(true) : null}
             commandPanelLabel={commandPanelText.commandPanelOpen}
             onStartRecording={!historyReadOnly && onSendVoice ? voice.start : null}
