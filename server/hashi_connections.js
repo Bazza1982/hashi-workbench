@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { buildHashiAuthHeaders } from './hashi_gateway_auth.js';
+import { quarantineCorruptStateFile, writeDurableFile } from './state_file_durability.js';
 import { SharedTokenStore } from './hashi_shared_token.js';
 import { ConnectionAdminTokenStore } from './hashi_connection_admin_tokens.js';
 import { fingerprintText } from '../shared/chat_draft_contract.js';
@@ -174,16 +175,26 @@ function parseSeedConnections(raw) {
   };
 }
 
-function safeJson(pathname) {
-  try { return JSON.parse(fs.readFileSync(pathname, 'utf8')); }
+function safeJson(pathname, log = null) {
+  let raw;
+  try { raw = fs.readFileSync(pathname, 'utf8'); }
   catch (error) { if (error?.code === 'ENOENT') return null; throw error; }
+  try { return JSON.parse(raw); }
+  catch (error) {
+    // A power cut can leave this file as NUL bytes or a truncated document.
+    // Throwing here deadlocked load() and with it automatic discovery, so the
+    // unreadable file is moved aside (kept for inspection) and the caller
+    // rebuilds from its seed instead.
+    quarantineCorruptStateFile(pathname, { log, reason: String(error?.message || error || '') });
+    return null;
+  }
 }
 
 function atomicJsonWrite(pathname, payload) {
   fs.mkdirSync(path.dirname(pathname), { recursive: true, mode: 0o700 });
   const temporary = `${pathname}.tmp-${process.pid}-${Date.now()}`;
   try {
-    fs.writeFileSync(temporary, `${JSON.stringify(payload, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+    writeDurableFile(temporary, `${JSON.stringify(payload, null, 2)}\n`);
     fs.renameSync(temporary, pathname);
     try { fs.chmodSync(pathname, 0o600); } catch { /* Windows permissions differ. */ }
   } finally {
@@ -248,7 +259,10 @@ export class HashiConnectionRegistry {
    * reported once, and kept in `entries` so remove() can still delete it.
    */
   load() {
-    const raw = safeJson(this.configPath) || this._seed();
+    const raw = safeJson(this.configPath, (code, detail) => {
+      if (typeof this.log === 'function') this.log(code, detail);
+      else console.warn(`[workbench] ${code}: ${detail.isolated || detail.path}`);
+    }) || this._seed();
     const entries = (Array.isArray(raw?.connections) ? raw.connections : []).slice(0, MAX_HASHI_CONNECTIONS);
     const connections = [];
     const unusable = [];

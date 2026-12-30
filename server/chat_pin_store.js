@@ -3,6 +3,8 @@ import path from 'node:path';
 import express from 'express';
 import { fileURLToPath } from 'node:url';
 
+import { writeDurableFile } from './state_file_durability.js';
+
 import {
   CHAT_PIN_SCHEMA_VERSION,
   MAX_CHAT_PIN_SCOPES,
@@ -50,10 +52,7 @@ function atomicJsonWrite(pathname, payload) {
   fs.mkdirSync(path.dirname(pathname), { recursive: true, mode: 0o700 });
   const temporary = `${pathname}.tmp-${process.pid}-${Date.now()}`;
   try {
-    fs.writeFileSync(temporary, `${JSON.stringify(payload, null, 2)}\n`, {
-      encoding: 'utf8',
-      mode: 0o600,
-    });
+    writeDurableFile(temporary, `${JSON.stringify(payload, null, 2)}\n`);
     fs.renameSync(temporary, pathname);
     try { fs.chmodSync(pathname, 0o600); } catch { /* Windows permissions differ. */ }
   } finally {

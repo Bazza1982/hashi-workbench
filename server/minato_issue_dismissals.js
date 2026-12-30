@@ -24,6 +24,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { publishDurableFile } from './state_file_durability.js';
+
 const DEFAULT_STATE_DIR = fileURLToPath(new URL('../state/workbench', import.meta.url));
 const SCHEMA_VERSION = 1;
 const MAX_ENTRIES = 200;
@@ -127,9 +129,7 @@ export class MinatoIssueDismissals {
     const body = JSON.stringify({ schema_version: SCHEMA_VERSION, dismissals: entries }, null, 2);
     try {
       this.io.mkdirSync(path.dirname(this.filePath), { recursive: true });
-      const temporary = `${this.filePath}.${process.pid}.tmp`;
-      this.io.writeFileSync(temporary, `${body}\n`, 'utf8');
-      this.io.renameSync(temporary, this.filePath);
+      publishDurableFile(this.filePath, `${body}\n`, { io: this.io });
     } catch {
       // A read-only state directory must not break triage: keep the in-memory
       // dismissal for this process rather than failing the request.

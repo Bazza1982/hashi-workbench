@@ -21,6 +21,7 @@ import {
   MAX_DRAFT_DEVICE_EDITORS,
 } from '../shared/chat_draft_contract.js';
 import { ChatDraftAttachmentStoreError } from './chat_draft_attachment_store.js';
+import { writeDurableFile } from './state_file_durability.js';
 import {
   ChatPathAttachmentError,
   identityMatches,
@@ -92,10 +93,7 @@ function atomicJsonWrite(pathname, payload) {
   fs.mkdirSync(path.dirname(pathname), { recursive: true, mode: 0o700 });
   const temporary = `${pathname}.tmp-${process.pid}-${Date.now()}`;
   try {
-    fs.writeFileSync(temporary, `${JSON.stringify(payload, null, 2)}\n`, {
-      encoding: 'utf8',
-      mode: 0o600,
-    });
+    writeDurableFile(temporary, `${JSON.stringify(payload, null, 2)}\n`);
     fs.renameSync(temporary, pathname);
     try {
       fs.chmodSync(pathname, 0o600);
