@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commandMenuUrl, normalizeCommandMenu, mergeCommandMenuMessages,
-  refreshReadingMenus, slashMenuQuery, filterCommandMenu, selectCommandText } from './commandMenuPolicy.js';
+  refreshReadingMenus, slashMenuQuery, filterCommandMenu, selectCommandText,
+  commandPickerVisibleFor } from './commandMenuPolicy.js';
 import { commandUIBody, requestCommandUI } from './commandMenuClient.js';
 import { getCommandMenuText } from './commandMenuText.js';
 
@@ -123,6 +124,18 @@ test('picking inserts only and cannot discard a draft, parameters or attachments
   assert.equal(selectCommandText('', 'help', 1), null);
   assert.equal(selectCommandText('', 'reboot\nextra'), null);
 });
+test('an attached slash line never shows the command picker, so Enter sends it as chat', () => {
+  assert.equal(commandPickerVisibleFor('/steer', 0), true);
+  assert.equal(commandPickerVisibleFor('/stee', 0), true);
+  assert.equal(commandPickerVisibleFor('/steer focus here', 0), false);
+  for (const input of ['/steer', `/steer ${'direction '.repeat(3000)}`, '/model']) {
+    assert.equal(commandPickerVisibleFor(input, 1), false);
+    assert.equal(commandPickerVisibleFor(input, 1, { open: true }), false);
+  }
+  assert.equal(commandPickerVisibleFor('/steer', 0, { dismissed: '/steer' }), false);
+  assert.equal(commandPickerVisibleFor('/steer', 0, { open: true }), true);
+});
+
 test('catalogue filtering uses provided metadata and leaves unavailable commands visibly disabled', () => {
   const rows = [{ name: 'model', description: '选择模型', enabled: true },
     { name: 'privacy', description: 'Privacy setting', enabled: false }, { name: '<script>', enabled: true }];

@@ -2825,6 +2825,44 @@ test('actual controller sends a quoted delay through one command invocation and 
   } finally { await page.close(); }
 });
 
+test('the real controller keeps a long /steer on the command path and sends an attached /steer with its files', async () => {
+  const commands = [];
+  const forms = [];
+  const page = await environment({
+    commandHandler: async body => { commands.push(body); return { ok: true, messages: [] }; },
+    chatHandler: async form => {
+      forms.push(form);
+      return json({ ok: true, accepted: true, session_id: form.get('session_id'),
+        context_generation: 1, run_id: 'run-one', request_id: 'request-one' });
+    },
+  });
+  try {
+    for (let index = 0; index < 20 && !page.controller.stateMap.agent?.hasTranscriptSnapshot; index += 1) {
+      await act(async () => tick());
+    }
+    const agent = page.controller.agents[0];
+    const longSteer = `/steer ${'direction '.repeat(3000)}\nsecond paragraph`;
+    assert.ok(longSteer.length > 16_384);
+    await act(async () => page.controller.sendMessage(agent, longSteer, [], []));
+    assert.equal(commands.length, 1, 'a long /steer still travels as the command it is');
+    assert.equal(commands[0].command, longSteer);
+    assert.equal(forms.length, 0);
+
+    const shot = new File([Buffer.from('steer-screenshot-bytes')], 'steer-shot.png', { type: 'image/png' });
+    for (const text of ['/steer', '/steer focus on this screenshot']) {
+      await act(async () => page.controller.sendMessage(agent, text, [shot], []));
+      const form = forms.at(-1);
+      assert.equal(commands.length, 1, `${text}: an attached /steer is chat, not a command`);
+      assert.equal(form.get('text'), text);
+      assert.equal(form.get('caption'), text);
+      const files = form.getAll('files');
+      assert.equal(files.length, 1, `${text}: the attachment is not dropped`);
+      assert.equal(files[0].name, 'steer-shot.png');
+      assert.equal(await files[0].text(), 'steer-screenshot-bytes');
+    }
+  } finally { await page.close(); }
+});
+
 test('a terminal reboot rejection is a delivered command outcome, not a send failure', async () => {
   const operation = {
     operation_id: 'd'.repeat(32),

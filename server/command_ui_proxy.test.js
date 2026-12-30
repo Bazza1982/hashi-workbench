@@ -53,6 +53,20 @@ test('/sys prompt text is forwarded losslessly without the generic 16K command c
   );
 });
 
+test('/steer forwards an arbitrary-length body without the generic command cap', () => {
+  const longBody = ('first line\n\n' + 'steer '.repeat(4000) + 'tail').repeat(2);
+  assert.ok(Array.from(longBody).length > 16_384);
+  const command = `/steer ${longBody}`;
+  const prepared = prepareCommandUIRequest({ ...body(), command }, connection, 'WORKBENCH');
+  assert.equal(decodeTransport(prepared.body.command).command, command);
+  assert.doesNotThrow(() => prepareCommandUIRequest({ ...body(), command: '/steer' }, connection));
+  // Only /steer is free-form: a lookalike keeps the generic ceiling.
+  assert.throws(
+    () => prepareCommandUIRequest({ ...body(), command: `/steer_extra ${'x'.repeat(17_000)}` }, connection),
+    /command_menu_command_invalid/,
+  );
+});
+
 test('/sys has one explicit prompt-size error instead of transport or argument failures', () => {
   assert.doesNotThrow(() => prepareCommandUIRequest({
     ...body(), command: `/sys 4 save ${'x'.repeat(MAX_SYS_PROMPT_CHARS)}`,

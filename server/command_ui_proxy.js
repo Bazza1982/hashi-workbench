@@ -37,6 +37,15 @@ function isSysCommand(value) {
   return typeof value === 'string' && /^\s*\/sys(?:@\S+)?(?:\s|$)/iu.test(value);
 }
 
+// Commands whose argument is free-form user prose (a steer direction) carry no
+// Workbench-side length ceiling: the command text is the message.
+const FREE_TEXT_COMMANDS = new Set(['steer']);
+
+function commandName(value) {
+  const match = /^\/([A-Za-z0-9_-]+)(?:@\S+)?(?:\s|$)/u.exec(String(value || '').trim());
+  return match ? match[1].toLowerCase() : '';
+}
+
 function sysPromptBody(value) {
   if (!isSysCommand(value)) return null;
   const match = /^\s*\/sys(?:@\S+)?\s+(?:(?:global|g|local|l)\s+)?\S+\s+(?:save|replace)(?:\r\n|[ \t\r\n])([\s\S]*)$/iu.exec(value);
@@ -131,8 +140,9 @@ export function prepareCommandUIRequest(body, connection, clientId = '') {
           : `System prompt text is too long; the maximum is ${MAX_SYS_PROMPT_CHARS} characters.`,
       );
     }
-    const limit = isSysCommand(command) ? MAX_SYS_COMMAND_CHARS : 16_384;
-    if (unicodeCharacterCount(command) > limit) {
+    const limit = isSysCommand(command) ? MAX_SYS_COMMAND_CHARS
+      : FREE_TEXT_COMMANDS.has(commandName(command)) ? null : 16_384;
+    if (limit !== null && unicodeCharacterCount(command) > limit) {
       if (isSysCommand(command)) {
         const chinese = /^zh(?:-|$)/iu.test(String(ui.ui_locale || ''));
         fail(
