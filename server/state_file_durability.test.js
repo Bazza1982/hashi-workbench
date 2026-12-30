@@ -211,6 +211,26 @@ test('a transient fsync failure does not block a later save of the same target',
   assert.deepEqual(tempLeftovers(root), []);
 });
 
+test('residue at the legacy fixed PID temp path never blocks a later save in the same process', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'workbench-desktop-legacy-residue-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const installation = desktopSettings(root);
+  // Exactly what the old `<target>.<pid>.tmp` naming left behind when its
+  // first write failed: the residue used to make every later save of the same
+  // target fail with EEXIST (wx refuses to reopen the name).
+  const settings = path.join(root, 'desktop-installation.json');
+  const intent = path.join(root, 'desktop-installation.intent.json');
+  fs.writeFileSync(`${settings}.${process.pid}.tmp`, 'partial');
+  fs.writeFileSync(`${intent}.${process.pid}.tmp`, 'partial');
+
+  const status = installation.setEnabled(false, { expectedRevision: 0 });
+
+  assert.equal(status.enabled, false);
+  assert.equal(JSON.parse(fs.readFileSync(settings, 'utf8')).enabled, false);
+  assert.equal(JSON.parse(fs.readFileSync(intent, 'utf8')).enabled, false);
+  assert.equal(desktopSettings(root).status().enabled, false, 'a fresh process reads the disabled setting back');
+});
+
 test('a transient publish failure still lets the next dismissal reach the disk', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'workbench-minato-retry-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
