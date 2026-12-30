@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { writeDurableFile } from './state_file_durability.js';
+
 const SOURCES = Object.freeze(['workbench', 'hashi']);
 const DEFAULT_STATE_DIR = fileURLToPath(new URL('../state/workbench', import.meta.url));
 const MAX_BYTES = 64 * 1024;
@@ -76,7 +78,7 @@ export class GroupSourceStore {
     this.io.mkdirSync(directory, { recursive: true });
     const temp = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;
     try {
-      this.io.writeFileSync(temp, `${JSON.stringify(document, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+      writeDurableFile(temp, `${JSON.stringify(document, null, 2)}\n`, { io: this.io });
       this.io.renameSync(temp, this.filePath);
     } catch {
       try { this.io.unlinkSync(temp); } catch {}
