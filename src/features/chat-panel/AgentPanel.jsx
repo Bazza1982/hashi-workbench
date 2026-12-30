@@ -34,7 +34,7 @@ import CommandPicker from '../command-menu/CommandPicker.jsx';
 import CommandPanel from '../command-menu/CommandPanel.jsx';
 import { getCommandPanelText } from '../command-menu/commandPanelText.js';
 import { useCommandMenuContext } from '../command-menu/CommandMenuContext.jsx';
-import { selectCommandText, slashMenuQuery } from '../command-menu/commandMenuPolicy.js';
+import { commandPickerVisibleFor, selectCommandText, slashMenuQuery } from '../command-menu/commandMenuPolicy.js';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useConversationScroll } from './useConversationScroll.js';
@@ -1641,8 +1641,10 @@ export function AgentPanel({
   const commandPanelText = getCommandPanelText(ui.chatMessageLocale);
   const [dismissedCommandInput, setDismissedCommandInput] = useState(null);
   const slashQuery = slashMenuQuery(input);
-  const commandPickerVisible = commandPickerOpen || (slashQuery !== null && dismissedCommandInput !== input);
   const [attachments, setAttachments] = useState(() => readRecoverableComposerDraftAttachments(draftKey));
+  const commandPickerVisible = commandPickerVisibleFor(input, attachments.length, {
+    open: commandPickerOpen, dismissed: dismissedCommandInput,
+  });
   const cornerExpand = !simpleMode && globalThis.CSS?.supports?.('field-sizing: content');
   const canUndoClear = clearedDraft?.draftKey === draftKey && !input;
   const [draftSyncState, setDraftSyncState] = useState({ syncStatus: 'idle', conflict: null });

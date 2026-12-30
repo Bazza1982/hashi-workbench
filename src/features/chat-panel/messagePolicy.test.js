@@ -30,6 +30,18 @@ test('all attachment-free slash commands use the command-card transport, includi
   assert.equal(shouldDispatchCommandMenu('/telegram', 0, 1), false);
 });
 
+test('/steer keeps the command path at any length, and an attached /steer goes out with its files', () => {
+  const longSteer = `/steer ${'direction '.repeat(3000)}\nsecond paragraph`;
+  assert.ok(longSteer.length > 16_384);
+  assert.equal(shouldDispatchCommandMenu(longSteer, 0, 0), true);
+  assert.equal(shouldDispatchCommandMenu('/steer', 0, 0), true);
+  // Pure /steer or /steer with a body: any attachment routes it through chat.
+  for (const text of ['/steer', '/steer review this screenshot', longSteer]) {
+    assert.equal(shouldDispatchCommandMenu(text, 1, 0), false);
+    assert.equal(shouldDispatchCommandMenu(text, 0, 1), false);
+  }
+});
+
 test('successful commands without an authoritative message do not fabricate a transcript echo', () => {
   assert.equal(commandResultNotice({ messages: [] }), '');
   assert.equal(commandResultNotice({ result: { messages: [] } }), '');

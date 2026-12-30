@@ -105,6 +105,16 @@ export function mergeLocalCommandCatalogue(commands, ...localCommands) {
   return additions.length ? [...list, ...additions] : list;
 }
 
+/** A slash line that carries an attachment is ordinary chat (it goes out with
+ *  its files), so the command picker must neither open for it nor take the
+ *  Enter key away from the send path. */
+export function commandPickerVisibleFor(input, attachments = 0, {
+  open = false, dismissed = '',
+} = {}) {
+  if (attachments > 0) return false;
+  return open || (slashMenuQuery(input) !== null && dismissed !== input);
+}
+
 export function selectCommandText(input, name, attachments = 0) {
   if (typeof name !== 'string' || !/^[a-z0-9_]{1,64}$/.test(name)) return null;
   if (attachments || (String(input).trim() && slashMenuQuery(input) === null)) return null;
