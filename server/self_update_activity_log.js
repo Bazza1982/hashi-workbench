@@ -6,6 +6,7 @@
 // separate in log.txt for deep operator troubleshooting.
 import fs from 'node:fs';
 import path from 'node:path';
+import { publishDurableFile } from './state_file_durability.js';
 
 export const ACTIVITY_LOG_FILENAME = 'activity.jsonl';
 const MAX_STORED_ENTRIES = 200;
@@ -80,9 +81,7 @@ export function appendActivityEntry(activityPath, entry, { secret = '' } = {}) {
     const lines = content.split(/\r?\n/u).filter(Boolean);
     if (lines.length > ROTATE_THRESHOLD) {
       const kept = lines.slice(-MAX_STORED_ENTRIES);
-      const tmp = `${activityPath}.${process.pid}.tmp`;
-      fs.writeFileSync(tmp, `${kept.join('\n')}\n`, 'utf8');
-      fs.renameSync(tmp, activityPath);
+      publishDurableFile(activityPath, `${kept.join('\n')}\n`);
     }
   } catch {
     // Activity logging is best-effort and must never break update control paths.

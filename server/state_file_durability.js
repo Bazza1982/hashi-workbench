@@ -10,6 +10,7 @@
 //   * a file that no longer parses is moved aside (never silently overwritten)
 //     and reported, so the reader can rebuild from its seed instead of throwing
 //     on every call and deadlocking whatever waited on it.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 
 /**
@@ -25,6 +26,41 @@ export function writeDurableFile(filePath, data, { io = fs, encoding = 'utf8', m
     io.fsyncSync(descriptor);
   } finally {
     io.closeSync(descriptor);
+  }
+}
+
+/**
+ * The sibling temp name for one publish attempt: unique per write, so a retry
+ * after a failed attempt never collides with the residue of the last one.
+ */
+export function uniqueStateTempPath(filePath) {
+  return `${filePath}.tmp-${process.pid}-${crypto.randomUUID()}`;
+}
+
+/**
+ * Publish `data` at `filePath`: write + fsync a unique sibling temp file, then
+ * rename it into place.
+ *
+ * `wx` (inside writeDurableFile) refuses to reuse an existing name, so the
+ * temp path must be unique per attempt — a fixed `<target>.<pid>.tmp` turns
+ * one transient failure (EPERM on rename, EIO on fsync) into a permanent
+ * EEXIST for every later save in the same process. Whatever fails before the
+ * rename publishes the file, the temp file this attempt created is removed, so
+ * the next attempt starts clean instead of finding residue in the way.
+ */
+export function publishDurableFile(filePath, data, {
+  io = fs, encoding = 'utf8', mode = 0o600, temporary = uniqueStateTempPath(filePath),
+} = {}) {
+  let published = false;
+  try {
+    writeDurableFile(temporary, data, { io, encoding, mode });
+    io.renameSync(temporary, filePath);
+    published = true;
+  } finally {
+    if (!published) {
+      const cleanup = typeof io.unlinkSync === 'function' ? io : fs;
+      try { cleanup.unlinkSync(temporary); } catch { /* never created, or already gone */ }
+    }
   }
 }
 

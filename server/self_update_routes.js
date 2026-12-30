@@ -45,7 +45,7 @@ import {
 } from './self_update_repo_lock.js';
 import { windowsNodeListenerQuery } from './self_update_listener_scan.js';
 import { selfUpdateFetchEnvironment } from './self_update_git_auth.js';
-import { writeDurableFile } from './state_file_durability.js';
+import { publishDurableFile } from './state_file_durability.js';
 import { createAutoUpdateController } from './self_update_auto.js';
 import { autoWindowOccurrence, normalizeHhmmInput, parseWindowTimeInput, readAutoWindow } from './self_update_window.js';
 
@@ -193,9 +193,7 @@ function readJson(filePath, fallback = null) {
 
 function writeJsonAtomic(filePath, value) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const temporary = `${filePath}.${process.pid}.tmp`;
-  writeDurableFile(temporary, `${JSON.stringify(value, null, 2)}\n`);
-  fs.renameSync(temporary, filePath);
+  publishDurableFile(filePath, `${JSON.stringify(value, null, 2)}\n`);
 }
 
 async function gitResult(gitExec, repoRoot, args, { timeout = 15000, env, trimStdout = true } = {}) {

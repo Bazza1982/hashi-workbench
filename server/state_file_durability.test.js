@@ -5,7 +5,11 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { HashiConnectionRegistry } from './hashi_connections.js';
-import { quarantineCorruptStateFile, writeDurableFile } from './state_file_durability.js';
+import { MinatoIssueDismissals } from './minato_issue_dismissals.js';
+import { RemoteDesktopInstallation } from './remote_desktop_installation.js';
+import {
+  publishDurableFile, quarantineCorruptStateFile, uniqueStateTempPath, writeDurableFile,
+} from './state_file_durability.js';
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'workbench-state-durability-'));
@@ -102,4 +106,129 @@ test('a quarantine failure never fails the read it was protecting', (t) => {
   assert.equal(warnings[0].code, 'state_file_corrupt_isolated');
   assert.equal(warnings[0].detail.isolated, null);
   assert.equal(warnings[0].detail.reason, 'Unexpected end of JSON input');
+});
+
+const tempLeftovers = (root) => fs.readdirSync(root).filter((name) => name.includes('.tmp-'));
+
+function failOnceOn(name) {
+  const original = fs[name];
+  let armed = true;
+  fs[name] = (...args) => {
+    if (armed) {
+      armed = false;
+      const error = new Error(`${name} failed once`);
+      error.code = name === 'fsyncSync' ? 'EIO' : 'EPERM';
+      throw error;
+    }
+    return original(...args);
+  };
+  return () => { fs[name] = original; };
+}
+
+test('publishDurableFile uses a fresh temp name per attempt and removes it when the publish fails', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'workbench-publish-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const target = path.join(root, 'state.json');
+  assert.notEqual(uniqueStateTempPath(target), uniqueStateTempPath(target));
+
+  const originalRename = fs.renameSync;
+  const names = [];
+  let armed = true;
+  fs.renameSync = (from, to) => {
+    names.push(path.basename(from));
+    if (armed) {
+      armed = false;
+      throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+    }
+    return originalRename(from, to);
+  };
+  try {
+    assert.throws(() => publishDurableFile(target, '{"first":1}\n'), /EPERM/u);
+    assert.equal(fs.existsSync(target), false);
+    assert.deepEqual(fs.readdirSync(root), [], 'the failed attempt left no temp file behind');
+
+    publishDurableFile(target, '{"second":2}\n');
+  } finally {
+    fs.renameSync = originalRename;
+  }
+  assert.equal(fs.readFileSync(target, 'utf8'), '{"second":2}\n');
+  assert.equal(names.length, 2);
+  assert.notEqual(names[0], names[1], 'each attempt gets its own temp name, so wx never sees a leftover');
+  assert.deepEqual(fs.readdirSync(root), ['state.json']);
+});
+
+function desktopSettings(root) {
+  return new RemoteDesktopInstallation({
+    platform: 'win32',
+    hostIdentity: () => ({ physical_host_id: 'a'.repeat(64), interactive_session_id: '1' }),
+    env: { HASHI_WORKBENCH_STATE_DIR: root, HASHI_WORKBENCH_DESKTOP: '1' },
+    registry: { list: () => [] },
+    gateway: {},
+  });
+}
+
+test('a transient rename failure does not block disabling the remote desktop in the same process', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'workbench-desktop-retry-rename-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const installation = desktopSettings(root);
+  assert.equal(installation.status().enabled, true);
+  assert.equal(installation.status().revision, 0);
+
+  const restore = failOnceOn('renameSync');
+  try {
+    assert.throws(() => installation.setEnabled(false, { expectedRevision: 0 }), /renameSync failed once/u);
+  } finally {
+    restore();
+  }
+  assert.equal(installation.config.enabled, true, 'a failed save leaves the in-memory setting untouched');
+
+  const status = installation.setEnabled(false, { expectedRevision: 0 });
+  assert.equal(status.enabled, false);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'desktop-installation.json'), 'utf8')).enabled, false);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'desktop-installation.intent.json'), 'utf8')).enabled, false);
+  assert.deepEqual(tempLeftovers(root), [], 'no temp residue after the retry');
+  assert.equal(desktopSettings(root).status().enabled, false, 'a fresh process reads the disabled setting back');
+});
+
+test('a transient fsync failure does not block a later save of the same target', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'workbench-desktop-retry-fsync-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const installation = desktopSettings(root);
+
+  const restore = failOnceOn('fsyncSync');
+  try {
+    assert.throws(() => installation.setEnabled(false, { expectedRevision: 0 }), /fsyncSync failed once/u);
+  } finally {
+    restore();
+  }
+  assert.equal(installation.config.enabled, true);
+  assert.deepEqual(tempLeftovers(root), [], 'the failed flush removed its temp file');
+
+  const status = installation.setEnabled(false, { expectedRevision: 0 });
+  assert.equal(status.enabled, false);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'desktop-installation.json'), 'utf8')).enabled, false);
+  assert.equal(desktopSettings(root).status().enabled, false);
+  assert.deepEqual(tempLeftovers(root), []);
+});
+
+test('a transient publish failure still lets the next dismissal reach the disk', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'workbench-minato-retry-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const filePath = path.join(root, 'minato_issue_dismissals.json');
+  const store = new MinatoIssueDismissals({ filePath });
+
+  const restore = failOnceOn('renameSync');
+  try {
+    store.record('issue-first', { code: 'gateway_lost_events', component: 'gateway' });
+  } finally {
+    restore();
+  }
+  assert.equal(fs.existsSync(filePath), false, 'the failed write did not publish anything');
+  assert.deepEqual(tempLeftovers(root), [], 'the failed write left no temp file behind');
+
+  store.record('issue-second', { code: 'gateway_lost_events', component: 'gateway' });
+  const reopened = new MinatoIssueDismissals({ filePath });
+  assert.deepEqual(reopened.instances().sort(), ['issue-first', 'issue-second'],
+    'both dismissals are on disk after the retry');
+  assert.deepEqual(fs.readdirSync(root), ['minato_issue_dismissals.json']);
 });

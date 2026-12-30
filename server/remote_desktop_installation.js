@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { cachedLocalHostIdentity, refreshLocalHostIdentity } from './local_host_identity.js';
-import { writeDurableFile } from './state_file_durability.js';
+import { publishDurableFile } from './state_file_durability.js';
 
 const fail = code => { throw Object.assign(new Error(code), { code, status:503 }); };
 const settingError = (code, status) => Object.assign(new Error(code), { code, status });
@@ -117,10 +117,8 @@ export class RemoteDesktopInstallation {
   writeIntent(config = this.config, { tolerant = false } = {}) {
     try {
       fs.mkdirSync(path.dirname(this.intentPathname),{ recursive:true });
-      const temporary=`${this.intentPathname}.${process.pid}.tmp`;
-      writeDurableFile(temporary,`${JSON.stringify({ schema_version:2, enabled:config.enabled,
+      publishDurableFile(this.intentPathname,`${JSON.stringify({ schema_version:2, enabled:config.enabled,
         user_selected:config.user_selected, revision:config.revision },null,2)}\n`);
-      fs.renameSync(temporary,this.intentPathname);
       return true;
     } catch (error) {
       if (tolerant) return false;
@@ -130,9 +128,7 @@ export class RemoteDesktopInstallation {
   save(config = this.config, { tolerant = false } = {}) {
     try {
       fs.mkdirSync(path.dirname(this.pathname),{ recursive:true });
-      const temporary=`${this.pathname}.${process.pid}.tmp`;
-      writeDurableFile(temporary,`${JSON.stringify(config,null,2)}\n`);
-      fs.renameSync(temporary,this.pathname);
+      publishDurableFile(this.pathname,`${JSON.stringify(config,null,2)}\n`);
     } catch (error) {
       if (tolerant) return false;
       throw error;
