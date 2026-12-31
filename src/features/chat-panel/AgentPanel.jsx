@@ -47,7 +47,9 @@ import { getAgentRegistryText } from '../agent-registry/agentRegistryText.js';
 import PinnedMessageBar from './PinnedMessageBar.jsx';
 import ComposerIcon from './ComposerIcon.jsx';
 import { useComposerIme, composerFocusGraceRemaining } from './useComposerIme.js';
-import { panelHandlerDispatchers, retainPanelInputs } from './agentPanelIsolation.js';
+import {
+  panelHandlerDispatchers, retainPanelInputs, stabilizePanelInputs,
+} from './agentPanelIsolation.js';
 import { recordComposerImeDiagnostic as diagnoseIme } from './composerImeDiagnostics.js';
 import AttachmentMenu from './AttachmentMenu.jsx';
 import {
@@ -3487,8 +3489,14 @@ function AgentPanelCore({
                 // must not confirm or journal the unselected Pinyin it carries.
                 if (composerIme.change(e) || composerIme.active) return;
                 const native = e.nativeEvent;
-                if (native?.inputType === 'insertText' && typeof native.data === 'string' && native.data.length) {
+                const inputType = String(native?.inputType || '');
+                if (inputType === 'insertText' && typeof native.data === 'string' && native.data.length) {
                   diagnoseIme(e.target, 'plain_insert', 'observed', { ...composerIme.describe(e.target), chars: native.data.length });
+                } else if (e.target.value.length === 0 && inputType.startsWith('delete')) {
+                  // iOS keeps the keyboard — and the focus — when a short run of
+                  // input is backspaced away, so no blur ever reports the wipe.
+                  // Length only: the typed text itself is never read.
+                  diagnoseIme(e.target, 'plain_delete', 'observed', composerIme.describe(e.target));
                 }
                 commitComposerSnapshot(e.target.value, attachmentsRef.current, { localEdit: true });
               }}
@@ -3675,15 +3683,15 @@ const AgentPanelIsolated = memo(AgentPanelCore);
 
 export function AgentPanel(props) {
   const latest = useRef(props);
-  latest.current = props;
-  const dispatch = useRef(null);
-  if (dispatch.current === null) dispatch.current = panelHandlerDispatchers(latest);
-  const inputs = {};
-  for (const [key, value] of Object.entries(props)) {
-    inputs[key] = typeof value === 'function' ? dispatch.current(key) : value;
-  }
+  const [dispatch] = useState(() => panelHandlerDispatchers(latest));
   const held = useRef(null);
-  const retained = retainPanelInputs(held.current, inputs);
-  held.current = retained;
+  const retained = retainPanelInputs(held.current, stabilizePanelInputs(props, dispatch));
+  // A render can still be thrown away (a Suspense fallback, an interrupted
+  // concurrent update). Committing in a layout effect keeps a discarded render
+  // from ever reaching the handlers the panel is showing.
+  useLayoutEffect(() => {
+    latest.current = props;
+    held.current = retained;
+  });
   return <AgentPanelIsolated {...retained} />;
 }

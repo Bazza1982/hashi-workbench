@@ -538,3 +538,59 @@ test('the iOS burst rules stay off on a desktop keyboard', () => {
   const cleared = recordComposerImeDiagnostic(null, 'blur', 'observed', { value_length: 0 });
   assert.equal(cleared.incident, undefined);
 });
+
+test('iOS backspacing a short run to an empty field reports the wipe', async () => {
+  wireProbeTelemetry();
+  probeJournal.length = 0;
+  const env = probeWindow();
+  enableComposerImeDiagnostics(env.target, { expiresInMs: 0 });
+  recordComposerImeDiagnostic(env.node, 'focus', 'observed', { value_length: 0 });
+  for (let index = 1; index <= 3; index += 1) {
+    env.advance(120);
+    withoutTimers(() => recordComposerImeDiagnostic(env.node, 'plain_insert', 'observed',
+      { value_length: index, chars: 1 }));
+  }
+  env.advance(160);
+  // The field keeps focus and the keyboard: the wipe arrives as a plain_delete
+  // instead of a blur, and it is the same incident.
+  const cleared = withoutTimers(() => recordComposerImeDiagnostic(env.node, 'plain_delete', 'observed',
+    { value_length: 0, input_type: 'deleteContentBackward' }));
+  assert.equal(cleared.incident, 'rapid_input_clear_reset');
+  assert.equal(await flushUiDiagnostics(), true);
+  const incident = probeJournal.filter(event => event.event === 'ime.incident'
+    && event.incident_kind === 'rapid_input_clear_reset').at(-1);
+  assert.ok(incident, 'the wipe was reported');
+  assert.equal(incident.ime_event, 'plain_delete');
+  assert.equal(incident.value_length, 0);
+  assert.ok(incident.ime_trail.includes('plain_insert'), incident.ime_trail);
+  assert.ok(incident.ime_trail.includes('plain_delete'), incident.ime_trail);
+});
+
+test('a delete that leaves text behind is neither a wipe nor an insert', () => {
+  const env = probeWindow();
+  enableComposerImeDiagnostics(env.target, { expiresInMs: 0 });
+  recordComposerImeDiagnostic(env.node, 'focus', 'observed', { value_length: 0 });
+  for (let index = 1; index <= 3; index += 1) {
+    env.advance(120);
+    recordComposerImeDiagnostic(env.node, 'plain_insert', 'observed', { value_length: index, chars: 1 });
+  }
+  env.advance(120);
+  const partial = recordComposerImeDiagnostic(env.node, 'plain_delete', 'observed',
+    { value_length: 2, input_type: 'deleteContentBackward' });
+  assert.equal(partial.incident, undefined, 'text is still there, so nothing was wiped');
+  // The run was broken by the delete: two more letters do not make a burst.
+  env.advance(120);
+  const first = recordComposerImeDiagnostic(env.node, 'plain_insert', 'observed', { value_length: 3, chars: 1 });
+  env.advance(120);
+  const second = recordComposerImeDiagnostic(env.node, 'plain_insert', 'observed', { value_length: 4, chars: 1 });
+  assert.equal(first.incident, undefined);
+  assert.equal(second.incident, undefined);
+});
+
+test('a plain delete is dropped on a desktop keyboard', () => {
+  const clock = clockWindow();
+  enableComposerImeDiagnostics(clock.target, { expiresInMs: 0 });
+  recordComposerImeDiagnostic(null, 'focus', 'observed', { value_length: 0 });
+  const deleted = recordComposerImeDiagnostic(null, 'plain_delete', 'observed', { value_length: 0 });
+  assert.equal(deleted, null, 'desktop typing stays out of the ring');
+});

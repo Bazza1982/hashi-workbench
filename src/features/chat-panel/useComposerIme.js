@@ -30,7 +30,9 @@ export const COMPOSER_FOCUS_GRACE_MS = 400;
 
 const documents = new WeakMap();
 function documentState(doc) {
-  if (!documents.has(doc)) documents.set(doc, { active: new Set(), listeners: new Set(), graceUntil: 0 });
+  if (!documents.has(doc)) {
+    documents.set(doc, { active: new Set(), listeners: new Set(), graceUntil: 0, graceNode: null });
+  }
   return documents.get(doc);
 }
 export function hasComposerComposition(root) {
@@ -63,13 +65,22 @@ export function composerInputState(node) {
   };
 }
 export function noteComposerFocus(node) {
-  if (node?.ownerDocument) documentState(node.ownerDocument).graceUntil = Date.now() + COMPOSER_FOCUS_GRACE_MS;
+  if (!node?.ownerDocument) return;
+  const state = documentState(node.ownerDocument);
+  state.graceUntil = Date.now() + COMPOSER_FOCUS_GRACE_MS;
+  state.graceNode = node;
 }
 // A field that lost focus is no longer waiting for the keyboard: leaving the
 // grace armed made a focus/blur pair (2ms apart) label the next out-of-focus
-// field write as a keyboard-rise write.
+// field write as a keyboard-rise write. Only the field that owns the grace may
+// end it, so a delayed blur from the previous field cannot disarm the field
+// that just took focus.
 export function clearComposerFocus(node) {
-  if (node?.ownerDocument) documentState(node.ownerDocument).graceUntil = 0;
+  if (!node?.ownerDocument) return;
+  const state = documentState(node.ownerDocument);
+  if (state.graceNode !== node) return;
+  state.graceUntil = 0;
+  state.graceNode = null;
 }
 export function subscribeComposerSettled(doc, listener) {
   if (!doc) return () => {};

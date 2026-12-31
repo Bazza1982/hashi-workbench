@@ -43,7 +43,7 @@ async function mountGuard(t) {
   };
   input('abcpin', 'pin', 'insertCompositionText', true);
   return {
-    guard, field, commits, input,
+    guard, field, commits, input, dom,
     end: data => guard.end({ ...event, data }),
     blur() { field.blur(); guard.blur(event); },
   };
@@ -268,4 +268,29 @@ test('a focus that is followed by a blur never leaves a rise grace behind', asyn
     await nextTask();
   });
   assert.equal(composerFocusGraceRemaining(field), 0);
+});
+
+test('a delayed blur from the previous field keeps the new focus grace', async t => {
+  const { guard, dom, field } = await mountGuard(t);
+  const previousField = dom.window.document.createElement('textarea');
+  dom.window.document.body.append(previousField);
+  await act(async () => {
+    guard.finish(true);
+    guard.focus({ currentTarget: previousField });
+    guard.focus({ currentTarget: field });
+    await nextTask();
+  });
+  assert.ok(composerFocusGraceRemaining(field) > 0, 'the field that just focused owns the grace');
+  // 输入框 A 的 blur 事件迟到，不能把刚聚焦的 B 的宽限期清掉。
+  await act(async () => {
+    guard.blur({ currentTarget: previousField });
+    await nextTask();
+  });
+  assert.ok(composerFocusGraceRemaining(field) > 0,
+    'only the field that owns the grace may end it');
+  await act(async () => {
+    guard.blur({ currentTarget: field });
+    await nextTask();
+  });
+  assert.equal(composerFocusGraceRemaining(field), 0, 'its own blur still ends it');
 });
