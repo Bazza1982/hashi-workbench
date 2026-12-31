@@ -2028,15 +2028,20 @@ export function useWorkbenchController() {
 
   // Completion changes the work set, not its connection authority. With SSE
   // connected and nothing in flight there is no activity to watch: the
-  // scheduler stays idle instead of waking the phone every few seconds.
-  const activityPollingNeeded = activitySchedulerNeeded(
-    unreadRows.map(([id, state]) => ({
-      state,
-      includeHistorical: stateMap[id]?.sessionId === state.sessionId
-        && stateMap[id]?.contextGeneration === state.contextGeneration,
-    })),
-    { generating: agents.some(agent => agent.is_generating === true), sseConnected },
-  );
+  // periodic scheduler stays idle instead of waking the phone every few
+  // seconds. A cursor still owed a terminal read stays reachable by an SSE
+  // notification, an online event or the return to the foreground, so the
+  // last public commentary is never stranded behind a finished Run.
+  const activitySourceRows = unreadRows.map(([id, state]) => ({
+    state,
+    includeHistorical: stateMap[id]?.sessionId === state.sessionId
+      && stateMap[id]?.contextGeneration === state.contextGeneration,
+  }));
+  const activityPollingNeeded = activitySchedulerNeeded(activitySourceRows, {
+    generating: agents.some(agent => agent.is_generating === true), sseConnected,
+  });
+  const activityCatchUpNeeded = activitySourceRows.some(({ state, includeHistorical }) =>
+    requestsToPoll(state, { includeHistorical }).length > 0);
   const answerPollingNeeded = unreadRows.some(([, state]) => frontendAnswerFeedsToPoll(state).length > 0);
   const requestPollingScope = viewNamespace();
   const ingressConfirmationSessionKey = Object.entries(stateMap)
@@ -2537,7 +2542,7 @@ export function useWorkbenchController() {
   }, [refreshMode, transcriptAgentIdsKey, activeHashiInactive, sseConnected]);
 
   useEffect(() => {
-    if (!activityPollingNeeded || activeHashiInactive) return undefined;
+    if (!activityCatchUpNeeded || activeHashiInactive) return undefined;
     const activityAbort = new AbortController();
     let inFlight = false, cancelled = false;
     const retryAfter = {};
@@ -2675,20 +2680,26 @@ export function useWorkbenchController() {
       for (const key of Object.keys(emptyNextPollAt)) delete emptyNextPollAt[key];
       void pollRequestActivity();
     };
+    // A live Run arms the periodic scheduler. A finished Run that still owes
+    // its last activity read is woken by the notification handler
+    // (activityPollNowRef) instead, so an idle conversation schedules no timer
+    // at all while the read itself stays reachable.
     const activityInterval = refreshModeActivitySchedulerInterval(refreshMode, { sseConnected });
-    const stop = startMessagePolling((resumed) => {
-      if (resumed) for (const key of Object.keys(emptyNextPollAt)) delete emptyNextPollAt[key];
-      return pollRequestActivity();
-    }, activityInterval, {
-      immediate: true, label: 'request_activity', backgroundInterval: receptionCadence(activityInterval),
-    });
+    const stop = activityPollingNeeded
+      ? startMessagePolling((resumed) => {
+        if (resumed) for (const key of Object.keys(emptyNextPollAt)) delete emptyNextPollAt[key];
+        return pollRequestActivity();
+      }, activityInterval, {
+        immediate: true, label: 'request_activity', backgroundInterval: receptionCadence(activityInterval),
+      })
+      : () => {};
     return () => {
       cancelled = true;
       activityAbort.abort();
       activityPollNowRef.current = null;
       stop();
     };
-  }, [refreshMode, activityPollingNeeded, requestPollingScope, activeHashiInactive, sseConnected]);
+  }, [refreshMode, activityCatchUpNeeded, activityPollingNeeded, requestPollingScope, activeHashiInactive, sseConnected]);
 
   useEffect(() => {
     if (!answerPollingNeeded || activeHashiInactive) return undefined;
