@@ -2544,7 +2544,7 @@ export function useWorkbenchController() {
   useEffect(() => {
     if (!activityCatchUpNeeded || activeHashiInactive) return undefined;
     const activityAbort = new AbortController();
-    let inFlight = false, cancelled = false;
+    let inFlight = false, cancelled = false, pendingWake = false;
     const retryAfter = {};
     const emptyPollCounts = {};
     const emptyNextPollAt = {};
@@ -2671,13 +2671,24 @@ export function useWorkbenchController() {
       } finally {
         batch.close();
         inFlight = false;
-        if (continueImmediately && !cancelled && !batch.signal.aborted) {
+        // A notification that arrived while this batch was in flight is
+        // coalesced into one more read once the batch settles: the snapshot
+        // this read returned may predate that event, so the wake is kept
+        // instead of dropped.
+        const wake = pendingWake && !cancelled && !activityAbort.signal.aborted;
+        if (wake) {
+          pendingWake = false;
+          for (const key of Object.keys(emptyNextPollAt)) delete emptyNextPollAt[key];
+        }
+        if ((continueImmediately || wake) && !cancelled && !batch.signal.aborted) {
           setTimeout(() => { void pollRequestActivity(); }, 0);
         }
       }
     };
     activityPollNowRef.current = () => {
+      if (cancelled) return;
       for (const key of Object.keys(emptyNextPollAt)) delete emptyNextPollAt[key];
+      if (inFlight) { pendingWake = true; return; }
       void pollRequestActivity();
     };
     // A live Run arms the periodic scheduler. A finished Run that still owes
