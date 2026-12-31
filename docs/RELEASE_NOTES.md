@@ -1,19 +1,27 @@
-# Workbench changes on main
+# HASHI Workbench release history
 
-Workbench `2.0.0-beta.1` is the current source version on `main`. The Beta
-label reflects internal testing; it does not publish an installer or update
-an existing installation. Check the running build commit on the target
-server or Electron application.
-Use the [user guide](USER_GUIDE.md) for current operation.
+## [2.0.0-beta.1 · Public Beta](RELEASE_NOTES_v2.0.0-beta.1.md)
 
-## Unreleased
+This source release includes Chat, Canvas, File Share and workflow tools.
+For installation see the [quick start](../README.md#quick-start). Check the
+running build commit when comparing a server or Electron app with the
+[user guide](USER_GUIDE.md).
+
+**Known issue.** The iPhone Pinyin candidate bar can still go blank in Chat.
+[Issue #98](https://github.com/Bazza1982/hashi-workbench/issues/98) tracks
+reproduction reports. The latest diagnostic changes do not resolve it.
 
 - **Coming Soon:** Simple Mode (the desktop default layout and its settings
   menu), the Built-in Browser and Live Captions are hidden in this release.
   Simple Mode's source stays in the tree, and a saved `simple` layout opens
   Chat Mode instead.
 
-## Beta milestone (6 December 2026)
+## Earlier development milestones
+
+The entries below describe earlier builds. Some features are hidden in the
+public beta. Historical PR numbers refer to the development repository.
+
+### Beta milestone (6 December 2026)
 
 - The iPhone composer avoids rewriting input and viewport geometry while
   the native keyboard is handling Pinyin composition or autocorrection.
@@ -23,7 +31,7 @@ Use the [user guide](USER_GUIDE.md) for current operation.
   #247 ·
   #249
 
-## 1–2 December 2026
+### 1–2 December 2026
 
 - [Agent groups](USER_GUIDE.md#agent-groups) can stay local to Workbench or
   use the selected HASHI instance's shared groups. A one-time copy replaces

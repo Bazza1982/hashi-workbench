@@ -2,7 +2,7 @@
 
 Copyright (c) 2026 Barry Li.
 
-The proposed public source snapshot licenses Barry Li's independently developed
+This source distribution licenses Barry Li's independently developed
 Workbench code under the GNU Affero General Public License, version 3 only
 (AGPL-3.0-only). See [LICENSE](LICENSE) and the path declarations in
 [REUSE.toml](REUSE.toml). The AGPL permits personal and commercial use under
