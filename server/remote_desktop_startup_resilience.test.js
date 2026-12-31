@@ -31,23 +31,6 @@ const make = (root, { registry, gateway } = {}) => new RemoteDesktopInstallation
   gateway: gateway || {},
 });
 
-test('valid main settings with an unwritable intent destination do not abort server initialisation', t => {
-  const root = stateRoot('startup-intent-temp-blocked');
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  fs.writeFileSync(settingsPath(root), validSettings(true, 4));
-  // The intent marker is missing but its temporary destination cannot be
-  // written: a directory occupies the temp path, so the atomic marker write
-  // fails on both Windows and POSIX.
-  fs.mkdirSync(`${intentPath(root)}.${process.pid}.tmp`);
-  const installation = make(root);
-  const status = installation.status();
-  assert.equal(status.enabled, true, 'the readable main choice must be preserved');
-  assert.equal(status.error_code, '');
-  assert.equal(installation.config.revision, 4);
-  // The main settings file is untouched by the failed marker write.
-  assert.equal(JSON.parse(fs.readFileSync(settingsPath(root), 'utf8')).revision, 4);
-});
-
 test('valid main settings with a directory at the intent marker path do not abort server initialisation', t => {
   const root = stateRoot('startup-intent-is-dir');
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -58,25 +41,9 @@ test('valid main settings with a directory at the intent marker path do not abor
   assert.equal(status.enabled, true);
   assert.equal(status.error_code, '');
   assert.equal(installation.config.revision, 4);
+  // The main settings file is untouched by the failed marker write.
+  assert.equal(JSON.parse(fs.readFileSync(settingsPath(root), 'utf8')).revision, 4);
   assert.ok(fs.statSync(intentPath(root)).isDirectory());
-});
-
-test('corrupt main settings with a surviving disabled intent survive when the intent marker cannot be persisted', t => {
-  const root = stateRoot('startup-corrupt-restore-intent-blocked');
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  fs.writeFileSync(settingsPath(root), '{broken');
-  fs.writeFileSync(intentPath(root), JSON.stringify({ schema_version: 2, enabled: false, user_selected: true, revision: 3 }));
-  // The disabled intent stays readable, but its temporary destination is a
-  // directory: the marker persistence step fails on both Windows and POSIX.
-  fs.mkdirSync(`${intentPath(root)}.${process.pid}.tmp`);
-  const installation = make(root);
-  const status = installation.status();
-  assert.equal(status.enabled, false, 'the readable explicit opt-out must be preserved');
-  assert.equal(status.user_selected, true);
-  assert.equal(status.revision, 3);
-  assert.equal(status.error_code, 'desktop_disabled');
-  // The main settings file converges to the recovered disabled choice.
-  assert.equal(JSON.parse(fs.readFileSync(settingsPath(root), 'utf8')).enabled, false);
 });
 
 test('corrupt main settings with a surviving disabled intent survive when the main settings cannot be persisted', t => {

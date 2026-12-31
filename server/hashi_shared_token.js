@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { tightenStateAcl } from './self_update_routes.js';
+import { writeDurableFile } from './state_file_durability.js';
 
 export const SHARED_TOKEN_MIN_LENGTH = 16;
 export const SHARED_TOKEN_MAX_LENGTH = 512;
@@ -120,7 +121,7 @@ function atomicWrite(pathname, payload) {
   fs.mkdirSync(path.dirname(pathname), { recursive: true, mode: 0o700 });
   const temporary = `${pathname}.tmp-${process.pid}-${Date.now()}`;
   try {
-    fs.writeFileSync(temporary, `${JSON.stringify(payload, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+    writeDurableFile(temporary, `${JSON.stringify(payload, null, 2)}\n`);
     fs.renameSync(temporary, pathname);
     try { fs.chmodSync(pathname, 0o600); } catch { /* Windows uses ACLs. */ }
   } finally {

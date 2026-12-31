@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { fingerprintText } from '../shared/chat_draft_contract.js';
 import { normalizeWorkbenchAgentIdentity } from './agents.js';
+import { writeDurableFile } from './state_file_durability.js';
 
 const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_STATE_DIR = path.resolve(SERVER_DIR, '..', 'state', 'workbench');
@@ -93,7 +94,7 @@ function atomicJsonWrite(filePath, payload, io) {
   io.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
   const temporary = `${filePath}.tmp-${process.pid}-${crypto.randomUUID()}`;
   try {
-    io.writeFileSync(temporary, `${JSON.stringify(payload, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+    writeDurableFile(temporary, `${JSON.stringify(payload, null, 2)}\n`, { io });
     io.renameSync(temporary, filePath);
     try { io.chmodSync(filePath, 0o600); } catch { /* Windows permissions differ. */ }
   } finally {
@@ -582,7 +583,7 @@ export class AgentAvatarStore {
       const target = this.customFilePath(sid, key);
       this.io.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
       const temporary = `${target}.tmp-${process.pid}-${crypto.randomUUID()}`;
-      try { this.io.writeFileSync(temporary, bytes, { mode: 0o600 }); this.io.renameSync(temporary, target); }
+      try { writeDurableFile(temporary, bytes, { io: this.io }); this.io.renameSync(temporary, target); }
       finally { try { this.io.rmSync(temporary, { force: true }); } catch { /* publication removed it */ } }
     }
     state.scopes[sid] = structuredClone(legacy);
@@ -821,7 +822,7 @@ export class AgentAvatarStore {
     this.io.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
     const temporary = `${filePath}.tmp-${process.pid}-${crypto.randomUUID()}`;
     try {
-      this.io.writeFileSync(temporary, webpBytes, { mode: 0o600 });
+      writeDurableFile(temporary, webpBytes, { io: this.io });
       this.io.renameSync(temporary, filePath);
     } finally {
       try { this.io.rmSync(temporary, { force: true }); } catch { /* renamed */ }
@@ -856,7 +857,7 @@ export class AgentAvatarStore {
     const target = path.join(directory, fileName);
     const temporary = `${target}.tmp-${process.pid}-${crypto.randomUUID()}`;
     try {
-      this.io.writeFileSync(temporary, webpBytes, { mode: 0o600 });
+      writeDurableFile(temporary, webpBytes, { io: this.io });
       this.io.renameSync(temporary, target);
     } finally {
       try { this.io.rmSync(temporary, { force: true }); } catch { /* renamed */ }

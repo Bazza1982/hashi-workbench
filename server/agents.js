@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { writeDurableFile } from './state_file_durability.js';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DEFAULT_AGENTS_JSON = path.resolve(__dirname, '..', 'state', 'workbench', 'agents.json');
@@ -100,7 +102,7 @@ function saveConfig(data) {
   const escaped = json.replace(/"(?:\\.|[^"\\])*"/g, (match) => escapeJsonUnicode(match));
   const temporary = `${AGENTS_JSON}.tmp-${process.pid}-${Date.now()}`;
   try {
-    fs.writeFileSync(temporary, `${escaped}\n`, { encoding: 'utf-8', mode: 0o600 });
+    writeDurableFile(temporary, `${escaped}\n`);
     fs.renameSync(temporary, AGENTS_JSON);
   } finally {
     try {

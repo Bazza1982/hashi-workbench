@@ -25,6 +25,8 @@ Use a branch checkout for development or branch-based updates.
 
 ## What to explore
 
+- **Steering** — Send long `/steer` instructions with attachments through Chat on a compatible HASHI instance.
+- **Local state** — Saves flush JSON before publication and preserve corrupt files separately for diagnosis.
 - **Chat** — Switch between Agents, search conversations, save drafts
   and attach files. Read cached conversations while disconnected.
 - **Canvas** — Link tasks, approvals and files, then use HAL blocks to

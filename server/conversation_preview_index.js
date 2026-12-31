@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { conversationSummary } from '../src/features/chat-mode/conversationPolicy.js';
 import { declaredMessageChannel, hchatReplyOriginOf, normalizeMessages } from '../src/features/chat-panel/messagePolicy.js';
+import { writeDurableFile } from './state_file_durability.js';
 
 const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_STATE_DIR = path.resolve(SERVER_DIR, '..', 'state', 'workbench');
@@ -145,10 +146,7 @@ function atomicJson(io, filePath, value) {
   io.mkdirSync(path.dirname(filePath), { recursive: true });
   const temporary = `${filePath}.tmp-${process.pid}-${Date.now()}`;
   try {
-    io.writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, {
-      encoding: 'utf8',
-      mode: 0o600,
-    });
+    writeDurableFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { io });
     io.renameSync(temporary, filePath);
   } finally {
     try { io.rmSync(temporary, { force: true }); } catch { /* already replaced */ }
