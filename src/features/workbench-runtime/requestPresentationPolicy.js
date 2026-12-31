@@ -184,6 +184,25 @@ export function reconcileTranscriptRequests(state, payload = {}, { liveDiscovery
   if (active && (active.executionTerminal || ENDED.has(active.phase))) next = { ...next, activeRequestId: null, isTyping: false, cancellingRequest: false };
   return next;
 }
+/** A Run this conversation is still waiting on: the only thing whose activity
+ *  can change while the user is idle. */
+export function requestInFlight(state = {}) {
+  if (state.isTyping === true) return true;
+  return Object.values(state.requestPresentations || {})
+    .some(record => record && !record.executionTerminal && !ENDED.has(record.phase));
+}
+/** Whether the `request_activity` scheduler has live work to wake up for.
+ *  Activity polling watches a Run that is still running. With the SSE stream
+ *  connected a finished Run's answer arrives on its own, so an idle phone was
+ *  being woken every few seconds to read nothing — the scheduler stays off
+ *  until a Run is in flight again, or until SSE is down and polling is the
+ *  only path left. */
+export function activitySchedulerNeeded(rows = [], { generating = false, sseConnected = false } = {}) {
+  const live = generating === true || rows.some(({ state }) => requestInFlight(state));
+  if (sseConnected && !live) return false;
+  return rows.some(({ state, includeHistorical = true }) =>
+    requestsToPoll(state, { includeHistorical }).length > 0);
+}
 export function requestsToPoll(state = {}, { includeHistorical = true } = {}) {
   const records = Object.values(state.requestPresentations || {});
   if (!records.some(record => !record.activityComplete && !record.activityUnavailable)) return [];

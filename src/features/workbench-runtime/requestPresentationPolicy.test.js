@@ -1,14 +1,17 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
   presentationRequestId,
   activityFailurePlan,
+  activitySchedulerNeeded,
   applyActivityPayload,
   expectsFinal,
   presentationNotice,
   reconcileTranscriptRequests,
   registerRequest,
+  requestInFlight,
+  requestsToPoll,
 } from './requestPresentationPolicy.js';
 
 // Verbatim rows from HASHI's own `build_chat_projection`: one Run that handed
@@ -375,4 +378,45 @@ test('a fresh cancelled request with no newer request or message still returns c
     },
   };
   assert.equal(presentationNotice(state, {}), 'chatRequestCancelled');
+});
+
+// The activity scheduler spends a wake-up every few seconds looking for
+// progress on Runs the server has already finished. With SSE connected there
+// is nothing to watch until a Run is live again; without SSE, polling is the
+// only path and must stay armed.
+test('with SSE connected an idle conversation keeps the activity scheduler off until a Run is live again', () => {
+  const now = Date.now();
+  const finished = {
+    ...SILENT_RUN, request_id: 'req-idle-tail', final_message_id: 'msg_final_tail',
+    created_at: new Date(now - 60_000).toISOString(), completed_at: new Date(now - 30_000).toISOString(),
+  };
+  const final = { role: 'assistant', kind: 'final', requestId: 'req-idle-tail', content: 'answer' };
+  const idle = reconcileTranscriptRequests(
+    { sessionId: SESSION.session_id, contextGeneration: 1, messages: [final], requestPresentations: {} },
+    { ...SESSION, messages: [final], requests: [finished] },
+  );
+  const rows = [{ state: idle, includeHistorical: true }];
+  assert.equal(requestInFlight(idle), false, 'a finished Run is not in flight');
+  // It still owes an activity drain — that is the record that kept waking an
+  // idle phone every few seconds.
+  assert.equal(requestsToPoll(idle, { includeHistorical: true }).length, 1);
+  assert.equal(activitySchedulerNeeded(rows, { sseConnected: true }), false,
+    'no Run is in flight and SSE is connected');
+  assert.equal(activitySchedulerNeeded(rows, { sseConnected: false }), true,
+    'without SSE, polling is the only path');
+  assert.equal(activitySchedulerNeeded(rows, { sseConnected: true, generating: true }), true,
+    'an agent that is generating arms it');
+
+  const running = {
+    ...finished, request_id: 'req-live', run_id: 'run_live', state: 'running',
+    final_message_id: null, completed_at: null,
+  };
+  const live = reconcileTranscriptRequests(idle, { ...SESSION, messages: [final], requests: [running] });
+  assert.equal(requestInFlight(live), true);
+  assert.equal(activitySchedulerNeeded([{ state: live, includeHistorical: true }], { sseConnected: true }), true,
+    'a live Run arms the scheduler again');
+  assert.equal(activitySchedulerNeeded(
+    [{ state: { sessionId: SESSION.session_id, messages: [], requestPresentations: {} }, includeHistorical: true }],
+    { sseConnected: false },
+  ), false, 'nothing to poll never arms it');
 });

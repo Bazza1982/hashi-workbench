@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startMessagePolling, startVisiblePolling } from './visiblePolling.js';
+import { backgroundReceptionInterval, startMessagePolling, startVisiblePolling } from './visiblePolling.js';
 import { setRefreshDiagnosticObserver } from './refreshDiagnostics.js';
 import { retainEqualJson } from './stableValuePolicy.js';
 
@@ -84,6 +84,65 @@ test('display polling never overlaps a slow task and coalesces a resume', async 
   await Promise.resolve();
   assert.equal(page.timers.size, 1);
   stop();
+});
+
+test('hidden reception drops to the background cadence and catches up the moment the page is visible', async () => {
+  // A phone in the background must not be woken at the 1.5–5s foreground
+  // cadence: reception runs at a fifth of the active cadence, never under 30s.
+  for (const [active, foreground, hidden] of [[1500, 1500, 30_000], [8_000, 8_000, 40_000], [() => 2_000, 2_000, 30_000]]) {
+    const document = new EventTarget();
+    document.visibilityState = 'visible';
+    const window = new EventTarget();
+    let sequence = 0;
+    const scheduled = new Map();
+    const pending = () => [...scheduled.values()].map(entry => entry.delay);
+    const environment = {
+      document,
+      setTimeout(callback, delay) {
+        const id = ++sequence;
+        scheduled.set(id, { delay, callback: () => { scheduled.delete(id); callback(); } });
+        return id;
+      },
+      clearTimeout(id) { scheduled.delete(id); },
+      addEventListener: window.addEventListener.bind(window),
+      removeEventListener: window.removeEventListener.bind(window),
+    };
+    const change = (state) => {
+      document.visibilityState = state;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    const calls = [];
+    const stop = startMessagePolling(resumed => calls.push(resumed), active, { environment });
+    await Promise.resolve();
+    assert.deepEqual(pending(), [foreground], `visible cadence for ${active}`);
+
+    change('hidden');
+    assert.deepEqual(pending(), [hidden], `hidden cadence for ${active} stays at least 30s`);
+    assert.ok(hidden >= 30_000);
+    // A background tick stays on the background cadence instead of drifting up.
+    [...scheduled.values()].at(-1).callback();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.deepEqual(pending(), [hidden], 'background reception keeps its cadence across ticks');
+    assert.deepEqual(calls, [false], 'the background read is a plain, non-resumed poll');
+
+    calls.length = 0;
+    change('visible');
+    assert.deepEqual(calls, [true], 'becoming visible catches up at once');
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.deepEqual(pending(), [foreground], 'the foreground cadence is restored after the catch-up read');
+    stop();
+  }
+});
+
+test('a hidden page keeps its active cadence only while the SSE stream is down', () => {
+  // SSE delivers the conversation while connected, so hidden polling is a
+  // backstop and slows down. With SSE down, polling is the only reception path.
+  assert.equal(backgroundReceptionInterval(1500, true), 30_000);
+  assert.equal(backgroundReceptionInterval(8_000, true), 40_000);
+  assert.equal(backgroundReceptionInterval(1500, false), 1500);
+  assert.equal(backgroundReceptionInterval(() => 2_000, false), 2_000);
 });
 
 test('same metadata retains identity while nested status changes are still observable', () => {

@@ -3565,3 +3565,95 @@ test('a malformed or unchanged Session binding never moves the page', async () =
     assert.equal(commands.at(-1).command_ui.session_id, 'session-a');
   } finally { await page.close(); }
 });
+
+// With SSE connected the stream already carries progress; the activity
+// scheduler exists to watch a Run that is still running. An idle phone was
+// being woken every few seconds to read a Run the server had already finished.
+test('with SSE connected an idle conversation runs no activity scheduler until a Run is live again', { timeout: 25000 }, async () => {
+  const identity = { session_id: 'session-a-agent', context_generation: 1 };
+  const finishedId = 'req-activity-gate';
+  const nextId = 'req-activity-gate-2';
+  const sources = [];
+  const previousEventSource = globalThis.EventSource;
+  class FakeEventSource extends EventTarget {
+    constructor(url) { super(); this.url = url; this.readyState = 0; this.closed = false; sources.push(this); }
+    close() { this.closed = true; this.readyState = 2; }
+  }
+  globalThis.EventSource = FakeEventSource;
+  let live = true;
+  let secondRun = false;
+  let activityReads = 0;
+  let page;
+  const waitUntil = async (predicate, label) => {
+    for (let i = 0; i < 400 && !predicate(); i++) {
+      await act(async () => new Promise(resolve => setTimeout(resolve, 5)));
+    }
+    assert.ok(predicate(), label);
+  };
+  const sessionChange = () => new MessageEvent('hashi.session_change', {
+    data: JSON.stringify({ type: 'hashi.session_change', agent_id: 'agent' }),
+  });
+  try {
+    page = await environment({
+      refreshMode: 'normal', presentActive: true, initialPresentedId: 'agent',
+      initialStorage: { 'workbench-layout': 'telegram' },
+      transcriptHandler: async () => {
+        const started = new Date(Date.now() - 60_000).toISOString();
+        const completed = new Date(Date.now() - 30_000).toISOString();
+        const row = (requestId, runId, state) => ({
+          request_id: requestId, run_id: runId, state, ...identity, sequence: 0,
+          started_at: started, ...(state === 'running' ? {} : { completed_at: completed }),
+        });
+        return {
+          ok: true, ...identity, offset: 0, message_cursor: live || !secondRun ? 0 : 1,
+          messages: live ? [] : [{
+            role: 'assistant', kind: 'final', request_id: finishedId,
+            content: 'the Run finished', ...identity, revision: 1,
+          }],
+          requests: [
+            row(finishedId, 'run-activity-gate', live ? 'running' : 'completed'),
+            ...(secondRun ? [row(nextId, 'run-activity-gate-2', 'running')] : []),
+          ],
+          history_complete: true, activity_replay_complete: true,
+        };
+      },
+      activityHandler: async () => {
+        activityReads += 1;
+        return json({
+          ok: true, request_id: finishedId, ...identity, state: live ? 'running' : 'completed',
+          events: [], latest_sequence: 0, replay_complete: false,
+        });
+      },
+    });
+    await waitUntil(() => activityReads > 0, 'a live Run is watched by the activity scheduler');
+    await waitUntil(() => sources.length === 1, 'the events hub opened a stream');
+    sources[0].readyState = 1;
+    sources[0].dispatchEvent(new Event('open'));
+    sources[0].dispatchEvent(new MessageEvent('hashi.sse_state', {
+      data: JSON.stringify({ type: 'hashi.sse_state', state: 'connected' }),
+    }));
+    await act(async () => { await tick(); });
+    assert.equal(page.controller.stateMap.agent.isTyping, true, 'the Run is reported as running');
+
+    live = false;
+    sources[0].dispatchEvent(sessionChange());
+    await waitUntil(() => page.controller.stateMap.agent?.isTyping === false
+      && page.controller.stateMap.agent?.messages?.some(message => message.content === 'the Run finished'),
+    'the finished Run lands in the conversation');
+    const settledReads = activityReads;
+    sources[0].dispatchEvent(sessionChange());
+    await act(async () => new Promise(resolve => setTimeout(resolve, 400)));
+    assert.equal(activityReads, settledReads,
+      'an idle conversation with SSE connected never polls request activity');
+
+    secondRun = true;
+    sources[0].dispatchEvent(sessionChange());
+    await waitUntil(() => activityReads > settledReads, 'a new live Run arms the activity scheduler again');
+  } finally {
+    try { await page?.close(); } finally {
+      resetWorkbenchEventHubForTests();
+      if (previousEventSource === undefined) delete globalThis.EventSource;
+      else globalThis.EventSource = previousEventSource;
+    }
+  }
+});

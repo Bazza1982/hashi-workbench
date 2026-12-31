@@ -207,6 +207,34 @@ test('no stylesheet reads a custom property nothing defines', () => {
   assert.deepEqual(undefinedReads, []);
 });
 
+// A marquee on a phone that is just sitting on the chat screen keeps the
+// compositor awake for no new information. Phones get a static clipped line;
+// the desktop footer keeps its scroll.
+test('the operational footer stops its endless animation on phones and keeps it on desktop', () => {
+  const source = fs.readFileSync(
+    path.join(currentDirectory, 'design-system', 'patterns', 'operational-footer.css'), 'utf8',
+  );
+  const mobileQuery = '@media (max-width: 768px), (pointer: coarse)';
+  const start = source.indexOf(mobileQuery);
+  assert.ok(start > 0, 'narrow screens and coarse pointers get their own footer rules');
+  const desktop = source.slice(0, start);
+  assert.match(desktop, /\.ticker-track\s*\{[^}]*animation:\s*ticker-scroll[^;]*infinite/,
+    'the desktop marquee still scrolls');
+  const nextQuery = source.indexOf('@media', start + mobileQuery.length);
+  const mobile = source.slice(start, nextQuery === -1 ? undefined : nextQuery);
+  for (const rule of ['.ticker-track', '.ticker-group']) {
+    assert.ok(mobile.includes(rule), `${rule} is handled for phones: ${mobile}`);
+  }
+  assert.match(mobile, /\.ticker-track\s*\{[^}]*animation:\s*none/,
+    'no infinite animation runs on a phone');
+  assert.match(mobile, /\.ticker-track\s*\{[^}]*will-change:\s*auto/,
+    'the phone keeps no permanent transform layer');
+  assert.match(mobile, /\.ticker-group\s*\{[^}]*overflow:\s*hidden/,
+    'the single line is clipped instead of scrolled');
+  assert.match(source, /@media \(prefers-reduced-motion: reduce\)[\s\S]*animation:\s*none/,
+    'reduced motion still stops the marquee on every device');
+});
+
 // Muted text is painted on the accent surfaces too (a selected chat row, a
 // pressed control), not only on the page background, so those pairs have to
 // clear 4.5:1 as well. The retro palettes measured 3.7-4.2:1 there while every

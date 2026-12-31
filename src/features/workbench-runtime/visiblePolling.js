@@ -8,8 +8,26 @@ export function startVisiblePolling(callback, interval, { immediate = false, env
   return startVisibleTaskPolling(callback, interval, { immediate, environment });
 }
 
+// A phone whose screen is off gains nothing from a 1.5–5s reception cadence:
+// the same tick wakes the radio and the JS timer for information SSE already
+// delivers. Background reception runs at a fifth of the foreground cadence,
+// never faster than this floor, and the visibility change catches up at once.
+export const MESSAGE_BACKGROUND_MIN_INTERVAL_MS = 30_000;
+export const MESSAGE_BACKGROUND_INTERVAL_FACTOR = 5;
+
+/** The cadence a hidden page polls reception at. While the SSE stream is down
+ *  polling is the only way a message arrives, so the active cadence is kept
+ *  rather than slowed. */
+export function backgroundReceptionInterval(activeInterval, sseConnected = true) {
+  const active = Math.max(1000, typeof activeInterval === 'function' ? activeInterval() : activeInterval);
+  return sseConnected
+    ? Math.max(MESSAGE_BACKGROUND_MIN_INTERVAL_MS, active * MESSAGE_BACKGROUND_INTERVAL_FACTOR)
+    : active;
+}
+
 export function startMessagePolling(callback, interval, options = {}) {
-  const backgroundInterval = () => Math.max(1000, typeof interval === 'function' ? interval() : interval);
+  const activeInterval = () => Math.max(1000, typeof interval === 'function' ? interval() : interval);
+  const backgroundInterval = () => backgroundReceptionInterval(activeInterval());
   return startVisibleTaskPolling(callback, interval, {
     immediate: false, backgroundInterval, ...options, receiveInBackground: true,
   });
