@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RequestPriorityScheduler } from './networkPriority.js';
-import { startMessagePolling } from './visiblePolling.js';
+import {
+  MESSAGE_BACKGROUND_INTERVAL_FACTOR, MESSAGE_BACKGROUND_MIN_INTERVAL_MS, startMessagePolling,
+} from './visiblePolling.js';
 import { refreshModeTranscriptSchedulerInterval } from './refreshModePolicy.js';
 import { installConnectionGraceFetch } from './connectionGraceFetch.js';
 
@@ -167,11 +169,15 @@ for (const mode of ['normal', 'high', 'power']) {
       assert.equal(page.fired(), 600000 / interval,
         'successful reads cancel their deadline without adding periodic wakes');
       page.change('hidden');
+      const hiddenInterval = Math.max(
+        MESSAGE_BACKGROUND_MIN_INTERVAL_MS, interval * MESSAGE_BACKGROUND_INTERVAL_FACTOR,
+      );
       const hiddenRequests = requests, hiddenWakes = page.fired();
       await page.advance(600000);
-      assert.equal(requests - hiddenRequests, 600000 / interval);
-      assert.equal(page.fired() - hiddenWakes, 600000 / interval,
-        'hidden reception must keep the original cadence without watchdog wakeups');
+      assert.equal(requests - hiddenRequests, 600000 / hiddenInterval);
+      assert.equal(page.fired() - hiddenWakes, 600000 / hiddenInterval,
+        'hidden reception drops to the background cadence without watchdog wakeups');
+      assert.ok(hiddenInterval >= 30_000, 'a hidden phone is never woken faster than every 30s');
       page.dispatch('pagehide'); await flush();
       const before = requests;
       await page.advance(600000);

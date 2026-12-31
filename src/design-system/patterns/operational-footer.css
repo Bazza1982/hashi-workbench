@@ -64,6 +64,34 @@
   }
 }
 
+/* A phone sitting on the chat screen is not watching a marquee: the endless
+   translate keeps the compositor awake and drains the battery for no new
+   information. Narrow screens and coarse pointers get one static clipped line
+   instead, with no persistent GPU layer. The desktop footer is untouched. */
+@media (max-width: 768px), (pointer: coarse) {
+  .ticker-footer {
+    overflow-x: hidden;
+  }
+
+  .ticker-track {
+    animation: none;
+    width: 100%;
+    min-width: 0;
+    will-change: auto;
+  }
+
+  .ticker-group {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ticker-group[aria-hidden="true"] {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ticker-footer {
     overflow-x: auto;

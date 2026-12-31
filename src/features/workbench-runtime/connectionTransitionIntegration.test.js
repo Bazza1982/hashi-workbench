@@ -3565,3 +3565,364 @@ test('a malformed or unchanged Session binding never moves the page', async () =
     assert.equal(commands.at(-1).command_ui.session_id, 'session-a');
   } finally { await page.close(); }
 });
+
+// With SSE connected the stream already carries progress; the activity
+// scheduler exists to watch a Run that is still running. An idle phone was
+// being woken every few seconds to read a Run the server had already finished.
+test('with SSE connected an idle conversation runs no activity scheduler until a Run is live again', { timeout: 25000 }, async () => {
+  const identity = { session_id: 'session-a-agent', context_generation: 1 };
+  const finishedId = 'req-activity-gate';
+  const nextId = 'req-activity-gate-2';
+  const sources = [];
+  const previousEventSource = globalThis.EventSource;
+  class FakeEventSource extends EventTarget {
+    constructor(url) { super(); this.url = url; this.readyState = 0; this.closed = false; sources.push(this); }
+    close() { this.closed = true; this.readyState = 2; }
+  }
+  globalThis.EventSource = FakeEventSource;
+  let live = true;
+  let secondRun = false;
+  let activityReads = 0;
+  let page;
+  const waitUntil = async (predicate, label) => {
+    for (let i = 0; i < 400 && !predicate(); i++) {
+      await act(async () => new Promise(resolve => setTimeout(resolve, 5)));
+    }
+    assert.ok(predicate(), label);
+  };
+  const sessionChange = () => new MessageEvent('hashi.session_change', {
+    data: JSON.stringify({ type: 'hashi.session_change', agent_id: 'agent' }),
+  });
+  try {
+    page = await environment({
+      refreshMode: 'normal', presentActive: true, initialPresentedId: 'agent',
+      initialStorage: { 'workbench-layout': 'telegram' },
+      transcriptHandler: async () => {
+        const started = new Date(Date.now() - 60_000).toISOString();
+        const completed = new Date(Date.now() - 30_000).toISOString();
+        const row = (requestId, runId, state) => ({
+          request_id: requestId, run_id: runId, state, ...identity, sequence: 0,
+          started_at: started, ...(state === 'running' ? {} : { completed_at: completed }),
+        });
+        return {
+          ok: true, ...identity, offset: 0, message_cursor: live || !secondRun ? 0 : 1,
+          messages: live ? [] : [{
+            role: 'assistant', kind: 'final', request_id: finishedId,
+            content: 'the Run finished', ...identity, revision: 1,
+          }],
+          requests: [
+            row(finishedId, 'run-activity-gate', live ? 'running' : 'completed'),
+            ...(secondRun ? [row(nextId, 'run-activity-gate-2', 'running')] : []),
+          ],
+          history_complete: true, activity_replay_complete: true,
+        };
+      },
+      activityHandler: async () => {
+        activityReads += 1;
+        return json({
+          ok: true, request_id: finishedId, ...identity, state: live ? 'running' : 'completed',
+          events: [], latest_sequence: 0, replay_complete: false,
+        });
+      },
+    });
+    await waitUntil(() => activityReads > 0, 'a live Run is watched by the activity scheduler');
+    await waitUntil(() => sources.length === 1, 'the events hub opened a stream');
+    sources[0].readyState = 1;
+    sources[0].dispatchEvent(new Event('open'));
+    sources[0].dispatchEvent(new MessageEvent('hashi.sse_state', {
+      data: JSON.stringify({ type: 'hashi.sse_state', state: 'connected' }),
+    }));
+    await act(async () => { await tick(); });
+    assert.equal(page.controller.stateMap.agent.isTyping, true, 'the Run is reported as running');
+
+    live = false;
+    sources[0].dispatchEvent(sessionChange());
+    await waitUntil(() => page.controller.stateMap.agent?.isTyping === false
+      && page.controller.stateMap.agent?.messages?.some(message => message.content === 'the Run finished'),
+    'the finished Run lands in the conversation');
+    const settledReads = activityReads;
+    // The finished Run still owes its terminal activity cursor, but with SSE
+    // connected nothing polls it on a timer: the page sleeps until a
+    // notification arrives, and one notification reads the cursor once.
+    await act(async () => new Promise(resolve => setTimeout(resolve, 5500)));
+    assert.equal(activityReads, settledReads,
+      'an idle conversation with SSE connected runs no periodic activity timer');
+    sources[0].dispatchEvent(sessionChange());
+    await act(async () => new Promise(resolve => setTimeout(resolve, 400)));
+    assert.ok(activityReads - settledReads <= 1,
+      'one SSE notification catches the open cursor up at most once');
+    const catchUpReads = activityReads;
+    await act(async () => new Promise(resolve => setTimeout(resolve, 600)));
+    assert.equal(activityReads, catchUpReads,
+      'the notification catch-up does not leave a polling loop behind');
+
+    secondRun = true;
+    sources[0].dispatchEvent(sessionChange());
+    await waitUntil(() => activityReads > catchUpReads, 'a new live Run arms the activity scheduler again');
+  } finally {
+    try { await page?.close(); } finally {
+      resetWorkbenchEventHubForTests();
+      if (previousEventSource === undefined) delete globalThis.EventSource;
+      else globalThis.EventSource = previousEventSource;
+    }
+  }
+});
+
+// P1 (R2): a final can land before the last public commentary it precedes
+// becomes readable. Keeping the event-driven catch-up apart from the periodic
+// scheduler means that terminal cursor is still reachable without an idle
+// timer: one SSE notification completes it, the commentary lands before the
+// final, and the page sleeps again.
+test('a late public commentary is caught up once by the SSE notification without arming an idle timer', { timeout: 30000 }, async () => {
+  const identity = { session_id: 'session-a-agent', context_generation: 1 };
+  const requestId = 'req-late-commentary';
+  const sources = [];
+  const previousEventSource = globalThis.EventSource;
+  class FakeEventSource extends EventTarget {
+    constructor(url) { super(); this.url = url; this.readyState = 0; this.closed = false; sources.push(this); }
+    close() { this.closed = true; this.readyState = 2; }
+  }
+  globalThis.EventSource = FakeEventSource;
+  let live = true;
+  let commentaryReadable = false;
+  let activityReads = 0;
+  let page;
+  const waitUntil = async (predicate, label) => {
+    for (let i = 0; i < 400 && !predicate(); i++) {
+      await act(async () => new Promise(resolve => setTimeout(resolve, 5)));
+    }
+    assert.ok(predicate(), label);
+  };
+  const sessionChange = () => new MessageEvent('hashi.session_change', {
+    data: JSON.stringify({ type: 'hashi.session_change', agent_id: 'agent' }),
+  });
+  try {
+    page = await environment({
+      refreshMode: 'normal', presentActive: true, initialPresentedId: 'agent',
+      initialStorage: { 'workbench-layout': 'telegram' },
+      transcriptHandler: async () => {
+        const started = new Date(Date.now() - 60_000).toISOString();
+        const completed = new Date(Date.now() - 30_000).toISOString();
+        return {
+          ok: true, ...identity, offset: 0, message_cursor: live ? 0 : 1,
+          messages: live ? [] : [{
+            role: 'assistant', kind: 'final', request_id: requestId,
+            content: 'the Run finished', ...identity, revision: 1,
+          }],
+          requests: [{
+            request_id: requestId, run_id: 'run-late-commentary', state: live ? 'running' : 'completed',
+            ...identity, sequence: 0, started_at: started, ...(live ? {} : { completed_at: completed }),
+          }],
+          history_complete: true, activity_replay_complete: true,
+        };
+      },
+      activityHandler: async () => {
+        activityReads += 1;
+        // The Run is finished but its last public commentary is not readable
+        // yet, so the cursor is not terminal until that commentary publishes.
+        return json({
+          ok: true, request_id: requestId, ...identity, state: live ? 'running' : 'completed',
+          terminal: commentaryReadable, latest_sequence: commentaryReadable ? 1 : 0,
+          events: commentaryReadable ? [{ sequence: 1, presentation_channel: 'commentary',
+            presentation_enabled: true, summary: 'late public commentary' }] : [],
+          replay_complete: commentaryReadable,
+        });
+      },
+    });
+    await waitUntil(() => activityReads > 0, 'a live Run is watched by the activity scheduler');
+    await waitUntil(() => sources.length === 1, 'the events hub opened a stream');
+    sources[0].readyState = 1;
+    sources[0].dispatchEvent(new Event('open'));
+    sources[0].dispatchEvent(new MessageEvent('hashi.sse_state', {
+      data: JSON.stringify({ type: 'hashi.sse_state', state: 'connected' }),
+    }));
+    await act(async () => { await tick(); });
+
+    // The final lands first; the commentary it precedes is not readable yet.
+    live = false;
+    sources[0].dispatchEvent(sessionChange());
+    await waitUntil(() => page.controller.stateMap.agent?.isTyping === false
+      && page.controller.stateMap.agent?.messages?.some(message => message.content === 'the Run finished'),
+    'the finished Run lands in the conversation');
+    await act(async () => new Promise(resolve => setTimeout(resolve, 400)));
+    assert.equal(page.controller.stateMap.agent.requestPresentations[requestId].activityComplete, false,
+      'a terminal cursor that still owes its commentary stays open');
+    commentaryReadable = true;
+    const readsBeforeCatchUp = activityReads;
+
+    sources[0].dispatchEvent(sessionChange());
+    await waitUntil(() => page.controller.stateMap.agent?.messages?.some(
+      message => message.content === 'late public commentary'),
+    'the late public commentary is caught up by the SSE notification');
+    await act(async () => new Promise(resolve => setTimeout(resolve, 400)));
+
+    const messages = page.controller.stateMap.agent.messages;
+    assert.equal(messages.filter(message => message.content === 'late public commentary').length, 1,
+      'the late commentary is added once');
+    assert.ok(messages.findIndex(message => message.content === 'late public commentary')
+      < messages.findIndex(message => message.content === 'the Run finished'),
+    'the commentary sits before the final it precedes');
+    const record = page.controller.stateMap.agent.requestPresentations[requestId];
+    assert.equal(record.sequence, 1, 'the commentary sequence is recorded');
+    assert.equal(record.activityComplete, true, 'the terminal cursor is complete');
+    assert.equal(activityReads, readsBeforeCatchUp + 1, 'one notification reads the cursor exactly once');
+
+    // Idle again: nothing wakes the page on a timer, and a complete cursor is
+    // never read again even when another notification arrives.
+    await act(async () => new Promise(resolve => setTimeout(resolve, 5500)));
+    assert.equal(activityReads, readsBeforeCatchUp + 1, 'an idle conversation schedules no activity timer');
+    sources[0].dispatchEvent(sessionChange());
+    await act(async () => new Promise(resolve => setTimeout(resolve, 400)));
+    assert.equal(activityReads, readsBeforeCatchUp + 1, 'a complete cursor is never read again');
+  } finally {
+    try { await page?.close(); } finally {
+      resetWorkbenchEventHubForTests();
+      if (previousEventSource === undefined) delete globalThis.EventSource;
+      else globalThis.EventSource = previousEventSource;
+    }
+  }
+});
+
+// P1 (R2, second half): a notification that arrives while the first catch-up
+// read is still in flight must not be dropped. That read snapshotted before
+// the commentary published, so the wake is coalesced and consumed once the
+// batch settles: exactly one more read, no overlap, and no idle timer after.
+test('a notification arriving while a catch-up read is in flight is consumed once the read settles', { timeout: 45000 }, async () => {
+  const identity = { session_id: 'session-a-agent', context_generation: 1 };
+  const requestId = 'req-late-commentary';
+  const sources = [];
+  const previousEventSource = globalThis.EventSource;
+  class FakeEventSource extends EventTarget {
+    constructor(url) { super(); this.url = url; this.readyState = 0; this.closed = false; sources.push(this); }
+    close() { this.closed = true; this.readyState = 2; }
+  }
+  globalThis.EventSource = FakeEventSource;
+  let live = true;
+  let commentaryReadable = false;
+  let activityReads = 0;
+  let activeReads = 0;
+  let maxConcurrentReads = 0;
+  let delayNextReadMs = 0;
+  let onSlowReadStart = null;
+  let page;
+  const waitUntil = async (predicate, label, tries = 400) => {
+    for (let i = 0; i < tries && !predicate(); i++) {
+      await act(async () => new Promise(resolve => setTimeout(resolve, 5)));
+    }
+    assert.ok(predicate(), label);
+  };
+  const sessionChange = () => new MessageEvent('hashi.session_change', {
+    data: JSON.stringify({ type: 'hashi.session_change', agent_id: 'agent' }),
+  });
+  try {
+    page = await environment({
+      refreshMode: 'normal', presentActive: true, initialPresentedId: 'agent',
+      initialStorage: { 'workbench-layout': 'telegram' },
+      transcriptHandler: async () => {
+        const started = new Date(Date.now() - 60_000).toISOString();
+        const completed = new Date(Date.now() - 30_000).toISOString();
+        return {
+          ok: true, ...identity, offset: 0, message_cursor: live ? 0 : 1,
+          messages: live ? [] : [{
+            role: 'assistant', kind: 'final', request_id: requestId,
+            message_ref: 'late-commentary-run-final', content: 'the Run finished',
+            ...identity, revision: 1,
+          }],
+          requests: [{
+            request_id: requestId, run_id: 'run-late-commentary', state: live ? 'running' : 'completed',
+            ...identity, sequence: 0, started_at: started, ...(live ? {} : { completed_at: completed }),
+          }],
+          history_complete: true, activity_replay_complete: true,
+        };
+      },
+      activityHandler: async () => {
+        activityReads += 1;
+        activeReads += 1;
+        maxConcurrentReads = Math.max(maxConcurrentReads, activeReads);
+        // The snapshot is fixed when the request starts: a read already in
+        // flight answers with what was readable then, even if the commentary
+        // publishes while it is away.
+        const readableAtRequest = commentaryReadable;
+        const delayMs = delayNextReadMs;
+        delayNextReadMs = 0;
+        try {
+          if (delayMs > 0) {
+            const started = onSlowReadStart;
+            onSlowReadStart = null;
+            started?.();
+            await new Promise(resolve => setTimeout(resolve, delayMs));
+          }
+          return json({
+            ok: true, request_id: requestId, ...identity, state: live ? 'running' : 'completed',
+            terminal: readableAtRequest, latest_sequence: readableAtRequest ? 1 : 0,
+            events: readableAtRequest ? [{ sequence: 1, presentation_channel: 'commentary',
+              presentation_enabled: true, summary: 'late public commentary' }] : [],
+            replay_complete: readableAtRequest,
+          });
+        } finally {
+          activeReads -= 1;
+        }
+      },
+    });
+    await waitUntil(() => activityReads > 0, 'a live Run is watched by the activity scheduler');
+    await waitUntil(() => sources.length === 1, 'the events hub opened a stream');
+    sources[0].readyState = 1;
+    sources[0].dispatchEvent(new Event('open'));
+    sources[0].dispatchEvent(new MessageEvent('hashi.sse_state', {
+      data: JSON.stringify({ type: 'hashi.sse_state', state: 'connected' }),
+    }));
+    await act(async () => { await tick(); });
+
+    live = false;
+    sources[0].dispatchEvent(sessionChange());
+    await waitUntil(() => page.controller.stateMap.agent?.isTyping === false
+      && page.controller.stateMap.agent?.messages?.some(message => message.content === 'the Run finished'),
+    'the finished Run lands in the conversation');
+    await act(async () => new Promise(resolve => setTimeout(resolve, 400)));
+    assert.equal(page.controller.stateMap.agent.requestPresentations[requestId].activityComplete, false,
+      'a terminal cursor that still owes its commentary stays open');
+
+    const readsBeforeSlow = activityReads;
+    const slowRead = new Promise(resolve => { onSlowReadStart = resolve; });
+    delayNextReadMs = 800;
+    sources[0].dispatchEvent(sessionChange());
+    await slowRead;
+
+    // The commentary publishes while that read is away, so the snapshot the
+    // read answers with predates it. A second notification arrives past the
+    // 60 ms coalesce window, still while the read is in flight.
+    await act(async () => new Promise(resolve => setTimeout(resolve, 120)));
+    assert.equal(activityReads, readsBeforeSlow + 1, 'the first notification started one read');
+    commentaryReadable = true;
+    sources[0].dispatchEvent(sessionChange());
+
+    await waitUntil(() => page.controller.stateMap.agent?.messages?.some(
+      message => message.content === 'late public commentary'),
+    'the notification that arrived during the read is caught up once it settles', 3600);
+    await act(async () => new Promise(resolve => setTimeout(resolve, 400)));
+
+    const messages = page.controller.stateMap.agent.messages;
+    assert.equal(messages.filter(message => message.content === 'late public commentary').length, 1,
+      'the late commentary is added once');
+    assert.ok(messages.findIndex(message => message.content === 'late public commentary')
+      < messages.findIndex(message => message.content === 'the Run finished'),
+    'the commentary sits before the final it precedes');
+    const record = page.controller.stateMap.agent.requestPresentations[requestId];
+    assert.equal(record.sequence, 1, 'the commentary sequence is recorded');
+    assert.equal(record.activityComplete, true, 'the terminal cursor is complete');
+    assert.equal(maxConcurrentReads, 1, 'the wake waits for the read in flight instead of overlapping it');
+    assert.equal(activityReads, readsBeforeSlow + 2, 'the coalesced wake costs one more read');
+
+    await act(async () => new Promise(resolve => setTimeout(resolve, 5500)));
+    assert.equal(activityReads, readsBeforeSlow + 2, 'an idle conversation schedules no activity timer');
+    sources[0].dispatchEvent(sessionChange());
+    await act(async () => new Promise(resolve => setTimeout(resolve, 400)));
+    assert.equal(activityReads, readsBeforeSlow + 2, 'a complete cursor is never read again');
+  } finally {
+    try { await page?.close(); } finally {
+      resetWorkbenchEventHubForTests();
+      if (previousEventSource === undefined) delete globalThis.EventSource;
+      else globalThis.EventSource = previousEventSource;
+    }
+  }
+});

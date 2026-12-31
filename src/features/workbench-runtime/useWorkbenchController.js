@@ -45,8 +45,8 @@ import {
 import { WORKBENCH_UI_TEXT } from '../workbench-shell/workbenchText.js';
 import { getChatExperienceText } from '../chat-mode/chatExperienceText.js';
 import {
-  activityFailurePlan, activityRequiresTranscriptSnapshot, applyActivityPayload,
-  reconcileTranscriptRequests, registerRequest, requestActivityRetryDelay,
+  activityFailurePlan, activityRequiresTranscriptSnapshot, activitySchedulerNeeded,
+  applyActivityPayload, reconcileTranscriptRequests, registerRequest, requestActivityRetryDelay,
   requestSnapshotFingerprint, requestsToPoll, transcriptScope,
 } from './requestPresentationPolicy.js';
 import {
@@ -99,7 +99,9 @@ import {
   conversationRecencyKey,
   readConversationRecency,
 } from '../chat-mode/conversationRecencyPolicy.js';
-import { startMessagePolling, startVisiblePolling, startVisibleTaskPolling } from './visiblePolling.js';
+import {
+  backgroundReceptionInterval, startMessagePolling, startVisiblePolling, startVisibleTaskPolling,
+} from './visiblePolling.js';
 import { subscribeWorkbenchEvent } from './workbenchEvents.js';
 import { retainEqualJson } from './stableValuePolicy.js';
 import {
@@ -406,6 +408,13 @@ export function useWorkbenchController() {
   const [eventsHubOpen, setEventsHubOpen] = useState(false);
   const sseConnected = hashiSseConnected && eventsHubOpen;
   const effectiveSseStateRef = useRef(null);
+  // Reception pollers share one rule: a hidden page polls at the slow
+  // background cadence while the SSE stream carries the conversation, and
+  // keeps its active cadence when SSE is down because polling is then the
+  // only way a message arrives.
+  const receptionCadence = (interval) => () => backgroundReceptionInterval(
+    interval, effectiveSseStateRef.current?.sse_connected === true,
+  );
   useEffect(() => {
     const next = {
       events_hub_open: Boolean(eventsHubOpen),
@@ -2017,11 +2026,22 @@ export function useWorkbenchController() {
     .map((agent) => agent.id)
     .join('\u0000');
 
-  // Completion changes the work set, not its connection authority.
-  const activityPollingNeeded = unreadRows.some(([id, state]) => requestsToPoll(state, {
+  // Completion changes the work set, not its connection authority. With SSE
+  // connected and nothing in flight there is no activity to watch: the
+  // periodic scheduler stays idle instead of waking the phone every few
+  // seconds. A cursor still owed a terminal read stays reachable by an SSE
+  // notification, an online event or the return to the foreground, so the
+  // last public commentary is never stranded behind a finished Run.
+  const activitySourceRows = unreadRows.map(([id, state]) => ({
+    state,
     includeHistorical: stateMap[id]?.sessionId === state.sessionId
       && stateMap[id]?.contextGeneration === state.contextGeneration,
-  }).length > 0);
+  }));
+  const activityPollingNeeded = activitySchedulerNeeded(activitySourceRows, {
+    generating: agents.some(agent => agent.is_generating === true), sseConnected,
+  });
+  const activityCatchUpNeeded = activitySourceRows.some(({ state, includeHistorical }) =>
+    requestsToPoll(state, { includeHistorical }).length > 0);
   const answerPollingNeeded = unreadRows.some(([, state]) => frontendAnswerFeedsToPoll(state).length > 0);
   const requestPollingScope = viewNamespace();
   const ingressConfirmationSessionKey = Object.entries(stateMap)
@@ -2077,13 +2097,12 @@ export function useWorkbenchController() {
       ingressScopeResyncGenerationRef.current = generation;
       void loadAgents(false).catch(() => {});
     };
-    stopPolling = startMessagePolling(
-      refresh,
-      () => refreshModeIngressConfirmationInterval(refreshMode, {
-        pending: hasPendingConfirmation,
-      }),
-      { immediate:true },
-    );
+    const ingressInterval = () => refreshModeIngressConfirmationInterval(refreshMode, {
+      pending: hasPendingConfirmation,
+    });
+    stopPolling = startMessagePolling(refresh, ingressInterval, {
+      immediate: true, backgroundInterval: receptionCadence(ingressInterval),
+    });
     if (halted) stopPolling();
     return () => {
       halted = true;
@@ -2144,11 +2163,14 @@ export function useWorkbenchController() {
         if (conversationPreviewPollNowRef.current === wake) conversationPreviewPollNowRef.current = null;
       };
     }
-    const stop = startMessagePolling(syncConversationPreviews, () => (
+    const previewInterval = () => (
       pending
         ? refreshModeConversationPreviewPendingInterval(mode, { sseConnected })
         : steadyInterval
-    ), { immediate: !startupRequestAlreadyIssued });
+    );
+    const stop = startMessagePolling(syncConversationPreviews, previewInterval, {
+      immediate: !startupRequestAlreadyIssued, backgroundInterval: receptionCadence(previewInterval),
+    });
     return () => {
       cancelled = true;
       if (conversationPreviewPollNowRef.current === wake) conversationPreviewPollNowRef.current = null;
@@ -2506,10 +2528,11 @@ export function useWorkbenchController() {
     };
     const wake = () => { void pollTranscripts(); };
     transcriptPollNowRef.current = wake;
+    const transcriptInterval = refreshModeTranscriptSchedulerInterval(refreshMode, { sseConnected });
     const stop = startMessagePolling((resumed) => {
       if (resumed) wakePresentedTranscriptPolling();
       return pollTranscripts();
-    }, refreshModeTranscriptSchedulerInterval(refreshMode, { sseConnected }), { label: 'transcript' });
+    }, transcriptInterval, { label: 'transcript', backgroundInterval: receptionCadence(transcriptInterval) });
     return () => {
       cancelled = true;
       transcriptAbort.abort();
@@ -2519,9 +2542,9 @@ export function useWorkbenchController() {
   }, [refreshMode, transcriptAgentIdsKey, activeHashiInactive, sseConnected]);
 
   useEffect(() => {
-    if (!activityPollingNeeded || activeHashiInactive) return undefined;
+    if (!activityCatchUpNeeded || activeHashiInactive) return undefined;
     const activityAbort = new AbortController();
-    let inFlight = false, cancelled = false;
+    let inFlight = false, cancelled = false, pendingWake = false;
     const retryAfter = {};
     const emptyPollCounts = {};
     const emptyNextPollAt = {};
@@ -2648,26 +2671,46 @@ export function useWorkbenchController() {
       } finally {
         batch.close();
         inFlight = false;
-        if (continueImmediately && !cancelled && !batch.signal.aborted) {
+        // A notification that arrived while this batch was in flight is
+        // coalesced into one more read once the batch settles: the snapshot
+        // this read returned may predate that event, so the wake is kept
+        // instead of dropped.
+        const wake = pendingWake && !cancelled && !activityAbort.signal.aborted;
+        if (wake) {
+          pendingWake = false;
+          for (const key of Object.keys(emptyNextPollAt)) delete emptyNextPollAt[key];
+        }
+        if ((continueImmediately || wake) && !cancelled && !batch.signal.aborted) {
           setTimeout(() => { void pollRequestActivity(); }, 0);
         }
       }
     };
     activityPollNowRef.current = () => {
+      if (cancelled) return;
       for (const key of Object.keys(emptyNextPollAt)) delete emptyNextPollAt[key];
+      if (inFlight) { pendingWake = true; return; }
       void pollRequestActivity();
     };
-    const stop = startMessagePolling((resumed) => {
-      if (resumed) for (const key of Object.keys(emptyNextPollAt)) delete emptyNextPollAt[key];
-      return pollRequestActivity();
-    }, refreshModeActivitySchedulerInterval(refreshMode, { sseConnected }), { immediate: true, label: 'request_activity' });
+    // A live Run arms the periodic scheduler. A finished Run that still owes
+    // its last activity read is woken by the notification handler
+    // (activityPollNowRef) instead, so an idle conversation schedules no timer
+    // at all while the read itself stays reachable.
+    const activityInterval = refreshModeActivitySchedulerInterval(refreshMode, { sseConnected });
+    const stop = activityPollingNeeded
+      ? startMessagePolling((resumed) => {
+        if (resumed) for (const key of Object.keys(emptyNextPollAt)) delete emptyNextPollAt[key];
+        return pollRequestActivity();
+      }, activityInterval, {
+        immediate: true, label: 'request_activity', backgroundInterval: receptionCadence(activityInterval),
+      })
+      : () => {};
     return () => {
       cancelled = true;
       activityAbort.abort();
       activityPollNowRef.current = null;
       stop();
     };
-  }, [refreshMode, activityPollingNeeded, requestPollingScope, activeHashiInactive, sseConnected]);
+  }, [refreshMode, activityCatchUpNeeded, activityPollingNeeded, requestPollingScope, activeHashiInactive, sseConnected]);
 
   useEffect(() => {
     if (!answerPollingNeeded || activeHashiInactive) return undefined;
@@ -2784,13 +2827,16 @@ export function useWorkbenchController() {
       void pollFrontendAnswers();
     };
     answerPollNowRef.current = wakeAnswers;
+    const answerInterval = refreshModeAnswerSchedulerInterval(refreshMode, { sseConnected });
     const stop = startMessagePolling((resumed) => {
       if (resumed) {
         for (const key of Object.keys(nextPollAt)) delete nextPollAt[key];
         for (const key of Object.keys(emptyCounts)) delete emptyCounts[key];
       }
       return pollFrontendAnswers();
-    }, refreshModeAnswerSchedulerInterval(refreshMode, { sseConnected }), { immediate: true, label: 'frontend_answer' });
+    }, answerInterval, {
+      immediate: true, label: 'frontend_answer', backgroundInterval: receptionCadence(answerInterval),
+    });
     return () => {
       cancelled = true;
       answerAbort.abort();
