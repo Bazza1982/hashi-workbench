@@ -126,3 +126,22 @@ test('queued recovery follows a connection switch and read-only opt-out; malform
   f.sources[0].fail(0);f.sources[0].open();f.connectionTo(null);
   await settle();assert.equal(f.requests.length,0);assert.equal(f.text(),'A');
 });
+
+test('a reconnect reads every live composer in one batched request',async t=>{
+  const f=fixture(t);await f.initialize();
+  const ids=['agent','second','third','fourth'];
+  f.connectionTo({...f.connection,agents:ids});
+  for(const id of ids.slice(1)){
+    const scope=draft.getComposerDraftScope(f.connection.connectionId,id,f.connection.endpoint);
+    const key=policy.composerDraftKey(f.connection.connectionId,id,f.connection.endpoint);
+    const stop=draft.subscribeScopeDraft(scope,()=>{},{key,getCurrentText:()=>'',getCurrentAttachmentIds:()=>[]});
+    t.after(stop);
+  }
+  f.requests.length=0;
+  f.sources[0].fail(0);f.sources[0].open();
+  await settle();
+  t.diagnostic(JSON.stringify({reconnectRequests:f.requests.length,scopes:f.requests.map(r=>r.scopes.length)}));
+  assert.equal(f.requests.length,1,'one reconnect is one request, not one per conversation');
+  assert.equal(f.requests[0].scopes.length,4,'every live composer rides in the same batch');
+  assert.equal(f.requests[0].scopes.some(scope=>scope.mutation),false,'recovery only reads');
+});

@@ -6,10 +6,15 @@ import { NoticeDismiss } from '../shared/NoticeDismiss.jsx';
 import { useComposerNotice } from './useComposerNotice.js';
 import './voice-recorder.css';
 
-export function VoiceRecorderButton({ voice, locale, disabled = false }) {
+export function VoiceRecorderButton({ voice, locale, disabled = false, hidden = false }) {
   const ui = getVoiceText(locale);
   const { phase } = voice.state;
-  return <button type="button" className={`send voice-recorder-button ${phase === 'recording' ? 'recording' : ''}`}
+  // The composer holds this microphone and the send arrow at the same time and
+  // only hides the inactive one, so the action row keeps its nodes for a whole
+  // input session. The microphone is not a send button, so it stays out of the
+  // `.send` selector that names the one action a person can see.
+  return <button type="button" hidden={hidden}
+    className={`voice-recorder-button ${phase === 'recording' ? 'recording' : ''}`}
     data-ui-variant="primary" {...voice.buttonProps}
     disabled={disabled || voice.supported === false || ['stopping', 'uploading', 'retained', 'failed', 'confirmation', 'confirming', 'discarding'].includes(phase)}
     aria-label={phase === 'recording' ? ui.recording : ui.microphone}
