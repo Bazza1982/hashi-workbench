@@ -47,6 +47,7 @@ import { getAgentRegistryText } from '../agent-registry/agentRegistryText.js';
 import PinnedMessageBar from './PinnedMessageBar.jsx';
 import ComposerIcon from './ComposerIcon.jsx';
 import { useComposerIme, composerFocusGraceRemaining } from './useComposerIme.js';
+import { panelHandlerDispatchers, retainPanelInputs } from './agentPanelIsolation.js';
 import { recordComposerImeDiagnostic as diagnoseIme } from './composerImeDiagnostics.js';
 import AttachmentMenu from './AttachmentMenu.jsx';
 import {
@@ -1508,7 +1509,7 @@ async function releaseChatPaths(attachments) {
   }
 }
 
-export function AgentPanel({
+function AgentPanelCore({
   agent,
   backendCatalogue,
   session,
@@ -3662,4 +3663,27 @@ export function AgentPanel({
       {draftReadOnly ? <div className="chat-original-readonly-note" role="status">{quoteUi.contextNote}</div> : null}
     </section>
   );
+}
+
+// Render isolation boundary. App re-renders on every conversation commit, so a
+// background Agent's stateMap update used to re-render this panel (and its
+// composer) even though nothing it draws from changed. The wrapper itself is
+// inert: it swaps handler props for stable dispatchers that always call the
+// newest closure, and keeps unchanged data props, so the panel below only
+// re-renders when an input really changed. See agentPanelIsolation.js.
+const AgentPanelIsolated = memo(AgentPanelCore);
+
+export function AgentPanel(props) {
+  const latest = useRef(props);
+  latest.current = props;
+  const dispatch = useRef(null);
+  if (dispatch.current === null) dispatch.current = panelHandlerDispatchers(latest);
+  const inputs = {};
+  for (const [key, value] of Object.entries(props)) {
+    inputs[key] = typeof value === 'function' ? dispatch.current(key) : value;
+  }
+  const held = useRef(null);
+  const retained = retainPanelInputs(held.current, inputs);
+  held.current = retained;
+  return <AgentPanelIsolated {...retained} />;
 }

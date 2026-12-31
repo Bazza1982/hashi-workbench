@@ -446,3 +446,95 @@ test('a long draft leaves focus and composition_start inside the 1900 character 
   assert.ok(incident.ime_trail.indexOf('focus') < incident.ime_trail.indexOf('composition_start'),
     'key events stay in chronological order');
 });
+
+test('iOS reports a plain-insert burst when no composition ever starts', async () => {
+  wireProbeTelemetry();
+  probeJournal.length = 0;
+  const env = probeWindow();
+  enableComposerImeDiagnostics(env.target, { expiresInMs: 0 });
+  recordComposerImeDiagnostic(env.node, 'focus', 'observed', { value_length: 0 });
+  const first = recordComposerImeDiagnostic(env.node, 'plain_insert', 'observed', { value_length: 1, chars: 1 });
+  env.advance(140);
+  const second = recordComposerImeDiagnostic(env.node, 'plain_insert', 'observed', { value_length: 2, chars: 1 });
+  assert.equal(first.incident, undefined, 'one stray letter is not an incident');
+  assert.equal(second.incident, undefined, 'two letters still need the third');
+  env.advance(140);
+  const third = withoutTimers(() => recordComposerImeDiagnostic(env.node, 'plain_insert', 'observed',
+    { value_length: 3, chars: 1 }));
+  assert.equal(third.incident, 'ios_plain_insert_burst');
+  env.advance(140);
+  const fourth = withoutTimers(() => recordComposerImeDiagnostic(env.node, 'plain_insert', 'observed',
+    { value_length: 4, chars: 1 }));
+  assert.equal(fourth.incident, undefined, 'a reported run re-arms instead of firing on every key');
+  assert.equal(await flushUiDiagnostics(), true);
+  const incidents = probeJournal.filter(event => event.event === 'ime.incident'
+    && event.incident_kind === 'ios_plain_insert_burst');
+  assert.equal(incidents.length, 1, 'one incident per burst');
+  const [incident] = incidents;
+  assert.equal(incident.ime_event, 'plain_insert');
+  assert.equal(incident.value_length, 3);
+  assert.equal(typeof incident.ime_trail, 'string');
+  assert.ok(incident.ime_trail.includes('plain_insert'), incident.ime_trail);
+  assert.ok(incident.ime_trail.includes('focus'), incident.ime_trail);
+  assert.ok(incident.ime_snapshot.startsWith('ios=1 '), incident.ime_snapshot);
+  assert.ok(!JSON.stringify(probeJournal).includes('mimi'), 'no typed text ever leaves the probe');
+});
+
+test('iOS reports a short run of input that is wiped back to empty', async () => {
+  wireProbeTelemetry();
+  probeJournal.length = 0;
+  const env = probeWindow();
+  enableComposerImeDiagnostics(env.target, { expiresInMs: 0 });
+  recordComposerImeDiagnostic(env.node, 'focus', 'observed', { value_length: 0 });
+  for (let index = 1; index <= 4; index += 1) {
+    env.advance(120);
+    withoutTimers(() => recordComposerImeDiagnostic(env.node, 'input_observed', 'observed',
+      { value_length: index, input_type: 'insertText' }));
+  }
+  env.advance(200);
+  const cleared = withoutTimers(() => recordComposerImeDiagnostic(env.node, 'blur', 'observed',
+    { value_length: 0 }));
+  assert.equal(cleared.incident, 'rapid_input_clear_reset');
+  assert.equal(await flushUiDiagnostics(), true);
+  const incident = probeJournal.filter(event => event.event === 'ime.incident').at(-1);
+  assert.ok(incident, 'the wipe was reported');
+  assert.equal(incident.incident_kind, 'rapid_input_clear_reset');
+  assert.equal(incident.ime_event, 'blur');
+  assert.ok(incident.ime_trail.includes('input_observed'), incident.ime_trail);
+  assert.ok(incident.ime_trail.includes('blur'), incident.ime_trail);
+});
+
+test('a long silence or a real composition never counts towards an iOS burst', async () => {
+  wireProbeTelemetry();
+  probeJournal.length = 0;
+  const env = probeWindow();
+  enableComposerImeDiagnostics(env.target, { expiresInMs: 0 });
+  recordComposerImeDiagnostic(env.node, 'focus', 'observed', { value_length: 0 });
+  recordComposerImeDiagnostic(env.node, 'plain_insert', 'observed', { value_length: 1, chars: 1 });
+  recordComposerImeDiagnostic(env.node, 'plain_insert', 'observed', { value_length: 2, chars: 1 });
+  // A real composition proves the candidate bar works: the run restarts.
+  recordComposerImeDiagnostic(env.node, 'composition_start', 'observed', { value_length: 2 });
+  recordComposerImeDiagnostic(env.node, 'composition_end', 'observed', { value_length: 3 });
+  env.advance(600);
+  const afterComposition = recordComposerImeDiagnostic(env.node, 'plain_insert', 'observed',
+    { value_length: 4, chars: 1 });
+  assert.equal(afterComposition.incident, undefined);
+  env.advance(2400);
+  const afterSilence = recordComposerImeDiagnostic(env.node, 'plain_insert', 'observed',
+    { value_length: 5, chars: 1 });
+  assert.equal(afterSilence.incident, undefined, 'letters spread over seconds are not a burst');
+  assert.equal(probeJournal.filter(event => event.event === 'ime.incident').length, 0);
+});
+
+test('the iOS burst rules stay off on a desktop keyboard', () => {
+  const clock = clockWindow();
+  enableComposerImeDiagnostics(clock.target, { expiresInMs: 0 });
+  recordComposerImeDiagnostic(null, 'focus', 'observed', { value_length: 0 });
+  for (let index = 1; index <= 4; index += 1) {
+    const entry = recordComposerImeDiagnostic(null, 'input_observed', 'observed',
+      { value_length: index, input_type: 'insertText' });
+    assert.equal(entry.incident, undefined);
+  }
+  const cleared = recordComposerImeDiagnostic(null, 'blur', 'observed', { value_length: 0 });
+  assert.equal(cleared.incident, undefined);
+});

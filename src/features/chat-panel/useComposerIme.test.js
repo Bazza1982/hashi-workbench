@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import React, { act, useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
-import { useComposerIme } from './useComposerIme.js';
-import { enableComposerImeDiagnostics, readComposerImeDiagnostics } from './composerImeDiagnostics.js';
+import { composerFocusGraceRemaining, composerInputState, useComposerIme } from './useComposerIme.js';
+import {
+  enableComposerImeDiagnostics, readComposerImeDiagnostics, recordComposerImeDiagnostic,
+} from './composerImeDiagnostics.js';
 
 async function mountGuard(t) {
   const dom = new JSDOM('<main></main><textarea></textarea>');
@@ -226,4 +228,44 @@ test('a composition update reports the field state instead of idle', async t => 
   const update = [...entries].reverse().find(entry => entry.event === 'composition_update');
   assert.ok(update, 'the update was recorded');
   assert.notEqual(update.field_state || 'idle', 'idle');
+});
+
+test('a blur ends the keyboard-rise grace so the next out-of-focus write is no incident', async t => {
+  const { guard, field } = await mountGuard(t);
+  enableComposerImeDiagnostics(globalThis.window, { expiresInMs: 0 });
+  await act(async () => {
+    guard.blur({ currentTarget: field });
+    await nextTask();
+  });
+  // 点进输入框后 2ms 又失焦（桌面端常见）: 键盘已经没有在抬起, 宽限期必须结束。
+  assert.equal(composerFocusGraceRemaining(field), 0);
+  assert.equal(composerInputState(field).field_state, 'idle');
+  recordComposerImeDiagnostic(field, 'field_write', 'applied', composerInputState(field));
+  const entry = readComposerImeDiagnostics().at(-1);
+  assert.equal(entry.event, 'field_write');
+  assert.equal(entry.incident, undefined, 'an unfocused write is not a keyboard-rise write');
+});
+
+test('an unfocused write inside the grace window is still reported', async t => {
+  const { guard, field } = await mountGuard(t);
+  enableComposerImeDiagnostics(globalThis.window, { expiresInMs: 0 });
+  await act(async () => {
+    guard.finish(false);
+    guard.focus({ currentTarget: field });
+    await nextTask();
+  });
+  assert.ok(composerFocusGraceRemaining(field) > 0, 'the focus grace is armed');
+  recordComposerImeDiagnostic(field, 'field_write', 'applied', composerInputState(field));
+  assert.equal(readComposerImeDiagnostics().at(-1).incident, 'write_during_keyboard_rise');
+});
+
+test('a focus that is followed by a blur never leaves a rise grace behind', async t => {
+  const { guard, field } = await mountGuard(t);
+  await act(async () => {
+    guard.focus({ currentTarget: field });
+    assert.ok(composerFocusGraceRemaining(field) > 0);
+    guard.blur({ currentTarget: field });
+    await nextTask();
+  });
+  assert.equal(composerFocusGraceRemaining(field), 0);
 });

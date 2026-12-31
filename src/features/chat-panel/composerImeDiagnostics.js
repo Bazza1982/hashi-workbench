@@ -35,6 +35,16 @@ const STALL_MS = 1500;
 const INCIDENTS_PER_HOUR = 20;
 const INCIDENT_DEDUPE_MS = 2000;
 const HOUR_MS = 60 * 60 * 1000;
+// iOS failure mode: the candidate bar never opens, so each keystroke lands as a
+// plain insert with no composition at all. Three in a row inside one short
+// window is already a broken input session.
+const PLAIN_BURST_WINDOW_MS = 1500;
+const PLAIN_BURST_INSERTS = 3;
+// Second iOS shape: a short run of input is wiped back to an empty field. That
+// window is wider because the person types for a second or two before deleting.
+const CLEAR_BURST_WINDOW_MS = 4000;
+const CLEAR_BURST_INSERTS = 3;
+const CLEAR_BURST_INPUTS = 4;
 
 const LABELS = {
   focus: '点进输入框',
@@ -76,6 +86,8 @@ const INCIDENT_LABELS = {
   input_while_unfocused: '输入框失焦后仍有输入事件',
   commit_after_release: '释放后仍按已确认文本提交',
   tentative_text_left: '输入框里留下未提交的拼音',
+  ios_plain_insert_burst: 'iOS 连续无组合输入（候选词栏没有出现）',
+  rapid_input_clear_reset: '短时间内输入后被清空归零',
 };
 
 function countOf(value) {
@@ -185,6 +197,65 @@ function detectIncident(entry, openCompositionAt, lastActivityAt) {
   return null;
 }
 
+function clearInputBurst(state) {
+  state.plainRun = 0;
+  state.plainRunAt = 0;
+  state.burstAt = 0;
+  state.burstInputs = 0;
+  state.burstPlain = 0;
+}
+
+/**
+ * iOS-only failures, still only fixed enums and numbers.
+ *
+ * WebKit on iOS skips `compositionstart` when the candidate bar never opens:
+ * every keystroke of Pinyin is then a `plain_insert` with no composition at all
+ * (the "letters appear, candidate bar missing" incident), and a person who keeps
+ * typing for a second before deleting everything leaves no composition to judge
+ * either. Both shapes are counted per node so one composer cannot inherit
+ * another's run.
+ */
+function iosIncidentFor(entry, state, iosLike) {
+  if (!iosLike) return null;
+  if (entry.event === 'composition_start') {
+    // A real composition proves the candidate path still works: restart.
+    clearInputBurst(state);
+    return null;
+  }
+  const plain = entry.event === 'plain_insert';
+  const input = plain || entry.event === 'input_observed';
+  if (input) {
+    if (entry.composing || entry.field_state === 'composing') return null;
+    // 计数而不是时间戳做「空」的判据：单调时钟的第一条记录就可能是 0ms。
+    if (state.plainRun === 0 || entry.at - state.plainRunAt > PLAIN_BURST_WINDOW_MS) {
+      state.plainRun = 0;
+      state.plainRunAt = entry.at;
+    }
+    if (state.burstInputs === 0 || entry.at - state.burstAt > CLEAR_BURST_WINDOW_MS) {
+      state.burstAt = entry.at;
+      state.burstInputs = 0;
+      state.burstPlain = 0;
+    }
+    state.burstInputs += 1;
+    if (!plain) return null;
+    state.burstPlain += 1;
+    state.plainRun += 1;
+    if (state.plainRun < PLAIN_BURST_INSERTS) return null;
+    // One report per run: the next one needs three more plain inserts.
+    state.plainRun = 0;
+    state.plainRunAt = 0;
+    return 'ios_plain_insert_burst';
+  }
+  if (entry.value_length !== 0 || state.burstInputs === 0) return null;
+  if (entry.at - state.burstAt > CLEAR_BURST_WINDOW_MS) {
+    clearInputBurst(state);
+    return null;
+  }
+  if (state.burstPlain < CLEAR_BURST_INSERTS && state.burstInputs < CLEAR_BURST_INPUTS) return null;
+  clearInputBurst(state);
+  return 'rapid_input_clear_reset';
+}
+
 function createProbe(target, options = {}) {
   if (!target || typeof target !== 'object') return null;
   const expiresInMs = options.expiresInMs === undefined ? EXPIRY_MS : options.expiresInMs;
@@ -207,7 +278,11 @@ function createProbe(target, options = {}) {
   let nodeStates = new WeakMap();
   const sizingCache = new WeakMap();
   // 组合时刻与最近一次输入活动也按节点记：A 在组合、B 卸载时不能拿 A 的时间去判 B 停顿。
-  const detachedState = { composing: false, renders: 0, mutations: 0, openComposition: null, lastActivity: 0 };
+  const freshNodeState = () => ({
+    composing: false, renders: 0, mutations: 0, openComposition: null, lastActivity: 0,
+    plainRun: 0, plainRunAt: 0, burstAt: 0, burstInputs: 0, burstPlain: 0,
+  });
+  const detachedState = freshNodeState();
   let viewportTarget = null;
   let viewportListener = null;
   const standalone = (() => {
@@ -224,7 +299,7 @@ function createProbe(target, options = {}) {
     if (!node || typeof node !== 'object') return detachedState;
     let state = nodeStates.get(node);
     if (!state) {
-      state = { composing: false, renders: 0, mutations: 0, openComposition: null, lastActivity: 0 };
+      state = freshNodeState();
       nodeStates.set(node, state);
     }
     return state;
@@ -469,6 +544,7 @@ function createProbe(target, options = {}) {
       detachedState.mutations = 0;
       detachedState.openComposition = null;
       detachedState.lastActivity = 0;
+      clearInputBurst(detachedState);
       if (stopTimer !== null) target.clearTimeout?.(stopTimer);
       stopTimer = null;
     },
@@ -548,7 +624,8 @@ function createProbe(target, options = {}) {
     // fieldSizing 只在非组合态（挂载、聚焦）读一次并缓存，组合中的事故快照复用它。
     if (event === 'textarea_mount' || event === 'focus') rememberFieldSizing(node);
     // 停顿要用事件更新之前的状态判定：先判、再推进，否则 end / recover / update 上的停顿会漏报。
-    const kind = detectIncident(entry, state.openComposition, state.lastActivity);
+    const kind = iosIncidentFor(entry, state, iosLike)
+      || detectIncident(entry, state.openComposition, state.lastActivity);
     if (kind) emitIncident(entry, kind, node, wasComposing);
     if (event === 'composition_update') {
       state.lastActivity = entry.at;
