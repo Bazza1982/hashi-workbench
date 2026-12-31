@@ -32,7 +32,7 @@ const agents = unreadBatch ? [
 ] : firstChat ? [previousAgent, agent] : [agent];
 const connectionId = 'chat-integration';
 const connectionScope = 'https://chat-integration.invalid';
-const stateMap = {
+const initialStateMap = {
   [agent.id]: firstChat ? { messages: [], historyStatus: 'ready', hasTranscriptSnapshot: true }
     : { messages: [], sessionId: 'integration-session', contextGeneration: 1 },
   [previousAgent.id]: { messages: [], sessionId: 'previous-session', contextGeneration: 1 },
@@ -48,8 +48,36 @@ function Fixture() {
   const layout = useMobileWorkbench();
   const [roster, setRoster] = useState(agents);
   window.fixture.reverseRoster = () => flushSync(() => setRoster(items => [...items].reverse()));
+  // A background conversation commits: the whole map is replaced and only the
+  // other Agent's slice changes, exactly like App after a reception commit.
+  const [stateMap, setStateMap] = useState(initialStateMap);
+  window.fixture.commitBackground = (times = 1) => flushSync(() => setStateMap(previous => {
+    let next = previous;
+    for (let index = 0; index < times; index += 1) {
+      next = {
+        ...next,
+        'background-agent': {
+          sessionId: 'background-session',
+          contextGeneration: 1,
+          messages: [{ role: 'assistant', content: 'background ' + index, messageRef: 'bg-' + index }],
+        },
+      };
+    }
+    return next;
+  }));
+  window.fixture.commitActive = text => flushSync(() => setStateMap(previous => {
+    const current = previous[agent.id] || { sessionId: 'integration-session', contextGeneration: 1 };
+    return {
+      ...previous,
+      [agent.id]: {
+        ...current,
+        messages: [...(current.messages || []), { role: 'assistant', content: text, messageRef: 'active-' + text }],
+      },
+    };
+  }));
   const [mobilePage, setMobilePage] = useState('chat');
   const [activeAgentId, setActiveAgentId] = useState(firstChat ? previousAgent.id : agent.id);
+  window.fixture.stateMap = stateMap;
   const [unreadWarningCount, setUnreadWarningCount] = useState(unreadBatch ? agents.length : 0);
   window.fixture.layout = layout.layoutMode;
   window.fixture.setUnreadWarningCount = setUnreadWarningCount;

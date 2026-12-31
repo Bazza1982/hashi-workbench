@@ -47,6 +47,9 @@ import { getAgentRegistryText } from '../agent-registry/agentRegistryText.js';
 import PinnedMessageBar from './PinnedMessageBar.jsx';
 import ComposerIcon from './ComposerIcon.jsx';
 import { useComposerIme, composerFocusGraceRemaining } from './useComposerIme.js';
+import {
+  panelHandlerDispatchers, retainPanelInputs, stabilizePanelInputs,
+} from './agentPanelIsolation.js';
 import { recordComposerImeDiagnostic as diagnoseIme } from './composerImeDiagnostics.js';
 import AttachmentMenu from './AttachmentMenu.jsx';
 import {
@@ -1508,7 +1511,7 @@ async function releaseChatPaths(attachments) {
   }
 }
 
-export function AgentPanel({
+function AgentPanelCore({
   agent,
   backendCatalogue,
   session,
@@ -3486,8 +3489,14 @@ export function AgentPanel({
                 // must not confirm or journal the unselected Pinyin it carries.
                 if (composerIme.change(e) || composerIme.active) return;
                 const native = e.nativeEvent;
-                if (native?.inputType === 'insertText' && typeof native.data === 'string' && native.data.length) {
+                const inputType = String(native?.inputType || '');
+                if (inputType === 'insertText' && typeof native.data === 'string' && native.data.length) {
                   diagnoseIme(e.target, 'plain_insert', 'observed', { ...composerIme.describe(e.target), chars: native.data.length });
+                } else if (e.target.value.length === 0 && inputType.startsWith('delete')) {
+                  // iOS keeps the keyboard — and the focus — when a short run of
+                  // input is backspaced away, so no blur ever reports the wipe.
+                  // Length only: the typed text itself is never read.
+                  diagnoseIme(e.target, 'plain_delete', 'observed', composerIme.describe(e.target));
                 }
                 commitComposerSnapshot(e.target.value, attachmentsRef.current, { localEdit: true });
               }}
@@ -3662,4 +3671,27 @@ export function AgentPanel({
       {draftReadOnly ? <div className="chat-original-readonly-note" role="status">{quoteUi.contextNote}</div> : null}
     </section>
   );
+}
+
+// Render isolation boundary. App re-renders on every conversation commit, so a
+// background Agent's stateMap update used to re-render this panel (and its
+// composer) even though nothing it draws from changed. The wrapper itself is
+// inert: it swaps handler props for stable dispatchers that always call the
+// newest closure, and keeps unchanged data props, so the panel below only
+// re-renders when an input really changed. See agentPanelIsolation.js.
+const AgentPanelIsolated = memo(AgentPanelCore);
+
+export function AgentPanel(props) {
+  const latest = useRef(props);
+  const [dispatch] = useState(() => panelHandlerDispatchers(latest));
+  const held = useRef(null);
+  const retained = retainPanelInputs(held.current, stabilizePanelInputs(props, dispatch));
+  // A render can still be thrown away (a Suspense fallback, an interrupted
+  // concurrent update). Committing in a layout effect keeps a discarded render
+  // from ever reaching the handlers the panel is showing.
+  useLayoutEffect(() => {
+    latest.current = props;
+    held.current = retained;
+  });
+  return <AgentPanelIsolated {...retained} />;
 }
