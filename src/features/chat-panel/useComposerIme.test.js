@@ -1,12 +1,9 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import React, { act, useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
-import { composerFocusGraceRemaining, composerInputState, useComposerIme } from './useComposerIme.js';
-import {
-  enableComposerImeDiagnostics, readComposerImeDiagnostics, recordComposerImeDiagnostic,
-} from './composerImeDiagnostics.js';
+import { useComposerIme } from './useComposerIme.js';
 
 async function mountGuard(t) {
   const dom = new JSDOM('<main></main><textarea></textarea>');
@@ -217,80 +214,3 @@ test('confirming English text after pinyin still commits it', async t => {
   assert.deepEqual(commits, [['hello', true]]);
 });
 
-test('a composition update reports the field state instead of idle', async t => {
-  const { guard, field } = await mountGuard(t);
-  enableComposerImeDiagnostics(globalThis.window, { expiresInMs: 0 });
-  await act(async () => {
-    guard.update({ currentTarget: field });
-    await nextTask();
-  });
-  const entries = readComposerImeDiagnostics();
-  const update = [...entries].reverse().find(entry => entry.event === 'composition_update');
-  assert.ok(update, 'the update was recorded');
-  assert.notEqual(update.field_state || 'idle', 'idle');
-});
-
-test('a blur ends the keyboard-rise grace so the next out-of-focus write is no incident', async t => {
-  const { guard, field } = await mountGuard(t);
-  enableComposerImeDiagnostics(globalThis.window, { expiresInMs: 0 });
-  await act(async () => {
-    guard.blur({ currentTarget: field });
-    await nextTask();
-  });
-  // 点进输入框后 2ms 又失焦（桌面端常见）: 键盘已经没有在抬起, 宽限期必须结束。
-  assert.equal(composerFocusGraceRemaining(field), 0);
-  assert.equal(composerInputState(field).field_state, 'idle');
-  recordComposerImeDiagnostic(field, 'field_write', 'applied', composerInputState(field));
-  const entry = readComposerImeDiagnostics().at(-1);
-  assert.equal(entry.event, 'field_write');
-  assert.equal(entry.incident, undefined, 'an unfocused write is not a keyboard-rise write');
-});
-
-test('an unfocused write inside the grace window is still reported', async t => {
-  const { guard, field } = await mountGuard(t);
-  enableComposerImeDiagnostics(globalThis.window, { expiresInMs: 0 });
-  await act(async () => {
-    guard.finish(false);
-    guard.focus({ currentTarget: field });
-    await nextTask();
-  });
-  assert.ok(composerFocusGraceRemaining(field) > 0, 'the focus grace is armed');
-  recordComposerImeDiagnostic(field, 'field_write', 'applied', composerInputState(field));
-  assert.equal(readComposerImeDiagnostics().at(-1).incident, 'write_during_keyboard_rise');
-});
-
-test('a focus that is followed by a blur never leaves a rise grace behind', async t => {
-  const { guard, field } = await mountGuard(t);
-  await act(async () => {
-    guard.focus({ currentTarget: field });
-    assert.ok(composerFocusGraceRemaining(field) > 0);
-    guard.blur({ currentTarget: field });
-    await nextTask();
-  });
-  assert.equal(composerFocusGraceRemaining(field), 0);
-});
-
-test('a delayed blur from the previous field keeps the new focus grace', async t => {
-  const { guard, dom, field } = await mountGuard(t);
-  const previousField = dom.window.document.createElement('textarea');
-  dom.window.document.body.append(previousField);
-  await act(async () => {
-    guard.finish(true);
-    guard.focus({ currentTarget: previousField });
-    guard.focus({ currentTarget: field });
-    await nextTask();
-  });
-  assert.ok(composerFocusGraceRemaining(field) > 0, 'the field that just focused owns the grace');
-  // 输入框 A 的 blur 事件迟到，不能把刚聚焦的 B 的宽限期清掉。
-  await act(async () => {
-    guard.blur({ currentTarget: previousField });
-    await nextTask();
-  });
-  assert.ok(composerFocusGraceRemaining(field) > 0,
-    'only the field that owns the grace may end it');
-  await act(async () => {
-    guard.blur({ currentTarget: field });
-    await nextTask();
-  });
-  assert.equal(composerFocusGraceRemaining(field), 0, 'its own blur still ends it');
-});

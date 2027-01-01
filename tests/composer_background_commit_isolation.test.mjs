@@ -32,30 +32,45 @@ test('background conversation commits never re-render the composing composer', a
   const field = page.locator('textarea');
   await expect(field).toBeVisible();
   await field.focus();
-  // A run of identical passive entries coalesces into one with a repeat count,
-  // so count every render instead of every entry.
-  const composerRenders = () => page.evaluate(() => window.__workbenchImeDiagnostics
-    .read().filter(entry => entry.event === 'composer_render')
-    .reduce((total, entry) => total + (entry.repeat || 1), 0));
+  await page.evaluate(() => {
+    const textarea = document.querySelector('textarea');
+    window.__initialTextarea = textarea;
+    window.__valueWrites = 0;
+    const desc = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+    Object.defineProperty(textarea, 'value', {
+      configurable: true,
+      get() { return desc.get.call(this); },
+      set(next) { window.__valueWrites += 1; desc.set.call(this, next); },
+    });
+  });
   const cdp = await context.newCDPSession(page);
   await cdp.send('Input.imeSetComposition', { text: 'nihao', selectionStart: 5, selectionEnd: 5 });
   await expect.poll(() => field.inputValue()).toBe('nihao');
-  const before = await composerRenders();
 
   // The real shower: 30 separate background commits, each replacing the whole
   // stateMap the way a reception commit does.
   for (let round = 0; round < 30; round += 1) await page.evaluate(() => window.fixture.commitBackground(1));
   await expect.poll(() => page.evaluate(() => Object.keys(window.fixture.stateMap).length)).toBe(3);
 
-  const after = await composerRenders();
-  assert.equal(after, before, 'a background commit must not re-render the composing composer');
+  const stateAfterStorm = await page.evaluate(() => {
+    const textarea = document.querySelector('textarea');
+    return {
+      sameNode: textarea === window.__initialTextarea,
+      focused: document.activeElement === textarea,
+      writes: window.__valueWrites,
+      selectionStart: textarea.selectionStart,
+      selectionEnd: textarea.selectionEnd,
+    };
+  });
+  assert.equal(stateAfterStorm.sameNode, true, 'background commits keep the textarea node stable');
+  assert.equal(stateAfterStorm.focused, true, 'background commits keep focus on the textarea');
+  assert.equal(stateAfterStorm.writes, 0, 'background commits must never write textarea.value');
   assert.equal(await field.inputValue(), 'nihao', 'the composition survives the storm');
   assert.deepEqual(errors, []);
 
   // Isolation must not freeze the panel: its own conversation still paints.
   await cdp.send('Input.insertText', { text: '你好' });
   await page.evaluate(() => window.fixture.commitActive('fresh reply from the active Agent'));
-  await expect(page.getByText('fresh reply from the active Agent')).toBeVisible();
-  const painted = await composerRenders();
-  assert.ok(painted > before, 'a change to the active conversation still re-renders the panel');
+  await expect(page.getByText('fresh reply from the active Agent').first()).toBeVisible();
+  assert.equal(await page.evaluate(() => window.__valueWrites), 0, 'active reply must not write textarea.value');
 });

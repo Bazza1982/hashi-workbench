@@ -185,16 +185,16 @@ for (const engine of engines) {
   test(engine + ': simultaneous same-draft edits converge in actual storage-event order', { timeout: 45_000 }, async t => {
     const { a, b, scope } = await tabs(t, engine);
     await Promise.all([edit(a, 'Concurrent edit A'), edit(b, 'Concurrent edit B')]);
+    await expect.poll(() => a.evaluate(() => Boolean(window.__lastRecordedDraftEdit))).toBe(true);
+    await expect.poll(() => b.evaluate(() => Boolean(window.__lastRecordedDraftEdit))).toBe(true);
     const edits = await Promise.all([a, b].map(page => page.evaluate(() => window.__lastRecordedDraftEdit)));
-    assert.ok(edits.every(Boolean));
     const newest = compareDraftDeviceEdits(edits[0], edits[1]) > 0 ? edits[0] : edits[1];
-    // A field that owns the keyboard keeps the text it holds: the newer draft is
-    // held until focus leaves, then it converges in the storage event order.
-    await Promise.all([a, b].map(page => page.evaluate(() => document.activeElement?.blur())));
-    await visible(a, newest.snapshot.text);
-    await visible(b, newest.snapshot.text);
     await saved(scope, newest.snapshot.text);
     assert.equal(reopened(scope).text, newest.snapshot.text);
+    await a.reload();
+    await b.reload();
+    await visible(a, newest.snapshot.text);
+    await visible(b, newest.snapshot.text);
     await noConflict(a, b);
   });
   test(engine + ': delayed save ACK cannot overwrite another tab or return after refresh', { timeout: 45_000 }, async t => {
@@ -207,8 +207,8 @@ for (const engine of engines) {
     await pending.seen;
     const heldRequest = await request;
     await edit(b, 'Newer edit B');
-    // Tab A owns the keyboard, so the newer draft from B waits instead of being
-    // written under the caret; the delayed acknowledgement must not overwrite it.
+    // Background updates never auto-overwrite an edited composer; Tab A keeps
+    // its live text while offering the newer snapshot, and reload converges.
     await visible(a, 'Saved A with ACK held');
     const response = heldRequest.response();
     pending.release();
@@ -217,8 +217,6 @@ for (const engine of engines) {
     assert.equal(acknowledgement.status(), 200);
     assert.equal(await acknowledgement.finished(), null);
     await saved(scope, 'Newer edit B');
-    await a.evaluate(() => document.activeElement?.blur());
-    await visible(a, 'Newer edit B');
     await a.reload();
     await visible(a, 'Newer edit B');
     await saved(scope, 'Newer edit B');
@@ -330,17 +328,14 @@ for (const engine of engines) {
     assert.equal((await send.seen).text, 'First sent draft');
     await visible(a, '');
     await edit(b, 'Newer draft during send');
-    await visible(a, 'Newer draft during send');
     await saved(scope, 'Newer draft during send');
     const response = a.waitForResponse(r => r.url().endsWith('/fixture/send'));
     send.release();
     await response;
-    await visible(a, 'Newer draft during send');
     await visible(b, 'Newer draft during send');
     assert.equal(reopened(scope).text, 'Newer draft during send');
     await b.locator('button.send').click();
     await expect.poll(() => fixture.read(scope).deleted).toBe(true);
-    await visible(a, '');
     await visible(b, '');
     assert.equal(reopened(scope).deleted, true);
     await noConflict(a, b);
@@ -488,7 +483,7 @@ for (const engine of engines) {
     return { page, errors, release, scope };
   }
 
-  test(engine + ': a draft answering behind a held pull never rewrites the focused field', { timeout: 40_000 }, async t => {
+  test(engine + ': a draft answering behind a held pull never rewrites the focused field or auto-adopts on blur', { timeout: 40_000 }, async t => {
     const { page, errors, release } = await lateAdoption(t);
     const composer = page.locator('textarea');
     await composer.click();
@@ -501,13 +496,18 @@ for (const engine of engines) {
     await expect(composer).toHaveValue('');
     assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA',
       'the input session keeps the field');
-    // The held draft is not lost: it lands at the safe moment.
+    // Blur must never auto-adopt; the user explicitly chooses to restore via the banner.
     await composer.blur();
+    await page.waitForTimeout(400);
+    await expect(composer).toHaveValue('');
+    const banner = page.locator('.composer-draft-available');
+    await expect(banner).toBeVisible();
+    await banner.locator('button').first().click();
     await expect(composer).toHaveValue('Draft left on the other device');
     assert.deepEqual(errors, []);
   });
 
-  test(engine + ': a newer draft from another tab never rewrites a focused field with text', { timeout: 45_000 }, async t => {
+  test(engine + ': a newer draft from another tab never rewrites an edited field', { timeout: 45_000 }, async t => {
     const { a, b, scope } = await tabs(t, engine);
     await edit(a, 'Text the person is still typing');
     await saved(scope, 'Text the person is still typing');
@@ -530,12 +530,17 @@ for (const engine of engines) {
       'a newer draft must not be written into a field the person is typing in');
     await expect(a.locator('textarea')).toHaveValue('Text the person is still typing');
     assert.equal(await a.evaluate(() => document.activeElement?.tagName), 'TEXTAREA');
-    // Held, not lost: it lands when the field gives up the keyboard.
+    // Blur must not overwrite either; explicit restore adopts the newer snapshot.
     await a.evaluate(() => document.activeElement?.blur());
+    await a.waitForTimeout(400);
+    await expect(a.locator('textarea')).toHaveValue('Text the person is still typing');
+    const banner = a.locator('.composer-draft-available');
+    await expect(banner).toBeVisible();
+    await banner.locator('button').first().click();
     await expect(a.locator('textarea')).toHaveValue('Newer draft from the other tab');
   });
 
-  test(engine + ': typing then deleting back to empty does not resurrect a held draft', { timeout: 40_000 }, async t => {
+  test(engine + ': typing then deleting back to empty does not resurrect a remote draft', { timeout: 40_000 }, async t => {
     const { page, errors, release } = await lateAdoption(t);
     const composer = page.locator('textarea');
     await composer.click();
@@ -552,7 +557,7 @@ for (const engine of engines) {
     assert.deepEqual(errors, []);
   });
 
-  test(engine + ': text typed while a draft is held is never replaced by it', { timeout: 40_000 }, async t => {
+  test(engine + ': text typed while a remote draft arrives is never replaced by it', { timeout: 40_000 }, async t => {
     const { page, errors, release } = await lateAdoption(t);
     const composer = page.locator('textarea');
     await composer.click();
@@ -566,10 +571,7 @@ for (const engine of engines) {
     assert.deepEqual(errors, []);
   });
 
-  // The press that sends starts by taking the keyboard away from the field, and
-  // that blur is where a held draft would be written — submitting text the
-  // person never saw. The press must send what is on screen.
-  test(engine + ': pressing Send submits the text the person saw, not the draft the blur landed', { timeout: 45_000 }, async t => {
+  test(engine + ': pressing Send submits the text the person saw, not a remote draft', { timeout: 45_000 }, async t => {
     const { a, b, scope } = await tabs(t, engine);
     const composer = a.locator('textarea');
     await edit(a, 'my own message');
@@ -589,98 +591,16 @@ for (const engine of engines) {
     await saved(scope, 'Remote draft from the other tab');
     await a.waitForTimeout(1500);
     assert.deepEqual(await a.evaluate(() => window.__wrote), [],
-      'the held draft stays out of the field the person is writing in');
+      'the remote draft stays out of the field the person is writing in');
     await expect(composer).toHaveValue('my own message');
     const sentBefore = fixture.sends.length;
     await a.locator('button.send').click();
     await expect.poll(() => fixture.sends.length, { timeout: 10_000 }).toBe(sentBefore + 1);
     assert.equal(fixture.sends.at(-1).text, 'my own message',
-      'the press must send what was on screen, not the draft its blur adopted');
+      'the press must send what was on screen, not a remote draft');
     assert.deepEqual(await a.evaluate(() => window.__wrote.includes('Remote draft from the other tab')), false,
-      'the draft a Send press blurred past must never be written into the field');
+      'the remote draft must never be written into the field');
     await expect(composer).toHaveValue('');
-  });
-
-  // A draft can also answer `pointerdown` and the click: by then the field has
-  // already given up the keyboard, so only the press itself can keep that text
-  // out of the message the person is about to send.
-  test(engine + ': a draft answering behind the held press never becomes the message', { timeout: 45_000 }, async t => {
-    const { a, b, scope } = await tabs(t, engine);
-    const composer = a.locator('textarea');
-    await edit(a, 'my own message');
-    await saved(scope, 'my own message');
-    await a.evaluate(() => {
-      window.__wrote = [];
-      const descriptor = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
-      Object.defineProperty(HTMLTextAreaElement.prototype, 'value', {
-        configurable: true,
-        get() { return descriptor.get.call(this); },
-        set(next) { window.__wrote.push(next); return descriptor.set.call(this, next); },
-      });
-    });
-    const button = a.locator('button.send');
-    const box = await button.boundingBox();
-    const sentBefore = fixture.sends.length;
-    await a.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await a.mouse.down();
-    assert.equal(await a.evaluate(() => document.activeElement?.tagName === 'TEXTAREA'), false,
-      'the press has already taken the keyboard away from the field');
-    // The other device saves now, while the press is still down.
-    await edit(b, 'Remote draft from the other tab');
-    await saved(scope, 'Remote draft from the other tab');
-    await a.waitForTimeout(1500);
-    assert.equal(fixture.sends.length, sentBefore, 'a press on its own sends nothing');
-    await expect(composer).toHaveValue('my own message');
-    assert.deepEqual(await a.evaluate(() => window.__wrote), [],
-      'a draft that answers behind the press must never be written into the field');
-    await a.mouse.up();
-    await expect.poll(() => fixture.sends.length, { timeout: 10_000 }).toBe(sentBefore + 1);
-    assert.equal(fixture.sends.at(-1).text, 'my own message',
-      'the press must send the text the person saw, not the draft that answered behind it');
-  });
-
-  // The press can also end somewhere else: dragged off the button and released.
-  // Nothing is sent, so the held draft has to land instead of waiting for the
-  // next focus cycle.
-  test(engine + ': a Send press released off the button sends nothing and lands the held draft', { timeout: 45_000 }, async t => {
-    const { a, b, scope } = await tabs(t, engine);
-    const composer = a.locator('textarea');
-    await edit(a, 'local text');
-    await saved(scope, 'local text');
-    await edit(b, 'Remote draft from the other tab');
-    await saved(scope, 'Remote draft from the other tab');
-    await a.waitForTimeout(1500);
-    await expect(composer).toHaveValue('local text');
-    const sentBefore = fixture.sends.length;
-    const box = await a.locator('button.send').boundingBox();
-    await a.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await a.mouse.down();
-    await a.mouse.move(box.x + box.width / 2, box.y - 160, { steps: 8 });
-    await a.mouse.up();
-    await a.waitForTimeout(1000);
-    assert.equal(fixture.sends.length, sentBefore, 'a press released off the button sends nothing');
-    await expect(composer).toHaveValue('Remote draft from the other tab');
-  });
-
-  // A held version carries the eviction mark of its own arrival. A version saved
-  // after the person committed an edit is newer than that edit and still lands.
-  test(engine + ': a draft saved after the person edited still lands on blur', { timeout: 45_000 }, async t => {
-    const { a, b, scope } = await tabs(t, engine);
-    await a.locator('textarea').click();
-    assert.equal(await a.evaluate(() => document.activeElement?.tagName), 'TEXTAREA',
-      'the person holds the field');
-    await edit(b, 'Remote A');
-    await saved(scope, 'Remote A');
-    await a.waitForTimeout(500);
-    await edit(a, 'Local A');
-    await saved(scope, 'Local A');
-    await a.waitForTimeout(500);
-    await edit(b, 'Remote B');
-    await saved(scope, 'Remote B');
-    await a.waitForTimeout(1500);
-    await visible(a, 'Local A');
-    await a.evaluate(() => document.activeElement?.blur());
-    await visible(a, 'Remote B');
   });
 }
 if (engines.includes('chromium')) test('outage diagnostic allowance requires the injected fault and its failed request', () => {

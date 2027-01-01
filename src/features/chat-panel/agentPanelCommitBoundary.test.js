@@ -181,33 +181,3 @@ test('a suspended render never reaches the handlers the panel is showing', async
   await act(async () => { root.unmount(); });
   root = null;
 });
-
-test('iOS backspacing a short run to empty reports the wipe without reading the text', async () => {
-  sent = [];
-  const probe = dom.window.__workbenchImeDiagnostics;
-  assert.ok(probe, 'AgentPanel installed the IME probe on this window');
-  const from = probe.read().length;
-  root = createRoot(dom.window.document.getElementById('root'));
-  await act(async () => { root.render(h(AgentPanel, panelProps(async (...args) => { sent.push(args); }))); });
-  await settle();
-  const field = dom.window.document.querySelector('textarea');
-  await act(async () => { field.focus(); });
-  for (const [index, letter] of ['m', 'i', 'm'].entries()) {
-    await typeValue('mim'.slice(0, index + 1), 'insertText', letter);
-    await settle();
-  }
-  // Backspace away the whole run while the field keeps focus and the keyboard.
-  const cleared = await typeValue('', 'deleteContentBackward', null);
-  assert.equal(dom.window.document.activeElement, cleared, 'the field kept focus');
-  await settle();
-  const entries = probe.read().slice(from);
-  const wipe = entries.filter(entry => entry.event === 'plain_delete').at(-1);
-  assert.ok(wipe, 'the empty field is journaled as a plain_delete');
-  assert.equal(wipe.value_length, 0);
-  assert.equal(wipe.incident, 'rapid_input_clear_reset');
-  assert.ok(probe.incidents().some(incident => incident.kind === 'rapid_input_clear_reset'));
-  assert.equal(JSON.stringify(entries).includes('mim'), false,
-    'the typed letters never reach the probe');
-  await act(async () => { root.unmount(); });
-  root = null;
-});

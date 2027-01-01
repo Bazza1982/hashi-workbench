@@ -29,10 +29,10 @@ import {
   isUiObservabilityInstalled,
 } from '../../uiObservability.js';
 import { createBrowserUuid } from '../../browserId.js';
-import { recordComposerImeDiagnostic as diagnoseIme } from './composerImeDiagnostics.js';
 
 import {
   draftDeviceId, ensureDraftDeviceId, readDraftJournal, restoreDraftJournal, recordDraftDeviceEdit,
+  recordDraftMemoryEdit, flushDraftDeviceEdit, currentDraftDeviceEdit,
   latestDraftDeviceEdit, persistDraftBaseline, hasNewerLocalDeviceEdit,
   isDraftJournalStorageEvent,
 } from './composerDraftDevice.js';
@@ -227,7 +227,6 @@ export function beginComposerDraftComposition(scopeToken, key) {
 function deferCompositionRefresh(state) {
   if (!state.composition) return false;
   state.compositionRefresh = true;
-  diagnoseIme(null, 'draft_reconcile', 'deferred');
   return true;
 }
 
@@ -300,7 +299,7 @@ function getScopeState(scopeToken, key) {
 
 function readScopeLocal(state, fallbackText = '', fallbackAttachmentIds = []) {
   refreshLocalDeviceEdit(state);
-  const journal = readDraftJournal(state.key);
+  const journal = currentDraftDeviceEdit(state, state.key);
   const durable = journal?.pending ? journal.snapshot : null;
   const text = state.getCurrentText ? state.getCurrentText() : durable?.text ?? fallbackText;
   const attachmentIds = state.getCurrentAttachmentIds
@@ -321,11 +320,12 @@ function sameLocalDraft(left, right) {
 export function persistComposerDraftSnapshot(scopeToken, key, text, attachments = [], { onStorageFailure } = {}) {
   const state = scopeStateMap.get(scopeToken);
   if (state?.composition) return false;
+  if (state?.hasUnflushedDeviceEdit) flushDraftDeviceEdit(state, key);
   if (state?.journalPersistenceFailed) {
     onStorageFailure?.();
     return false;
   }
-  const journal = readDraftJournal(key);
+  const journal = currentDraftDeviceEdit(state, key);
   if (journal && !sameLocalDraft(journal.snapshot,
     { text, attachmentIds: draftAttachmentIds(attachments) })) return false;
   const textSaved = writeComposerDraft(key, text);
@@ -343,8 +343,22 @@ export function persistComposerDraftSnapshot(scopeToken, key, text, attachments 
   return true;
 }
 
-export function recordComposerDraftLocalEdit(scopeToken, key, text, attachmentIds, attachments = []) {
+// Pure in-memory edit recording for ordinary typing: no localStorage scan,
+// no journal write, no global draft broadcast, no network call.
+export function noteComposerDraftLocalEdit(scopeToken, key, text, attachmentIds, attachments = []) {
   if (!scopeToken) return 0;
+  const state = getScopeState(scopeToken, key);
+  if (state.composition) return noteLocalDraftEdit(state);
+  const safeText = typeof text === 'string' ? text : '';
+  const safeIds = Array.isArray(attachmentIds) ? attachmentIds : [];
+  recordDraftMemoryEdit(state, state.key,
+    draftEditSnapshot(state, state.key, safeText, safeIds, attachments));
+  return noteLocalDraftEdit(state);
+}
+
+export function recordComposerDraftLocalEdit(scopeToken, key, text, attachmentIds, attachments = [], { persist = true } = {}) {
+  if (!scopeToken) return 0;
+  if (!persist) return noteComposerDraftLocalEdit(scopeToken, key, text, attachmentIds, attachments);
   const state = getScopeState(scopeToken, key);
   // Fence late responses immediately, but journal only committed native text.
   if (state.composition) return noteLocalDraftEdit(state);
@@ -356,6 +370,74 @@ export function recordComposerDraftLocalEdit(scopeToken, key, text, attachmentId
   recordDraftDeviceEdit(state, state.key,
     draftEditSnapshot(state, state.key, local.text, local.attachmentIds, attachments));
   return noteLocalDraftEdit(state);
+}
+
+// Synchronously flush the latest confirmed in-memory draft to localStorage/journal
+// without waiting for network (used on switch, hide, pagehide, unmount, pre-send).
+export function flushComposerDraftPersistence(scopeToken, key, text, attachments = [], { onStorageFailure } = {}) {
+  if (!key) return false;
+  const state = scopeToken ? scopeStateMap.get(scopeToken) : null;
+  if (state?.composition) return false;
+  if (state) {
+    if (state.hasUnflushedDeviceEdit || state.journalPersistenceFailed) {
+      flushDraftDeviceEdit(state, key);
+    }
+    return persistComposerDraftSnapshot(scopeToken, key, text, attachments, { onStorageFailure });
+  }
+  const textSaved = writeComposerDraft(key, text);
+  const attachmentsSaved = writeComposerDraftAttachments(key, attachments);
+  if (!textSaved || !attachmentsSaved) {
+    onStorageFailure?.();
+    return false;
+  }
+  return true;
+}
+
+// Single debounced background save: batches persistence (journal + localStorage)
+// and server sync on the existing serialized queue instead of two stacked timers.
+export function scheduleComposerDraftSave(scopeToken, key, {
+  delayMs = 600,
+  sync = true,
+  getSnapshot,
+  onStorageFailure,
+  onPersisted,
+} = {}) {
+  if (!scopeToken) return Promise.resolve({ ok: false });
+  const state = getScopeState(scopeToken, key);
+  cancelDebounce(state);
+  if (state.composition) return Promise.resolve({ ok: false, deferred: true });
+  const requestedAt = performanceNow();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      state.debounceTimer = null;
+      if (state.composition) {
+        resolve({ ok: false, deferred: true });
+        return;
+      }
+      const snapshot = typeof getSnapshot === 'function' ? getSnapshot() : null;
+      if (!snapshot) {
+        resolve({ ok: false, skipped: true });
+        return;
+      }
+      const text = typeof snapshot.text === 'string' ? snapshot.text : '';
+      const attachments = Array.isArray(snapshot.attachments) ? snapshot.attachments : [];
+      const attachmentIds = draftAttachmentIds(attachments);
+      const persisted = flushComposerDraftPersistence(scopeToken, key, text, attachments, { onStorageFailure });
+      if (persisted) onPersisted?.();
+      if (!persisted || !sync) {
+        resolve({ ok: persisted, localOnly: true });
+        return;
+      }
+      const queuedAt = performanceNow();
+      const deviceEdit = latestDraftDeviceEdit(state, key, draftEditSnapshot(state, key, text, attachmentIds, attachments));
+      void enqueueScopeOperation(state, () => performDraftSync(state, key, text, attachmentIds, {
+        deviceEdit,
+        debounceWaitMs: Math.max(0, queuedAt - requestedAt),
+        queueWaitMs: Math.max(0, performanceNow() - queuedAt),
+      })).then(resolve);
+    }, delayMs);
+    state.debounceTimer = { timer, resolve };
+  });
 }
 
 export function subscribeScopeDraft(
@@ -584,7 +666,7 @@ function rebaseSimpleModeClear(state, key, remote) {
 function acknowledgeEmptyBaselineForFreshInput(state, key, remote) {
   if (!state.startedEmpty || state.serverRevision !== 0 || state.localEditSeq === 0
     || state.conflict || remote.deleted !== true || remote.conflict === true) return false;
-  const local = readDraftJournal(key);
+  const local = currentDraftDeviceEdit(state, key);
   if (!local?.pending || local.baseline.revision !== 0 || local.baseline.text
     || local.baseline.attachmentIds.length
     || (!local.snapshot.text && !local.snapshot.attachmentIds.length)) return false;
@@ -611,7 +693,7 @@ function reconcileDeviceDraft(state, key, remote, { isSimpleMode = false, ticket
     return { ok: true, revision: remote.revision, needsSave: true, preserveLocal: true };
   }
   if (remote?.device_id !== draftDeviceId() || !Number.isSafeInteger(remote?.edit_order)) return null;
-  const local = readDraftJournal(key);
+  const local = currentDraftDeviceEdit(state, key);
   const pending = local?.pending === true;
   if (isSimpleMode && !pending && remote.deleted !== true) return null;
   // Simple Mode: a clear is not an adoption signal for an editor holding
@@ -681,9 +763,10 @@ function reconcileDeviceDraft(state, key, remote, { isSimpleMode = false, ticket
 
 async function performDraftSync(state, key, text, attachmentIds, diagnostics = {}) {
   while (state.composition) await state.composition.pending;
+  if (state.hasUnflushedDeviceEdit) flushDraftDeviceEdit(state, key);
   let safeText = typeof text === 'string' ? text : '';
   let safeAttachmentIds = Array.isArray(attachmentIds) ? [...attachmentIds] : [];
-  const journal = readDraftJournal(key);
+  const journal = currentDraftDeviceEdit(state, key);
   const capturedEdit = diagnostics.deviceEdit;
   const deviceEdit = capturedEdit
     ? (journal && compareDraftDeviceEdits(journal, capturedEdit) > 0 ? journal : capturedEdit)
@@ -746,7 +829,6 @@ async function performDraftSync(state, key, text, attachmentIds, diagnostics = {
         mutation,
       }], { ...diagnostics, operation });
       while (state.composition) {
-        diagnoseIme(null, 'draft_reconcile', 'deferred');
         await state.composition.pending;
       }
       const respScope = Array.isArray(data?.scopes) ? data.scopes[0] : null;
@@ -1021,7 +1103,6 @@ async function performPull(
         known_revision: state.serverRevision,
       }], { ...diagnostics, operation: diagnostics.operation || 'pull' });
     while (state.composition) {
-      diagnoseIme(null, 'draft_reconcile', 'deferred');
       await state.composition.pending;
     }
     if (status !== 200 || !data.ok) return {remoteExists:false, error:true};
@@ -1034,7 +1115,7 @@ async function performPull(
       if (deviceDecision.needsSave) {
         const current = readScopeLocal(state, readComposerDraft(key),
           draftAttachmentIds(readComposerDraftAttachments(key)));
-        const journal = readDraftJournal(key);
+        const journal = currentDraftDeviceEdit(state, key);
         const local = journal?.pending ? journal.snapshot : current;
         const saved = await performDraftSync(state, key, local.text, local.attachmentIds, { operation: 'same_device_reconnect' });
         return { ...saved, synchronizedLocal: saved.ok === true, remoteDeleted: state.serverDeleted,
@@ -1099,7 +1180,7 @@ async function performPull(
         || (Number.isFinite(deletedAt) && localActivity <= deletedAt);
       // A journaled edit is explicit unsaved intent. Device/server clocks and
       // the later deletion time cannot turn it into discardable stale cache.
-      const pendingLocal = readDraftJournal(key)?.pending === true
+      const pendingLocal = currentDraftDeviceEdit(state, key)?.pending === true
         && !localIsEmpty && !localMatchesSynced;
       if (!localChangedWhilePending
         && (localIsEmpty || localMatchesSynced || (localPredatesDeletion && !pendingLocal))) {
@@ -1334,9 +1415,10 @@ export async function resolveDraftConflict(
 }
 
 export function draftHasNewerDeviceEdit(key, capturedContext) {
-  const journal = readDraftJournal(key);
+  const state = capturedContext?.scopeToken ? scopeStateMap.get(capturedContext.scopeToken) : null;
+  const latest = currentDraftDeviceEdit(state, key);
   const captured = capturedContext?.deviceEdit;
-  return Boolean(journal && captured && compareDraftDeviceEdits(journal, captured) > 0);
+  return Boolean(latest && captured && compareDraftDeviceEdits(latest, captured) > 0);
 }
 
 function deferDraftPullDuringSend(state) {
@@ -1377,7 +1459,7 @@ export function captureDraftSendContext(scopeToken, key) {
     revision: state.serverRevision,
     text: state.lastSyncedText,
     attachmentIds: [...state.lastSyncedAttachmentIds],
-    deviceEdit: readDraftJournal(key),
+    deviceEdit: currentDraftDeviceEdit(state, key),
   };
 }
 
@@ -1385,7 +1467,7 @@ export async function clearDraftAfterSend(scopeToken, key, capturedContext, { sh
   if (!scopeToken) return;
   if (typeof shouldClear === 'function' && !shouldClear()) return;
   const state = getScopeState(scopeToken, key);
-  const newest = readDraftJournal(key);
+  const newest = currentDraftDeviceEdit(state, key);
   if (capturedContext?.deviceEdit && newest
       && compareDraftDeviceEdits(newest, capturedContext.deviceEdit) > 0) return;
   cancelDebounce(state);
@@ -1394,7 +1476,7 @@ export async function clearDraftAfterSend(scopeToken, key, capturedContext, { sh
   return enqueueScopeOperation(state, async () => {
     while (state.composition) await state.composition.pending;
     if (typeof shouldClear === 'function' && !shouldClear()) return;
-    const newer = readDraftJournal(key);
+    const newer = currentDraftDeviceEdit(state, key);
     if (capturedContext?.deviceEdit && newer
         && compareDraftDeviceEdits(newer, capturedContext.deviceEdit) > 0) return;
     // Recheck the actual user edit before creating our deletion. Checking the
@@ -1420,13 +1502,12 @@ export async function clearDraftAfterSend(scopeToken, key, capturedContext, { sh
         queueWaitMs: Math.max(0, performanceNow() - queuedAt),
       });
       while (state.composition) {
-        diagnoseIme(null, 'draft_reconcile', 'deferred');
         await state.composition.pending;
       }
 
       // Compare against our own ordered clear, rather than the sent edit.
       // Nothing below may alter newer text/attachments/journal after either wait.
-      const currentEdit = readDraftJournal(key);
+      const currentEdit = currentDraftDeviceEdit(state, key);
       if (scopeStateMap.get(scopeToken) !== state || state.localEditSeq !== clearEditSeq
           || (currentEdit && compareDraftDeviceEdits(currentEdit, clearEdit) > 0)) {
         return { ok: false, superseded: true, preserveLocal: true };
@@ -1583,7 +1664,7 @@ export async function syncAgentsDrafts(connectionId, agents = [], endpoint = '')
           { isSimpleMode: state.isSimpleMode?.() === true });
         if (deviceDecision) {
           if (deviceDecision.needsSave) {
-            const local = readDraftJournal(key)?.snapshot;
+            const local = currentDraftDeviceEdit(state, key)?.snapshot;
             if (local) await enqueueScopeOperation(state, () => performDraftSync(state, key, local.text, local.attachmentIds));
           }
           anyChanged ||= deviceDecision.adopted === true;
@@ -1643,7 +1724,7 @@ export async function syncAgentsDrafts(connectionId, agents = [], endpoint = '')
             && localActivity !== null
             && Number.isFinite(deletedAt)
             && localActivity > deletedAt;
-          const pendingLocal = readDraftJournal(key)?.pending === true
+          const pendingLocal = currentDraftDeviceEdit(state, key)?.pending === true
             && (localText || localAttachmentIds.length > 0) && !localMatchesSynced;
           const divergentLocal = remoteDeleted
             ? pendingLocal || newerLocalAfterDelete

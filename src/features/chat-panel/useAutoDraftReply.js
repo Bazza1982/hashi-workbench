@@ -21,6 +21,7 @@ export function useAutoDraftReply({
   messages = null,
   generating = false,
   input = '',
+  isComposing = null,
   disabled = false,
 }) {
   const [suggestions, setSuggestions] = useState([]);
@@ -31,6 +32,8 @@ export function useAutoDraftReply({
   inputRef.current = input;
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
+  const isComposingRef = useRef(isComposing);
+  isComposingRef.current = isComposing;
 
   // A draft written for one conversation never appears in another.
   useEffect(() => { setSuggestions([]); }, [agentId]);
@@ -43,7 +46,7 @@ export function useAutoDraftReply({
       return undefined;
     }
     if (!settled || disabled) return undefined;
-    if (String(inputRef.current || '').length) return undefined;
+    if (String(inputRef.current || '').length || isComposingRef.current?.()) return undefined;
     const controller = new AbortController();
     void requestAutoDraftSuggestions({
       agentId,
@@ -51,6 +54,9 @@ export function useAutoDraftReply({
       signal: controller.signal,
     }).then((result) => {
       if (controller.signal.aborted) return;
+      // Never mutate placeholder or insert suggestion pills mid-composition
+      // or after the user has started typing.
+      if (String(inputRef.current || '').length || isComposingRef.current?.()) return;
       setSuggestions(result?.ok && result.enabled ? normalizeSuggestions(result.suggestions) : []);
     });
     return () => controller.abort();

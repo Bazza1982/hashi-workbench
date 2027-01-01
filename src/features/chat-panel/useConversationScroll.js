@@ -1,9 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import {
-  composerFocusGraceRemaining, composerInputState, hasComposerComposition, isComposerInputProtected,
-  subscribeComposerSettled,
-} from './useComposerIme.js';
-import { recordComposerImeDiagnostic as diagnoseIme } from './composerImeDiagnostics.js';
+import { isComposerInputProtected, subscribeComposerSettled } from './useComposerIme.js';
 import { refreshReadingMenus } from '../command-menu/commandMenuPolicy.js';
 import { conversationMessageKey, conversationSummary } from '../chat-mode/conversationPolicy.js';
 import {
@@ -49,18 +45,6 @@ function assignScrollTop(element, value, reason, details = {}) {
   element.scrollTop = value;
   const after = element.scrollTop;
   if (Math.abs(after - before) >= 1) {
-    const composer = focusedComposerField(element);
-    if (composer) {
-      // A transcript that jumps under a focused field is part of the input
-      // session's story, so the ring carries it with the incident trail. A
-      // write that leaves the pane where it was is not a jump.
-      diagnoseIme(composer, 'chat_scroll_write', 'applied', {
-        ...composerInputState(composer),
-        scroll_reason: reason,
-        scroll_top: Math.round(before),
-        distance_from_latest: Math.round(distanceFromLatest(element)),
-      });
-    }
     scrollDiagnostic('programmatic_position', {
       reason,
       before_scroll_top: Math.round(before),
@@ -347,17 +331,8 @@ export function useConversationScroll(
     // 输入框与 .chat 是同一个会话面板里的兄弟节点；以面板为作用域判断组合保护。
     const scope = element.closest?.('[data-chat-agent-id]') || element;
     if (isComposerInputProtected(scope)) {
-      // 正在中文组合或键盘刚弹出：先不改滚动位置，等组合落定后由 composerTick 重跑。
       wasVisible.current = true;
       scrollDiagnostic('conversation_follow_deferred', { message_count: messages.length });
-      // 组合落定会通知重跑；只有键盘升起的宽限期不会自己收尾，到期补一次。
-      if (!hasComposerComposition(scope)) {
-        const remaining = composerFocusGraceRemaining(scope);
-        if (remaining > 0) {
-          const timer = setTimeout(() => setComposerTick(value => value + 1), remaining + 16);
-          return () => clearTimeout(timer);
-        }
-      }
       return;
     }
     // Reading clientHeight can force layout while the IME owns the field.
