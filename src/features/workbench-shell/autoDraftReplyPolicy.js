@@ -22,6 +22,62 @@ export const AUTO_DRAFT_PRESETS = [
 
 export const MAX_CLIENT_SUGGESTIONS = 3;
 export const SUGGESTION_MAX_CHARS = 60;
+export const DRAFT_TURN_LIMIT = 3;
+export const DRAFT_TURN_MAX_CHARS = 500;
+
+/**
+ * The same normalisation the server applies, so both ends agree on whether two
+ * addresses are the same one.
+ */
+export function normalizeDraftBaseUrl(raw) {
+  const value = String(raw || '').trim();
+  if (!value) return '';
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password || parsed.search || parsed.hash) return null;
+    return `${parsed.origin}${parsed.pathname.replace(/\/+$/u, '')}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether the key already saved on the server belongs to the address in the
+ * form. Only then may a mask be shown next to the key field: a key typed for
+ * one endpoint must never be presented as valid for another.
+ */
+export function savedKeyApplies(baseUrl, settings) {
+  if (!settings || settings.api_key_configured !== true) return false;
+  const saved = normalizeDraftBaseUrl(settings.base_url);
+  if (!saved) return false;
+  return normalizeDraftBaseUrl(baseUrl) === saved;
+}
+
+/**
+ * The recent turns, and only their text — nothing else leaves the browser.
+ *
+ * The server decides whether drafting is on, but it must not be handed the
+ * whole conversation to find that out: the last few plain-text turns are
+ * enough to draft a reply, and metadata and activity streams never are.
+ */
+export function draftTranscriptMessages(messages) {
+  const list = Array.isArray(messages) ? messages : [];
+  const turns = [];
+  for (const message of list) {
+    if (!message || message.activityTransient) continue;
+    const role = message.role === 'user' ? 'user' : (message.role === 'assistant' ? 'assistant' : '');
+    if (!role) continue;
+    const raw = typeof message.text === 'string'
+      ? message.text
+      : (typeof message.content === 'string' ? message.content : '');
+    const text = raw.trim().slice(0, DRAFT_TURN_MAX_CHARS);
+    if (!text) continue;
+    turns.push({ role, text });
+    if (turns.length > DRAFT_TURN_LIMIT) turns.shift();
+  }
+  return turns;
+}
 
 export function presetById(id) {
   return AUTO_DRAFT_PRESETS.find((preset) => preset.id === id) || null;
@@ -61,10 +117,19 @@ export function applyPresetToForm(form, presetId) {
   const preset = presetById(presetId);
   if (!preset) return form;
   if (preset.id === 'custom') return { ...form };
-  return { ...form, base_url: preset.base_url, model: preset.model };
+  const next = { ...form, base_url: preset.base_url, model: preset.model };
+  // Picking a preset may move the endpoint: a key typed for the previous
+  // address is dropped instead of travelling to the preset's server. Whether
+  // the saved mask still applies is derived from the address (savedKeyApplies).
+  if (normalizeDraftBaseUrl(next.base_url) !== normalizeDraftBaseUrl(form.base_url)) next.api_key = '';
+  return next;
 }
 
-/** Only what changed: an empty key field means "leave the saved key alone". */
+/**
+ * Only what changed: an empty key field keeps the saved key, but only while
+ * the address is still the one that key was saved for. Any other address sends
+ * an explicit empty key, so the stored key is cleared instead of reused.
+ */
 export function settingsPatch(form, settings) {
   const patch = {
     enabled: form.enabled === true,
@@ -73,7 +138,7 @@ export function settingsPatch(form, settings) {
   };
   const apiKey = String(form.api_key || '').trim();
   if (apiKey) patch.api_key = apiKey;
-  else if (settings?.api_key_configured === false) patch.api_key = '';
+  else if (!savedKeyApplies(patch.base_url, settings)) patch.api_key = '';
   return patch;
 }
 

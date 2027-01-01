@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 
+import debugLogging from '../debug_log.cjs';
 import {
   AutoDraftReplyStore,
   buildTranscript,
@@ -13,6 +14,8 @@ import {
   normalizeBaseUrl,
   parseSuggestions,
 } from './auto_draft_reply.js';
+
+const { createWorkbenchDebugLogger } = debugLogging;
 
 function tempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'auto-draft-reply-'));
@@ -24,9 +27,9 @@ function completion(content) {
   }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 }
 
-async function withApp({ store, fetchImpl }, run) {
+async function withApp({ store, fetchImpl, log }, run) {
   const app = express();
-  app.use('/api/chat/auto-draft-reply', createAutoDraftReplyRouter({ store, fetchImpl }));
+  app.use('/api/chat/auto-draft-reply', createAutoDraftReplyRouter({ store, fetchImpl, log }));
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   const base = `http://127.0.0.1:${server.address().port}/api/chat/auto-draft-reply`;
@@ -298,6 +301,164 @@ test('a corrupt settings file falls back to defaults instead of stopping the ser
   assert.equal(store.settings().status, 'unconfigured');
   assert.deepEqual(events, ['auto_draft_reply_settings_corrupt']);
   assert.ok(fs.readdirSync(dir).some((name) => name.includes('.corrupt-')));
+});
+
+test('a saved key belongs to the address it was saved for and never follows a new one', async () => {
+  const dir = tempDir();
+  const store = new AutoDraftReplyStore({ stateDir: dir });
+  const calls = [];
+  const fetchImpl = async (url, init) => { calls.push({ url, headers: init.headers }); return completion('["ok"]'); };
+  const patch = (base, body) => fetch(`${base}/settings`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }).then((r) => r.json());
+  const test = (base, body) => fetch(`${base}/test`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }).then((r) => r.json());
+
+  await withApp({ store, fetchImpl }, async (base) => {
+    await patch(base, {
+      enabled: true, base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat',
+      api_key: 'sk-deepseek-abcdefgh1234',
+    });
+
+    // Same address, empty key field: the saved key is still the right one.
+    assert.deepEqual(await test(base, { base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat' }), { ok: true });
+    assert.equal(calls.at(-1).headers.Authorization, 'Bearer sk-deepseek-abcdefgh1234');
+
+    // The panel now points at the local preset, key field still empty: testing
+    // it must not hand the deepseek key to 127.0.0.1.
+    assert.deepEqual(await test(base, { base_url: 'http://127.0.0.1:8080/v1', model: 'hashi-compute' }), { ok: true });
+    assert.equal(calls.at(-1).url, 'http://127.0.0.1:8080/v1/chat/completions');
+    assert.equal(calls.at(-1).headers.Authorization, undefined, 'the old key is not sent to the new address');
+
+    // Saving that new address forgets the key: the mask goes, the disk agrees.
+    const moved = await patch(base, { base_url: 'http://127.0.0.1:8080/v1', model: 'hashi-compute' });
+    assert.equal(moved.base_url, 'http://127.0.0.1:8080/v1');
+    assert.equal(moved.api_key_configured, false);
+    assert.equal(moved.api_key_masked, '');
+    const onDisk = JSON.parse(fs.readFileSync(path.join(dir, 'auto-draft-reply.json'), 'utf8'));
+    assert.equal(onDisk.api_key, '');
+    assert.equal(onDisk.api_key_base_url, '');
+
+    // Neither the probe nor a suggestion can reach for it afterwards.
+    await test(base, { base_url: 'http://127.0.0.1:8080/v1', model: 'hashi-compute' });
+    assert.equal(calls.at(-1).headers.Authorization, undefined);
+    const suggested = await fetch(`${base}/suggest`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ agent_id: 'agent3', messages: [{ role: 'user', text: 'hi' }] }),
+    }).then((r) => r.json());
+    assert.deepEqual(suggested.suggestions, ['ok']);
+    assert.equal(calls.at(-1).headers.Authorization, undefined);
+    assert.ok(calls.every((call) => call.url.startsWith('http://127.0.0.1:8080/')
+      || call.headers.Authorization === 'Bearer sk-deepseek-abcdefgh1234'),
+    'the deepseek key only ever went to deepseek');
+
+    // A key typed together with a new address is the new address\'s key.
+    const rotated = await patch(base, {
+      base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat', api_key: 'sk-second-key-9876',
+    });
+    assert.equal(rotated.api_key_masked, '••••9876');
+    await test(base, { base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat' });
+    assert.equal(calls.at(-1).headers.Authorization, 'Bearer sk-second-key-9876');
+
+    // A key whose stored address no longer matches is not used even if the file
+    // is edited behind the server\'s back.
+    store.config = { ...store.config, base_url: 'https://other.test/v1' };
+    await test(base, { base_url: 'https://other.test/v1', model: 'deepseek-chat' });
+    assert.equal(calls.at(-1).headers.Authorization, undefined);
+  });
+});
+
+test('the workbench debug logger object is accepted wherever diagnostics are reported', async () => {
+  const dir = tempDir();
+  const logger = createWorkbenchDebugLogger('workbench-auto-draft-test', {
+    filePath: path.join(dir, 'debug.jsonl'),
+  });
+  // What server/index.js injects, and — the shape that used to crash every
+  // diagnostics call — the logger object itself.
+  const log = (event, details) => logger.record(event, details);
+  for (const injected of [log, logger]) {
+    // A damaged settings file must not take the constructor down.
+    const corruptDir = tempDir();
+    fs.writeFileSync(path.join(corruptDir, 'auto-draft-reply.json'), '\u0000\u0000\u0000', 'utf8');
+    const corrupt = new AutoDraftReplyStore({ stateDir: corruptDir, log: injected });
+    assert.equal(corrupt.settings().status, 'unconfigured');
+  }
+
+  // A model failure is still a 502 answer, not a rejected handler.
+  for (const injected of [log, logger]) {
+    const store = new AutoDraftReplyStore({ stateDir: tempDir(), log: injected });
+    await store.update({
+      enabled: true, base_url: 'https://x.test/v1', model: 'm', api_key: 'sk-test-12345678',
+    });
+    await withApp({ store, log: injected, fetchImpl: async () => new Response('nope', { status: 500 }) }, async (base) => {
+      const response = await fetch(`${base}/suggest`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ agent_id: 'a', messages: [{ role: 'user', text: 'hi' }] }),
+      });
+      assert.equal(response.status, 502);
+      assert.deepEqual(await response.json(), { ok: false, error_code: 'auto_draft_upstream_error' });
+    });
+  }
+
+  // A refused save answers the documented error body instead of crashing the
+  // handler while it tries to report the failure.
+  const control = { fail: true };
+  const io = {
+    ...fs,
+    fsyncSync: (...args) => {
+      if (control.fail) throw Object.assign(new Error('EIO: fsync failed'), { code: 'EIO' });
+      return fs.fsyncSync(...args);
+    },
+  };
+  for (const injected of [log, logger]) {
+    control.fail = true;
+    const fragile = new AutoDraftReplyStore({ stateDir: tempDir(), io, log: injected });
+    await withApp({ store: fragile, log: injected, fetchImpl: async () => completion('["ok"]') }, async (base) => {
+      const response = await fetch(`${base}/settings`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: true, base_url: 'http://127.0.0.1:8080/v1', model: 'm' }),
+      });
+      assert.equal(response.status, 500);
+      assert.deepEqual(await response.json(), { ok: false, error_code: 'auto_draft_settings_save_failed' });
+      control.fail = false;
+      const saved = await fetch(`${base}/settings`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: true, base_url: 'http://127.0.0.1:8080/v1', model: 'm' }),
+      }).then((r) => r.json());
+      assert.equal(saved.status, 'on');
+    });
+  }
+});
+
+test('a save that cannot be flushed never arms the switch in memory', () => {
+  const dir = tempDir();
+  const control = { fail: true };
+  const io = {
+    ...fs,
+    fsyncSync: (...args) => {
+      if (control.fail) throw Object.assign(new Error('EIO: fsync failed'), { code: 'EIO' });
+      return fs.fsyncSync(...args);
+    },
+  };
+  const store = new AutoDraftReplyStore({ stateDir: dir, io });
+  assert.throws(() => store.update({ enabled: true, base_url: 'http://127.0.0.1:8080/v1', model: 'm' }), /EIO/);
+  // Disk said no, so memory says no: nothing is armed and no outbound call can
+  // happen while the person believes the save failed.
+  assert.equal(store.settings().enabled, false);
+  assert.equal(store.settings().status, 'unconfigured');
+  assert.equal(store.settings().revision, 0);
+  assert.equal(store.effectiveEnabled('agent3'), false);
+  assert.deepEqual(store.credentials().baseUrl, '');
+  assert.ok(!fs.existsSync(path.join(dir, 'auto-draft-reply.json')), 'no half-published state file');
+  assert.deepEqual(fs.readdirSync(dir), [], 'the temp file of the failed attempt is gone');
+
+  control.fail = false;
+  const saved = store.update({ enabled: true, base_url: 'http://127.0.0.1:8080/v1', model: 'm' });
+  assert.equal(saved.status, 'on');
+  assert.equal(saved.revision, 1);
+  assert.equal(store.effectiveEnabled('agent3'), true);
+  assert.equal(new AutoDraftReplyStore({ stateDir: dir }).settings().status, 'on');
 });
 
 test('settings survive a restart and keep the saved override', () => {

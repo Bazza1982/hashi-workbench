@@ -95,7 +95,7 @@
     "test:e2e:minato-workflow-artifacts": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/minato_workflow_artifacts_browser.test.mjs",
     "test:e2e:call-entries": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/call_entry_buttons_browser.test.mjs",
     "test:settings": "node scripts/run_node_tests.mjs --test src/features/workbench-shell/SystemSettings.test.js server/hashi_shared_token.test.js",
-    "test:auto-draft-reply": "node scripts/run_node_tests.mjs --test server/auto_draft_reply.test.js src/features/workbench-shell/autoDraftReplyPolicy.test.js src/features/workbench-shell/AutoDraftReplySettings.test.js src/features/chat-panel/useAutoDraftReply.test.js src/features/chat-mode/agentLifecycleMenuAutoDraft.test.js",
+    "test:auto-draft-reply": "node scripts/run_node_tests.mjs --test server/auto_draft_reply.test.js server/request_privacy_policy.test.js src/features/workbench-shell/autoDraftReplyPolicy.test.js src/features/workbench-shell/AutoDraftReplySettings.test.js src/features/workbench-shell/autoDraftSettingsHook.test.js src/features/chat-panel/useAutoDraftReply.test.js src/features/chat-mode/agentLifecycleMenuAutoDraft.test.js",
     "test:e2e:auto-draft-reply": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/auto_draft_reply_browser.test.mjs",
     "test:e2e:settings": "node scripts/run_node_tests.mjs --test --test-concurrency=1 tests/settings_editable_anywhere_browser.test.mjs",
     "test:supervision": "node scripts/run_node_tests.mjs --test src/features/supervision/supervisionText.test.js src/features/supervision/supervisionPolicy.test.js src/features/supervision/supervisionOps.test.js server/supervision_routes.test.js",

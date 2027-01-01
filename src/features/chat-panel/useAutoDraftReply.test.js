@@ -80,6 +80,34 @@ test('a draft is asked for only when a running turn settles into an empty field'
   stub.restore();
 });
 
+test('a settled turn hands over only the last few plain-text turns, never the whole history', async () => {
+  const history = [];
+  for (let index = 0; index < 20; index += 1) {
+    history.push({ role: 'user', text: `问题${index} `.repeat(60), messageRef: `m${index}`, attachments: [{ id: 'a' }] });
+    history.push({ role: 'assistant', text: `回答${index} `.repeat(60), messageRef: `r${index}`, raw: { big: 'x'.repeat(500) } });
+  }
+  history.push({ role: 'assistant', text: '活动流片段', activityTransient: true });
+
+  const stub = stubFetch(() => jsonResponse({ ok: true, enabled: true, suggestions: ['好'] }));
+  const view = await mount({ agentId: 'agent3', messages: history, generating: true, input: '', disabled: false });
+  await view.draw({ agentId: 'agent3', messages: history, generating: false, input: '', disabled: false });
+  assert.equal(stub.calls.length, 1);
+  const body = stub.calls[0].body;
+  assert.equal(body.messages.length, 3);
+  for (const message of body.messages) {
+    assert.deepEqual(Object.keys(message).sort(), ['role', 'text']);
+    assert.ok(message.text.length <= 500);
+  }
+  const payload = JSON.stringify(body);
+  assert.ok(!payload.includes('活动流片段'));
+  assert.ok(!payload.includes('messageRef'));
+  // The switch is the server's to decide, but the browser no longer has to
+  // ship a 26 KB history to ask the question.
+  assert.ok(Buffer.byteLength(payload) < 2500, `payload stays small (was ${Buffer.byteLength(payload)})`);
+  await view.done();
+  stub.restore();
+});
+
 test('a settled turn with text already in the field asks for nothing', async () => {
   const stub = stubFetch(() => jsonResponse({ ok: true, enabled: true, suggestions: ['不该出现'] }));
   const view = await mount({ agentId: 'agent3', messages: MESSAGES, generating: true, input: '我正在写', disabled: false });

@@ -66,6 +66,7 @@ function defaultConfig() {
     enabled: false,
     base_url: '',
     api_key: '',
+    api_key_base_url: '',
     model: '',
     agents: {},
     revision: 0,
@@ -73,14 +74,34 @@ function defaultConfig() {
   };
 }
 
+/**
+ * Diagnostics arrive either as a plain `(event, details)` function or as the
+ * Workbench debug logger object, whose only entry point is `record`. Calling
+ * the object directly used to fail the very path meant to report the failure.
+ */
+export function asDiagnosticLog(log) {
+  if (typeof log === 'function') return log;
+  if (log && typeof log.record === 'function') return (event, details) => log.record(event, details);
+  return null;
+}
+
 function normalizeStoredConfig(input) {
   const base = defaultConfig();
   if (!input || typeof input !== 'object' || Array.isArray(input)) return base;
   const baseUrl = normalizeBaseUrl(input.base_url);
+  const address = typeof baseUrl === 'string' ? baseUrl : '';
+  const apiKey = typeof input.api_key === 'string' ? input.api_key : '';
+  // A key belongs to the one address it was saved for. A record written before
+  // that binding existed is taken to belong to the address it carries; a key
+  // whose address no longer matches is dropped rather than sent somewhere new.
+  const bound = normalizeBaseUrl(input.api_key_base_url);
+  const boundAddress = typeof bound === 'string' && bound ? bound : (apiKey ? address : '');
+  const usableKey = apiKey && boundAddress === address ? apiKey : '';
   return {
     enabled: input.enabled === true,
-    base_url: typeof baseUrl === 'string' ? baseUrl : '',
-    api_key: typeof input.api_key === 'string' ? input.api_key : '',
+    base_url: address,
+    api_key: usableKey,
+    api_key_base_url: usableKey ? address : '',
     model: typeof input.model === 'string' ? input.model.trim() : '',
     agents: normalizedOverrides(input.agents),
     revision: Number.isSafeInteger(input.revision) && input.revision >= 0 ? input.revision : 0,
@@ -115,7 +136,7 @@ export function publicAutoDraftSettings(config) {
 export class AutoDraftReplyStore {
   constructor({ env = process.env, stateDir, filePath, io = fs, log = null } = {}) {
     this.io = io;
-    this.log = log;
+    this.log = asDiagnosticLog(log);
     this.stateDir = path.resolve(stateDir || env.HASHI_WORKBENCH_STATE_DIR || DEFAULT_AUTO_DRAFT_STATE_DIR);
     this.filePath = path.resolve(filePath || path.join(this.stateDir, AUTO_DRAFT_FILENAME));
     this.config = this._read();
@@ -149,10 +170,14 @@ export class AutoDraftReplyStore {
 
   /** Internal only: the plaintext key is what the outbound request needs. */
   credentials() {
+    // The key is only ever usable for the address it was bound to.
+    const bound = this.config.api_key_base_url || '';
+    const apiKey = bound && bound === this.config.base_url ? this.config.api_key : '';
     return {
       enabled: this.config.enabled === true,
       baseUrl: this.config.base_url,
-      apiKey: this.config.api_key,
+      apiKey,
+      apiKeyBaseUrl: apiKey ? this.config.base_url : '',
       model: this.config.model,
       agents: { ...this.config.agents },
     };
@@ -174,7 +199,14 @@ export class AutoDraftReplyStore {
   /**
    * Apply a validated patch and persist it durably. `api_key` is applied only
    * when the caller sent one: the browser only sees a mask, so an empty field
-   * means "leave it alone", never "erase it".
+   * means "no new key", never "erase the key of the address it belongs to".
+   * Moving the address does forget the key — the stored key is bound to the
+   * address it was saved for, and `normalizeStoredConfig` drops it as soon as
+   * the two differ, so a key never travels to an endpoint it was not given to.
+   *
+   * The write happens before the in-memory config changes: a refused save must
+   * leave the switch exactly where it was on disk, not arm an outbound call
+   * the person was told did not save.
    */
   update(patch = {}) {
     const next = { ...this.config, agents: { ...this.config.agents } };
@@ -184,19 +216,24 @@ export class AutoDraftReplyStore {
       next.base_url = typeof baseUrl === 'string' ? baseUrl : next.base_url;
     }
     if (typeof patch.model === 'string') next.model = patch.model.trim();
-    if (typeof patch.api_key === 'string' && patch.api_key.trim()) next.api_key = patch.api_key.trim();
+    const typedKey = typeof patch.api_key === 'string' ? patch.api_key.trim() : '';
+    if (typedKey) {
+      next.api_key = typedKey;
+      next.api_key_base_url = next.base_url;
+    }
     if (patch.agents && typeof patch.agents === 'object' && !Array.isArray(patch.agents)) {
       next.agents = normalizedOverrides({ ...next.agents, ...patch.agents });
     }
     next.revision = (this.config.revision || 0) + 1;
     next.updated_at = nowIso();
-    this.config = normalizeStoredConfig(next);
-    this._persist();
+    const candidate = normalizeStoredConfig(next);
+    this._persist(candidate);
+    this.config = candidate;
     return this.settings();
   }
 
-  _persist() {
-    publishDurableFile(this.filePath, `${JSON.stringify(this.config, null, 2)}\n`, { io: this.io });
+  _persist(config = this.config) {
+    publishDurableFile(this.filePath, `${JSON.stringify(config, null, 2)}\n`, { io: this.io });
   }
 }
 
@@ -335,6 +372,7 @@ export function createAutoDraftReplyRouter({
   log = null,
 }) {
   if (!store) throw new TypeError('store is required');
+  const report = asDiagnosticLog(log);
   const router = express.Router();
   const json = express.json({ limit: MAX_BODY_BYTES, strict: true });
 
@@ -356,7 +394,7 @@ export function createAutoDraftReplyRouter({
       const settings = store.update(body);
       return res.set('Cache-Control', 'no-store, private').json(settings);
     } catch (error) {
-      log?.('auto_draft_reply_settings_failed', { error: String(error?.message || error) });
+      report?.('auto_draft_reply_settings_failed', { error: String(error?.message || error) });
       return res.status(500).set('Cache-Control', 'no-store')
         .json({ ok: false, error_code: 'auto_draft_settings_save_failed' });
     }
@@ -377,8 +415,12 @@ export function createAutoDraftReplyRouter({
       return res.status(400).set('Cache-Control', 'no-store')
         .json({ ok: false, error_code: 'auto_draft_model_missing' });
     }
-    const apiKey = typeof body.api_key === 'string' && body.api_key.trim()
-      ? body.api_key.trim() : credentials.apiKey;
+    // A saved key is only ever sent to the address it was saved for: moving
+    // the address in the panel and pressing "test" must not hand the old key
+    // to a server that has never seen it.
+    const typedKey = typeof body.api_key === 'string' ? body.api_key.trim() : '';
+    const savedKey = credentials.apiKey && credentials.apiKeyBaseUrl === baseUrl ? credentials.apiKey : '';
+    const apiKey = typedKey || savedKey;
     const result = await postCompletion({
       fetchImpl, baseUrl, apiKey, model,
       messages: [{ role: 'user', content: 'ping' }],
@@ -414,7 +456,7 @@ export function createAutoDraftReplyRouter({
       timeoutMs: SUGGEST_TIMEOUT_MS,
     });
     if (!result.ok) {
-      log?.('auto_draft_reply_suggest_failed', { error_code: result.error_code });
+      report?.('auto_draft_reply_suggest_failed', { error_code: result.error_code });
       return res.status(502).set('Cache-Control', 'no-store').json({ ok: false, error_code: result.error_code });
     }
     const suggestions = parseSuggestions(result.content);

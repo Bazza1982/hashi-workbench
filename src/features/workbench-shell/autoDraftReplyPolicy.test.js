@@ -6,9 +6,12 @@ import {
   applyPresetToForm,
   autoDraftBadge,
   autoDraftBadgeKey,
+  draftTranscriptMessages,
   ghostSuggestion,
+  normalizeDraftBaseUrl,
   normalizeSuggestions,
   presetById,
+  savedKeyApplies,
   settingsForm,
   settingsPatch,
   suggestionCapsules,
@@ -46,7 +49,7 @@ test('there are exactly three presets and two of them fill address and model', (
 });
 
 test('a save never sends the mask back and never clears a saved key by accident', () => {
-  const settings = { api_key_configured: true, api_key_masked: '••••1234' };
+  const settings = { api_key_configured: true, api_key_masked: '••••1234', base_url: 'https://x.test/v1' };
   const untouched = settingsPatch({ enabled: true, base_url: ' https://x.test/v1 ', model: ' m ', api_key: '' }, settings);
   assert.deepEqual(untouched, { enabled: true, base_url: 'https://x.test/v1', model: 'm' });
   const rotated = settingsPatch({ enabled: true, base_url: 'https://x.test/v1', model: 'm', api_key: ' sk-new-9876 ' }, settings);
@@ -56,6 +59,53 @@ test('a save never sends the mask back and never clears a saved key by accident'
   const firstTime = settingsPatch({ enabled: true, base_url: 'http://127.0.0.1:8080/v1', model: 'm', api_key: '' },
     { api_key_configured: false });
   assert.equal(firstTime.api_key, '');
+});
+
+test('the saved key belongs to its own address only', () => {
+  const settings = { api_key_configured: true, api_key_masked: '••••1234', base_url: 'https://api.deepseek.com/v1' };
+  assert.equal(savedKeyApplies('https://api.deepseek.com/v1', settings), true);
+  assert.equal(savedKeyApplies('https://api.deepseek.com/v1/', settings), true, 'a trailing slash is the same address');
+  assert.equal(savedKeyApplies(' http://127.0.0.1:8080/v1 ', settings), false);
+  assert.equal(savedKeyApplies('', settings), false);
+  assert.equal(savedKeyApplies('https://api.deepseek.com/v1', { api_key_configured: false, base_url: 'https://api.deepseek.com/v1' }), false);
+  assert.equal(normalizeDraftBaseUrl('ftp://x.test'), null);
+
+  // Saving an empty key field while the address moved sends an explicit empty
+  // key, so the stored key of the old address is cleared instead of reused.
+  const moved = settingsPatch({ enabled: true, base_url: 'http://127.0.0.1:8080/v1', model: 'm', api_key: '' }, settings);
+  assert.equal(moved.api_key, '');
+  const kept = settingsPatch({ enabled: true, base_url: 'https://api.deepseek.com/v1', model: 'm', api_key: '' }, settings);
+  assert.equal(kept.api_key, undefined);
+});
+
+test('switching preset drops a key typed for the previous address', () => {
+  const typed = { enabled: true, base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat', api_key: 'sk-typed' };
+  const moved = applyPresetToForm(typed, 'hashi_compute', { api_key_configured: true, base_url: 'https://api.deepseek.com/v1' });
+  assert.equal(moved.base_url, 'http://127.0.0.1:8080/v1');
+  assert.equal(moved.api_key, '', 'the typed key does not travel to the preset server');
+  const same = applyPresetToForm(typed, 'deepseek', { api_key_configured: true, base_url: 'https://api.deepseek.com/v1' });
+  assert.equal(same.api_key, 'sk-typed', 'same address keeps what was typed');
+});
+
+test('only the last few plain-text turns leave the browser', () => {
+  const many = [];
+  for (let index = 0; index < 20; index += 1) {
+    many.push({ role: 'user', text: `问题${index} `.repeat(60), messageRef: `m${index}`, attachments: [{ id: 'a' }] });
+    many.push({ role: 'assistant', text: `回答${index} `.repeat(60), messageRef: `r${index}`, raw: { big: 'x'.repeat(500) } });
+  }
+  many.push({ role: 'assistant', text: '活动流片段', activityTransient: true, messageRef: 't1' });
+  many.push({ role: 'system', text: '内部提示' });
+  const sent = draftTranscriptMessages(many);
+  assert.equal(sent.length, 3, 'three turns at most');
+  for (const turn of sent) {
+    assert.deepEqual(Object.keys(turn).sort(), ['role', 'text'], 'no metadata travels');
+    assert.ok(turn.text.length <= 500);
+  }
+  assert.ok(!JSON.stringify(sent).includes('活动流片段'));
+  assert.ok(!JSON.stringify(sent).includes('内部提示'));
+  assert.ok(!JSON.stringify(sent).includes('messageRef'));
+  assert.ok(JSON.stringify(sent).length < 2000, 'the whole body stays small');
+  assert.deepEqual(draftTranscriptMessages(null), []);
 });
 
 test('suggestions are trimmed, unique and capped at three', () => {

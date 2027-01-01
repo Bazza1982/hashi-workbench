@@ -6,6 +6,7 @@ import {
   applyPresetToForm,
   autoDraftBadge,
   autoDraftBadgeKey,
+  savedKeyApplies,
   settingsForm,
   settingsPatch,
 } from './autoDraftReplyPolicy.js';
@@ -49,6 +50,9 @@ function AutoDraftReplyPanel({ language, settings, onClose }) {
   };
 
   const testResult = settings.testResult;
+  // The saved key belongs to the saved address: once the form points somewhere
+  // else the mask is gone, because that key will not be sent there.
+  const keepsSavedKey = savedKeyApplies(form.base_url, settings.settings);
   return createPortal(
     <div
       className="autodraft-backdrop"
@@ -83,7 +87,7 @@ function AutoDraftReplyPanel({ language, settings, onClose }) {
               aria-pressed={preset === item.id}
               onClick={() => {
                 setPreset(item.id);
-                setForm((current) => applyPresetToForm(current, item.id));
+                setForm((current) => applyPresetToForm(current, item.id, settings.settings));
                 settings.clearTestResult?.();
               }}>
               {text[`preset${item.id === 'hashi_compute' ? 'HashiCompute' : item.id === 'deepseek' ? 'DeepSeek' : 'Custom'}`]}
@@ -101,7 +105,7 @@ function AutoDraftReplyPanel({ language, settings, onClose }) {
           <span>{text.apiKey}</span>
           <input type="password" autoComplete="off" spellCheck={false}
             data-testid="auto-draft-api-key"
-            placeholder={settings.settings.api_key_configured
+            placeholder={keepsSavedKey
               ? `${settings.settings.api_key_masked} · ${text.apiKeyKeep}`
               : text.apiKeyEmpty}
             value={form.api_key} onChange={(event) => update({ api_key: event.target.value })} />

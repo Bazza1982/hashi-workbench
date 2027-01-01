@@ -99,10 +99,15 @@ test('the panel holds exactly the switch, three presets, three fields, a test an
   assert.match(keyInput.getAttribute('placeholder'), /••••1234/);
   assert.ok(!document.body.innerHTML.includes('sk-'));
 
-  // A preset fills the address and the model, and leaves the key alone.
+  // A preset fills the address and the model. Moving the address also retires
+  // the saved key: the mask hint goes, because that key will not be sent to
+  // 127.0.0.1, and the field is left for a key that will.
   await act(async () => { dialog.querySelector('[data-testid="auto-draft-preset-hashi_compute"]').click(); });
   assert.equal(dialog.querySelector('[data-testid="auto-draft-base-url"]').value, 'http://127.0.0.1:8080/v1');
   assert.equal(dialog.querySelector('[data-testid="auto-draft-model"]').value, 'hashi-compute');
+  assert.ok(!(dialog.querySelector('[data-testid="auto-draft-api-key"]').getAttribute('placeholder') || '').includes('••••1234'),
+    'the mask of the old address is gone once the address moved');
+  assert.equal(dialog.querySelector('[data-testid="auto-draft-api-key"]').value, '');
 
   await act(async () => { dialog.querySelector('[data-testid="auto-draft-test"]').click(); });
   assert.equal(calls.test.length, 1);
@@ -111,8 +116,10 @@ test('the panel holds exactly the switch, three presets, three fields, a test an
 
   await act(async () => { dialog.querySelector('[data-testid="auto-draft-save"]').click(); });
   assert.equal(calls.save.length, 1);
+  // The save carries an explicit empty key: the stored key of the old address
+  // is cleared instead of being kept for an address it was never given to.
   assert.deepEqual(calls.save[0], {
-    enabled: true, base_url: 'http://127.0.0.1:8080/v1', model: 'hashi-compute',
+    enabled: true, base_url: 'http://127.0.0.1:8080/v1', model: 'hashi-compute', api_key: '',
   });
   await act(async () => { root.unmount(); });
   host.remove();

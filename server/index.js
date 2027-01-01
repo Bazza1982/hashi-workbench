@@ -818,7 +818,9 @@ const agentNotepadStore = new AgentNotepadStore({
 });
 // Auto Draft Reply settings (model endpoint, key, per-agent overrides) are
 // Workbench-local: they live in the state directory and never touch HASHI.
-const autoDraftReplyStore = new AutoDraftReplyStore({ log: debugLog });
+const autoDraftReplyStore = new AutoDraftReplyStore({
+  log: (event, details) => debugLog.record(event, details),
+});
 const chatPinStore = new ChatPinStore({
   onChange({ revision, scope_fingerprints }) {
     canvasEvents.publish({
@@ -2160,7 +2162,7 @@ app.use('/api/chat/pins', createChatPinRouter({ store: chatPinStore }));
 app.use('/api/chat/auto-draft-reply', createAutoDraftReplyRouter({
   store: autoDraftReplyStore,
   fetchImpl: nativeFetch,
-  log: debugLog,
+  log: (event, details) => debugLog.record(event, details),
 }));
 app.use('/api/chat/insight-sections', createInsightSectionRouter({ store: insightSectionStore }));
 app.use('/api/chat/notepad', createAgentNotepadRouter({ store: agentNotepadStore }));

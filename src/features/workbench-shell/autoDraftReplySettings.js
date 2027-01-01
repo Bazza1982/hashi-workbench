@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { draftTranscriptMessages } from './autoDraftReplyPolicy.js';
 
 /**
  * Client for the Workbench-local Auto Draft Reply routes.
@@ -81,7 +82,9 @@ export async function requestAutoDraftSuggestions({ agentId = '', messages = [],
     const response = await fetchImpl(AUTO_DRAFT_SUGGEST_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ agent_id: agentId, messages }),
+      // Only the last few plain-text turns leave the browser, and only once
+      // the turn has settled: the switch is the server's, the data is not.
+      body: JSON.stringify({ agent_id: agentId, messages: draftTranscriptMessages(messages) }),
       signal,
     });
     if (!response.ok) return { ok: false, suggestions: [] };
@@ -108,7 +111,13 @@ export function useAutoDraftReplySettings({ enabled = true } = {}) {
   const mountedRef = useRef(true);
   const fenceRef = useRef(0);
 
-  useEffect(() => () => { mountedRef.current = false; }, []);
+  // React StrictMode runs the effect body, its cleanup, then the body again:
+  // the establish step has to arm the flag as well as the cleanup clear it,
+  // otherwise every read after the first mount is dropped as unmounted.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const refresh = useCallback(async () => {
     const fence = fenceRef.current + 1;

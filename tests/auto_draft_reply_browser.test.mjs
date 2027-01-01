@@ -115,6 +115,81 @@ test('System Settings shows one compact row whose panel configures the model', a
   }
 });
 
+test('the settings entry stays one line on a 390x844 phone', async () => {
+  const { context, page, errors } = await open({ width: 390, height: 844 });
+  try {
+    const row = page.locator('.autodraft-entry');
+    await row.waitFor({ state: 'visible' });
+    const box = await row.evaluate((node) => {
+      const centre = (child) => {
+        const rect = child.getBoundingClientRect();
+        return Math.round(rect.top + rect.height / 2);
+      };
+      const rect = node.getBoundingClientRect();
+      const badge = node.querySelector('[data-testid="auto-draft-badge"]');
+      const button = node.querySelector('[data-testid="auto-draft-configure"]');
+      const hint = node.querySelector('small');
+      return {
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+        titleY: centre(node.querySelector('strong')),
+        badgeY: centre(badge),
+        buttonY: centre(button),
+        right: Math.round(button.getBoundingClientRect().right),
+        viewport: window.innerWidth,
+        hintDisplay: hint ? getComputedStyle(hint).display : 'missing',
+        overflow: node.scrollWidth <= node.clientWidth + 1,
+      };
+    });
+    // Two columns on the phone too: title left, badge + Configure right, on the
+    // same line — the subtitle steps aside instead of pushing them down.
+    assert.ok(Math.abs(box.titleY - box.badgeY) <= 8, `title and badge share a row (${box.titleY} vs ${box.badgeY})`);
+    assert.ok(Math.abs(box.titleY - box.buttonY) <= 8, `title and button share a row (${box.titleY} vs ${box.buttonY})`);
+    assert.ok(box.height <= 48, `the entry is one line tall, was ${box.height}px`);
+    assert.equal(box.hintDisplay, 'none', 'the subtitle steps aside on a phone');
+    assert.ok(box.right <= box.viewport, `the button stays inside the viewport (${box.right} <= ${box.viewport})`);
+    assert.equal(box.overflow, true, 'the row never scrolls sideways');
+    await page.screenshot({ path: path.join(SHOTS, 'phone-settings-entry.png') });
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('the existing agent menu carries the one auto draft override row and it saves', async () => {
+  const { context, page, errors } = await open(null);
+  try {
+    await page.evaluate(() => window.fixture.openAgentMenu());
+    const menu = page.locator('.agent-lifecycle-context-menu');
+    await menu.waitFor({ state: 'visible' });
+    const group = menu.locator('.agent-context-autodraft');
+    await group.waitFor({ state: 'visible' });
+    assert.equal(await group.locator('[role="menuitemradio"]').count(), 3);
+    // No override yet: the agent follows the global switch.
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="agent-auto-draft-inherit"]')?.getAttribute('aria-checked') === 'true',
+    );
+
+    await group.locator('[data-testid="agent-auto-draft-off"]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="agent-auto-draft-off"]')?.getAttribute('aria-checked') === 'true',
+    );
+    const saved = await page.evaluate(async () => (await fetch('/api/chat/auto-draft-reply/settings')).json());
+    assert.deepEqual(saved.agents, { agent3: 'off' }, 'the choice reaches the Workbench store');
+
+    await group.locator('[data-testid="agent-auto-draft-inherit"]').click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="agent-auto-draft-inherit"]')?.getAttribute('aria-checked') === 'true',
+    );
+    const cleared = await page.evaluate(async () => (await fetch('/api/chat/auto-draft-reply/settings')).json());
+    assert.deepEqual(cleared.agents, {}, 'back to following the global switch');
+    await page.screenshot({ path: path.join(SHOTS, 'desktop-agent-menu-override.png') });
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
 for (const [name, viewport] of [['desktop', null], ['phone', { width: 390, height: 844 }]]) {
   test(`a settled turn drafts a reply and never sends it (${name})`, async () => {
     const { context, page, errors } = await open(viewport);
