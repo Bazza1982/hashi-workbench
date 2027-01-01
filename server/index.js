@@ -161,6 +161,7 @@ import {
 } from './hashi_connections.js';
 import { ScopedEpochCache, scopedEpochTarget } from './scoped_epoch_cache.js';
 import { createHashiSharedTokenRouter } from './hashi_shared_token_routes.js';
+import { AutoDraftReplyStore, createAutoDraftReplyRouter } from './auto_draft_reply.js';
 import { readPeerConnectivity } from './hashi_peer_connectivity.js';
 import { ExchangeRelayBridge } from './hashi_exchange_relay.js';
 import { HashiAutoDiscovery, autoDiscoveryEnabled } from './hashi_auto_discovery.js';
@@ -815,6 +816,9 @@ const insightSectionStore = new InsightSectionStore({
 const agentNotepadStore = new AgentNotepadStore({
   onChange(metadata) { canvasEvents.publish({ type: AGENT_NOTEPAD_EVENT, ...metadata }); },
 });
+// Auto Draft Reply settings (model endpoint, key, per-agent overrides) are
+// Workbench-local: they live in the state directory and never touch HASHI.
+const autoDraftReplyStore = new AutoDraftReplyStore({ log: debugLog });
 const chatPinStore = new ChatPinStore({
   onChange({ revision, scope_fingerprints }) {
     canvasEvents.publish({
@@ -2153,6 +2157,11 @@ app.use('/api/chat/drafts', createChatDraftRouter({
   debugLog,
 }));
 app.use('/api/chat/pins', createChatPinRouter({ store: chatPinStore }));
+app.use('/api/chat/auto-draft-reply', createAutoDraftReplyRouter({
+  store: autoDraftReplyStore,
+  fetchImpl: nativeFetch,
+  log: debugLog,
+}));
 app.use('/api/chat/insight-sections', createInsightSectionRouter({ store: insightSectionStore }));
 app.use('/api/chat/notepad', createAgentNotepadRouter({ store: agentNotepadStore }));
 app.use('/api/chat/search', createChatSearchRouter({ service: new ChatSearchService({

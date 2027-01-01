@@ -47,6 +47,9 @@ import { getAgentRegistryText } from '../agent-registry/agentRegistryText.js';
 import PinnedMessageBar from './PinnedMessageBar.jsx';
 import ComposerIcon from './ComposerIcon.jsx';
 import { useComposerIme, composerFocusGraceRemaining } from './useComposerIme.js';
+import { useAutoDraftReply } from './useAutoDraftReply.js';
+import AutoDraftSuggestions from './AutoDraftSuggestions.jsx';
+import { getAutoDraftReplyText } from '../workbench-shell/autoDraftReplyText.js';
 import {
   panelHandlerDispatchers, retainPanelInputs, stabilizePanelInputs,
 } from './agentPanelIsolation.js';
@@ -1586,6 +1589,16 @@ function AgentPanelCore({
   const [composerExpanded, setComposerExpanded] = useState(false);
   const [scrollToLatestRequest, setScrollToLatestRequest] = useState(0);
   const { guard: composerIme, epoch: compositionEpoch } = useComposerIme(draftScope, draftKey);
+  // Auto draft reply: offered only after a turn settles into an empty field.
+  // It writes the draft and nothing else — it can never send or overwrite.
+  const autoDraftText = getAutoDraftReplyText(language);
+  const autoDraft = useAutoDraftReply({
+    agentId: agent.id,
+    messages: transcriptMessages,
+    generating: state.isTyping === true || agent.is_generating === true,
+    input,
+    disabled: draftReadOnly || historyReadOnly || offlineReadOnlyRef.current,
+  });
   // 组合中或键盘刚抬起的宽限期内的重渲染可能写布局并打断原生输入会话；
   // 只记两个长度数字，事故快照的 renders 计数说明渲染是否在此期间发生。
   const composerRenderNode = composerIme.ref.current;
@@ -1760,6 +1773,15 @@ function AgentPanelCore({
     setAttachments(safeAttachments);
     return saved;
   }, [draftKey, draftScope, composerIme]);
+  // Accepting a draft writes it into the field and stops there: the person
+  // still owns Send, and anything already typed wins (the ghost is only ever
+  // offered while the field is empty).
+  const acceptAutoDraft = useCallback((text) => {
+    const suggestion = typeof text === 'string' ? text : '';
+    if (!suggestion || draftReadOnly || inputRef.current) return;
+    commitComposerSnapshot(suggestion, attachmentsRef.current, { localEdit: true, persist: true });
+    autoDraft.dismiss();
+  }, [autoDraft, commitComposerSnapshot, draftReadOnly]);
   // Whoever the caret belongs to owns the input session: the caret and the IME
   // candidate bar live in the DOM field, so a draft written there lands
   // mid-word and drops the candidates. A focused field therefore holds every
@@ -2810,6 +2832,14 @@ function AgentPanelCore({
 
   const onKeyDown = (e) => {
     if (composerIme.active || composerIme.unconfirmed || e.isComposing || e.nativeEvent?.isComposing || e.keyCode === 229) return;
+    // Tab takes the ghost draft only into an empty field; a person who has
+    // started typing keeps their own text and their own Tab.
+    if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey
+      && autoDraft.ghost && !inputRef.current) {
+      e.preventDefault();
+      acceptAutoDraft(autoDraft.ghost);
+      return;
+    }
     if (commandPickerRef.current?.handleKeyDown(e)) return;
     if (e.key === 'Escape' && composerExpanded) {
       e.preventDefault();
@@ -3476,6 +3506,15 @@ function AgentPanelCore({
           </div>
         ) : null}
         <div className="composer-well">
+          {!draftReadOnly && !simpleMode ? (
+            <AutoDraftSuggestions
+              capsules={autoDraft.capsules}
+              ghost={autoDraft.ghost}
+              label={autoDraftText.suggestionsLabel}
+              hint={autoDraftText.ghostHint}
+              onAccept={acceptAutoDraft}
+            />
+          ) : null}
           {!draftReadOnly && !!attachments.length && (
             <AttachmentTray
               attachments={attachments}
@@ -3543,7 +3582,8 @@ function AgentPanelCore({
               }}
               onPaste={onPaste}
               aria-busy={requestCancelling || undefined}
-              placeholder={composerPlaceholder || ui.messageShort || ui.messagePlaceholder || 'Message…'}
+              data-auto-draft-ghost={autoDraft.ghost ? 'true' : undefined}
+              placeholder={autoDraft.ghost || composerPlaceholder || ui.messageShort || ui.messagePlaceholder || 'Message…'}
             />
           </div>
         </div>

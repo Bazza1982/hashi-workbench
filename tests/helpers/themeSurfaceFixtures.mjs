@@ -322,3 +322,19 @@ export async function createRemoteDiagnosticsBrowserFixture() {
   page(app, assets, '<div id="root" style="padding-inline-start: 72vw"></div>');
   return serve(app);
 }
+
+// Auto Draft Reply: the product's own System Settings entry, its panel and the
+// chat composer, served with the real Workbench routes. The model call itself
+// is the only stub - everything the browser touches is product code.
+export async function createAutoDraftReplyBrowserFixture({ store, fetchImpl }) {
+  const assets = await bundle(path.join(repo, 'tests/fixtures/autoDraftReplyBrowser.jsx'));
+  const { createAutoDraftReplyRouter } = await import('../../server/auto_draft_reply.js');
+  const app = express();
+  app.use('/api/chat/auto-draft-reply', createAutoDraftReplyRouter({ store, fetchImpl }));
+  app.use('/api', (_req, res) => res.json({
+    ok: true, source: 'workbench', revision: 1, can_manage: false,
+    groups: [], layout: { groups: [] }, connections: [], rows: [],
+  }));
+  page(app, assets);
+  return serve(app);
+}
