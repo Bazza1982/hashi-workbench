@@ -2526,7 +2526,7 @@ function AgentPanelCore({
     const outboundText = currentQuote ? encodeQuotedReply(currentQuote, currentText) : currentText;
     const currentAttachments = attachments;
     const synchronizedAttachmentIds = draftAttachmentIds(currentAttachments);
-    const hasDifferentRemoteOffer = Boolean(simpleDraftAvailable && (
+    const hasDifferentRemoteOffer = Boolean(simpleOfferHeldRef.current && simpleDraftAvailable && (
       composerSubmissionText(simpleDraftAvailable.remoteText || '') !== currentText
       || !sameComposerAttachmentIds(simpleDraftAvailable.remoteAttachmentIds || [], synchronizedAttachmentIds)
     ));
@@ -2656,7 +2656,10 @@ function AgentPanelCore({
         });
       });
       void releaseChatPaths(currentAttachments);
-      if (canRestoreFailedDraft()) setComposerExpanded(false);
+      if (canRestoreFailedDraft()) {
+        setComposerExpanded(false);
+        if (ownsPersistedDraft) setSimpleDraftAvailable(null);
+      }
       setSendSuccess(true);
       void playAudioFeedback('send');
       if (sendSuccessTimerRef.current !== null) clearTimeout(sendSuccessTimerRef.current);

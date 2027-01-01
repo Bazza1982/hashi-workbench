@@ -1341,7 +1341,8 @@ async function performPull(
       };
     }
 
-    if (remoteRevision === state.serverRevision && !state.conflict) {
+    const isFailedSendRecovery = currentLocalText !== '' && readComposerDraftActivity(key) === null;
+    if (remoteRevision === state.serverRevision && !state.conflict && !isFailedSendRecovery) {
       const synchronized = await performDraftSync(
         state,
         key,
