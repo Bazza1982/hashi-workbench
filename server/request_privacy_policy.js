@@ -16,6 +16,9 @@ export function containsPrivateRequestContent(pathname) {
     || path.startsWith('/api/canvas-agent/')
     || path.startsWith('/api/chat/unread-state')
     || path.startsWith('/api/chat/drafts')
+    // Auto Draft Reply carries the recent conversation to the local Workbench
+    // server (and the key to a model endpoint): never a debug body capture.
+    || path.startsWith('/api/chat/auto-draft-reply')
     || path.startsWith('/api/chat/notepad')
     || path.startsWith('/api/chat/search')
     || path.startsWith('/api/roster/')

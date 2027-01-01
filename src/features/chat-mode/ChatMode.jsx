@@ -18,6 +18,8 @@ import {
 import { useConversationListAnchor } from '../chat-panel/useConversationScroll.js';
 import { emitDebugUiEvent } from '../../uiObservability.js';
 import AgentLifecycleMenu from './AgentLifecycleMenu.jsx';
+import { useAutoDraftReplySettings } from '../workbench-shell/autoDraftReplySettings.js';
+import { getAutoDraftReplyText } from '../workbench-shell/autoDraftReplyText.js';
 import ChatInsightsPanel from './ChatInsightsPanel.jsx';
 import AgentNotepad from './AgentNotepad.jsx';
 import { appendNotepadToDraft } from './notepadDraftHandoff.js';
@@ -386,6 +388,13 @@ export default function ChatMode({
     });
   }, []);
   const menuAgent = agentMenu ? agents.find((agent) => agent.id === agentMenu.agentId) || null : null;
+  // The per-agent override lives inside the existing agent menu: its settings
+  // are read only while that menu is open, never polled in the background.
+  const autoDraftMenu = useAutoDraftReplySettings({ enabled: Boolean(menuAgent) && !readOnly });
+  const autoDraftText = getAutoDraftReplyText(language);
+  const changeAutoDraftOverride = (agentId, value) => {
+    void autoDraftMenu.save({ agents: { [agentId]: value } });
+  };
   const groupSections = roster?.status === 'ready' && roster.layout?.groups?.length
     ? projectRosterSections(roster.layout, projectAgentMembers(agents, roster.layout.scope_id)).sections : [];
   const groupOptions = groupSections.map((section) => ({
@@ -651,7 +660,10 @@ export default function ChatMode({
             groupOptions={groupOptions} currentGroupId={currentGroupId} groupText={groupText}
             groupPending={groupMove.pending} groupError={groupMove.error}
             onMoveGroup={roster?.status === 'ready' ? moveMenuAgent : undefined}
-            onCopyId={copyAgentId} />
+            onCopyId={copyAgentId}
+            autoDraftValue={autoDraftMenu.settings?.agents?.[menuAgent.id] || 'inherit'}
+            autoDraftText={autoDraftText}
+            onAutoDraftChange={readOnly ? undefined : changeAutoDraftOverride} />
         ) : null}
       </aside>
 

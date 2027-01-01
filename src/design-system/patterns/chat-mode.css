@@ -465,6 +465,30 @@
   border-inline-start: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
 }
 
+/* Auto draft override: one labelled row of three options inside the agent menu. */
+.agent-context-autodraft {
+  display: grid;
+  gap: 2px;
+  padding: var(--ui-space-1) var(--ui-space-2);
+}
+
+.agent-context-autodraft-title {
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+}
+
+.agent-lifecycle-context-menu .agent-context-autodraft-option {
+  min-height: var(--ui-target-size-minimum);
+  padding-inline-start: var(--ui-space-2);
+  color: var(--ui-text-secondary);
+}
+
+.agent-lifecycle-context-menu .agent-context-autodraft-option.is-active {
+  color: var(--ui-text-primary);
+  font-weight: 600;
+}
+
 .telegram-chat-more {
   display: inline-grid;
   grid-column: 2;

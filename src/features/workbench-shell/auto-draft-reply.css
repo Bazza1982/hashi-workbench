@@ -1,0 +1,165 @@
+/* Auto Draft Reply: one compact row in System Settings and a small panel. */
+
+.autodraft-entry {
+  min-width: 0;
+}
+
+.autodraft-entry-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  flex: 0 0 auto;
+}
+
+.autodraft-badge {
+  padding: 2px var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  border-radius: 999px;
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+  white-space: nowrap;
+}
+
+.autodraft-badge.is-on {
+  color: var(--ui-text-primary);
+  border-color: var(--ui-border-strong);
+}
+
+.autodraft-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ui-space-3);
+  background: rgba(0, 0, 0, 0.42);
+}
+
+.autodraft-panel {
+  display: grid;
+  gap: var(--ui-space-2);
+  width: min(420px, 100%);
+  max-height: min(90vh, 640px);
+  overflow: auto;
+  padding: var(--ui-space-3);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: 12px;
+  background: var(--ui-surface-card);
+}
+
+.autodraft-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  color: var(--ui-text-primary);
+}
+
+.autodraft-close {
+  border: 0;
+  background: transparent;
+  color: var(--ui-text-secondary);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.autodraft-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-control);
+}
+
+.autodraft-hint,
+.autodraft-label {
+  margin: 0;
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.autodraft-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1);
+}
+
+.autodraft-preset.is-active {
+  border-color: var(--ui-border-strong);
+  color: var(--ui-text-primary);
+}
+
+.autodraft-field {
+  display: grid;
+  gap: 2px;
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+}
+
+.autodraft-field input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-normal);
+  border-radius: 8px;
+  background: var(--ui-surface-control);
+  color: var(--ui-text-primary);
+  font-size: var(--ui-font-size-control);
+}
+
+.autodraft-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin-top: var(--ui-space-1);
+}
+
+.autodraft-foot-gap {
+  flex: 1 1 auto;
+}
+
+.autodraft-result {
+  font-size: var(--ui-font-size-metadata);
+  white-space: nowrap;
+}
+
+.autodraft-result.is-ok {
+  color: #1c8a4a;
+}
+
+.autodraft-result.is-fail {
+  color: #c8382f;
+}
+
+@media (max-width: 768px) {
+  .autodraft-panel {
+    width: 100%;
+    max-height: 86vh;
+  }
+
+  .autodraft-entry-actions {
+    gap: var(--ui-space-1);
+  }
+}
+
+/* System Settings stacks its fields into one column on a phone (720px). This
+   entry is one line by design — "compact single row" — so the title and the
+   actions keep their two columns and the subtitle steps aside. Two classes win
+   over the one-class rule in system-settings.css regardless of load order. */
+@media (max-width: 720px) {
+  .system-settings-field.autodraft-entry {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--ui-space-2);
+    align-items: center;
+  }
+
+  .autodraft-entry .system-settings-desktop-copy small {
+    display: none;
+  }
+}

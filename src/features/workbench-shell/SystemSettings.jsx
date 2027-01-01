@@ -13,6 +13,8 @@ import { getSystemSettingsText } from './systemSettingsText.js';
 import { AutoUpdateWindowSettings } from './AutoUpdateWindowSettings.jsx';
 import { useAutoUpdateWindow } from './autoUpdateSettings.js';
 import { RuntimeSettingsPanel } from './RuntimeSettingsPanel.jsx';
+import { AutoDraftReplySettings } from './AutoDraftReplySettings.jsx';
+import { useAutoDraftReplySettings } from './autoDraftReplySettings.js';
 import MemoryPortability from './MemoryPortability.jsx';
 import './system-settings.css';
 import './runtime-settings.css';
@@ -85,6 +87,7 @@ export function SystemSettingsPanel({
   connectionScope = '',
   autoUpdate,
   memoryTarget,
+  autoDraftReply = null,
   onOpenCallSettings = null,
   hubManaged = false,
 }) {
@@ -191,6 +194,9 @@ export function SystemSettingsPanel({
           </span>
         </div>
       ) : null}
+      {autoDraftReply ? (
+        <AutoDraftReplySettings language={language} settings={autoDraftReply} />
+      ) : null}
       {memoryTarget ? <MemoryPortability language={language} connectionId={connectionId}
         connectionScope={connectionScope} {...memoryTarget} disabled={readOnly || memoryTarget.disabled} /> : null}
       <GroupSourceSettings
@@ -244,6 +250,7 @@ export default function SystemSettings({
   const herProviders=useHerProviderSettings({
     connectionId, connectionScope, enabled: open, onCatalogueRefresh,
   });
+  const autoDraftReply=useAutoDraftReplySettings({ enabled: open && !hubManaged });
   const panelId = `system-settings-panel-${presentation}`;
   // "Retry" re-reads every settings source instead of asking for a full page
   // reload: the page is fine, one (or more) reads were not.
@@ -255,6 +262,7 @@ export default function SystemSettings({
       connectionAdminTokens.refresh?.(),
       autoUpdate.refresh?.(),
       herProviders.refresh?.(),
+      autoDraftReply.refresh?.(),
     ]);
   };
   return (
@@ -283,6 +291,7 @@ export default function SystemSettings({
         herProviders={herProviders}
         autoUpdate={autoUpdate}
         memoryTarget={memoryTarget}
+        autoDraftReply={autoDraftReply}
         onOpenCallSettings={onOpenCallSettings}
         hubManaged={hubManaged}
       /> : null}

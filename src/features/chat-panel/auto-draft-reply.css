@@ -1,0 +1,46 @@
+/* Draft reply pills: a compact row above the composer, quiet by design. */
+
+.auto-draft-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-1);
+  padding: 0 var(--ui-space-1) var(--ui-space-1);
+  min-width: 0;
+}
+
+.auto-draft-pill {
+  max-width: 100%;
+  padding: 2px var(--ui-space-2);
+  border: var(--ui-border-width-subtle) solid var(--ui-border-subtle);
+  border-radius: 999px;
+  background: var(--ui-surface-control);
+  color: var(--ui-text-secondary);
+  font-size: var(--ui-font-size-metadata);
+  line-height: var(--ui-line-height-metadata);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.auto-draft-pill:hover {
+  color: var(--ui-text-primary);
+  border-color: var(--ui-border-strong);
+}
+
+.auto-draft-hint {
+  color: var(--ui-text-muted, var(--ui-text-secondary));
+  font-size: var(--ui-font-size-metadata);
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .auto-draft-pills {
+    gap: var(--ui-space-1);
+  }
+
+  .auto-draft-hint {
+    display: none;
+  }
+}

@@ -8,6 +8,14 @@ test('draft sync request bodies are always private debug content', () => {
   assert.equal(containsPrivateRequestContent('/api/chat/draft-preview'), false);
 });
 
+test('auto draft reply bodies (recent conversation, key) are always private debug content', () => {
+  assert.equal(containsPrivateRequestContent('/api/chat/auto-draft-reply/suggest'), true);
+  assert.equal(containsPrivateRequestContent('/api/chat/auto-draft-reply/settings'), true);
+  assert.equal(containsPrivateRequestContent('/api/chat/auto-draft-reply/test'), true);
+  assert.equal(containsPrivateRequestContent('/api/chat/auto-draft-reply-other'), true);
+  assert.equal(containsPrivateRequestContent('/api/chat/auto-draft'), false);
+});
+
 test('existing private request routes remain private', () => {
   assert.equal(containsPrivateRequestContent('/api/canvases/abc'), true);
   assert.equal(containsPrivateRequestContent('/api/chat/search'), true);

@@ -28,6 +28,9 @@ export default function AgentLifecycleMenu({
   onMoveGroup,
   groupText,
   onCopyId,
+  autoDraftValue = 'inherit',
+  autoDraftText = null,
+  onAutoDraftChange,
 }) {
   const menuRef = useRef(null);
   const [boundedPosition, setBoundedPosition] = useState(position);
@@ -118,6 +121,20 @@ export default function AgentLifecycleMenu({
             onClick={() => onMoveGroup(agent, group.id)}>{group.name}</button>)}
         </div> : null}
         {groupError ? <span className="agent-lifecycle-error" role="alert">{groupError}</span> : null}
+      </> : null}
+      {onAutoDraftChange && autoDraftText ? <>
+        <span className="agent-context-menu-divider" role="separator" />
+        <div className="agent-context-autodraft" role="group" aria-label={autoDraftText.agentTitle}>
+          <span className="agent-context-autodraft-title">{autoDraftText.agentTitle}</span>
+          {[['inherit', autoDraftText.overrideInherit], ['on', autoDraftText.overrideOn], ['off', autoDraftText.overrideOff]]
+            .map(([value, label]) => (
+              <button key={value} type="button" role="menuitemradio"
+                aria-checked={autoDraftValue === value}
+                className={`agent-context-action agent-context-autodraft-option${autoDraftValue === value ? ' is-active' : ''}`}
+                data-testid={`agent-auto-draft-${value}`}
+                onClick={() => onAutoDraftChange(agent.id, value)}>{label}</button>
+            ))}
+        </div>
       </> : null}
       {onOpenSettings ? <button type="button" role="menuitem" className="agent-context-action"
         onClick={() => open(onOpenSettings)}>{ui.agentMenuSettings}</button> : null}
