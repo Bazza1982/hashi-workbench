@@ -115,6 +115,35 @@ read-only and visibility flags enter the buffer. It never reads textarea value
 or records typed text, event.data, selection positions, draft scope identifiers,
 DOM objects or arbitrary metadata. A unit test enforces this allowlist and limit.
 
+## Keeping the page still under a focused field
+
+An iOS input session breaks when the page moves while the keyboard owns the
+field. Three things used to move it on the first keystroke:
+
+- The collapsed action row swapped buttons: the microphone unmounted and the
+  send arrow mounted in the same row. Both slots now stay mounted for the whole
+  session and only the inactive one is `hidden`; the microphone is no longer a
+  `.send` button, so exactly one visible action still carries that class.
+- Phones used `field-sizing: content`, so a wrapped line resized the field,
+  shrank the transcript and re-triggered the follow pass. `field-sizing` is
+  desktop-only again, and the phone composer keeps its inline expand control.
+- `useConversationScroll` wrote `scrollTop` on every follow pass, including the
+  layout-only pass of a re-render with an unchanged transcript. While the
+  composer field holds focus, only new content (or an explicit send/scroll
+  request) may move the pane.
+
+A reconnect also used to fire one draft `pull` per open conversation. The
+recovery read is now one batched `sync` request (chunked by
+`MAX_CHAT_DRAFT_SYNC_SCOPES`); each scope still decides for itself whether to
+adopt, keep a newer local edit or raise a conflict.
+
+Probe coverage for the same incidents: every non-composing iOS delete counts
+towards the clear burst (two inserts plus a delete to empty is already
+`rapid_input_clear_reset`), a focused render on iOS is recorded and counted in
+the incident snapshot, and a programmatic transcript scroll while the field has
+focus is recorded as the fixed event `chat_scroll_write` with a fixed reason
+enum. Still only fixed enums and numbers: no typed text, no event data.
+
 ## Physical iPhone acceptance (pending when no device is available)
 
 Use an approved nonproduction build of this change. Record iPhone model, iOS

@@ -594,3 +594,98 @@ test('a plain delete is dropped on a desktop keyboard', () => {
   const deleted = recordComposerImeDiagnostic(null, 'plain_delete', 'observed', { value_length: 0 });
   assert.equal(deleted, null, 'desktop typing stays out of the ring');
 });
+test('iOS: two letters backspaced away report the wipe before four inputs', async () => {
+  wireProbeTelemetry();
+  probeJournal.length = 0;
+  const env = probeWindow();
+  enableComposerImeDiagnostics(env.target, { expiresInMs: 0 });
+  recordComposerImeDiagnostic(env.node, 'focus', 'observed', { value_length: 0 });
+  for (const value_length of [1, 2]) {
+    env.advance(120);
+    withoutTimers(() => recordComposerImeDiagnostic(env.node, 'plain_insert', 'observed',
+      { value_length, chars: 1 }));
+  }
+  env.advance(140);
+  const partial = withoutTimers(() => recordComposerImeDiagnostic(env.node, 'plain_delete', 'observed',
+    { value_length: 1, input_type: 'deleteContentBackward' }));
+  assert.equal(partial.incident, undefined, 'text is still in the field');
+  env.advance(140);
+  const cleared = withoutTimers(() => recordComposerImeDiagnostic(env.node, 'plain_delete', 'observed',
+    { value_length: 0, input_type: 'deleteContentBackward' }));
+  assert.equal(cleared.incident, 'rapid_input_clear_reset');
+  assert.equal(await flushUiDiagnostics(), true);
+  const incident = probeJournal.filter(event => event.event === 'ime.incident').at(-1);
+  assert.ok(incident, 'the wipe was reported');
+  assert.equal(incident.incident_kind, 'rapid_input_clear_reset');
+  assert.equal(incident.ime_event, 'plain_delete');
+  assert.equal(incident.value_length, 0);
+  assert.ok(incident.ime_trail.includes('plain_insert'), incident.ime_trail);
+  assert.ok(incident.ime_trail.includes('v=1'), incident.ime_trail);
+});
+
+test('iOS: one delete that empties the field after two letters is the wipe', async () => {
+  wireProbeTelemetry();
+  probeJournal.length = 0;
+  const env = probeWindow();
+  enableComposerImeDiagnostics(env.target, { expiresInMs: 0 });
+  recordComposerImeDiagnostic(env.node, 'focus', 'observed', { value_length: 0 });
+  for (const value_length of [1, 2]) {
+    env.advance(120);
+    withoutTimers(() => recordComposerImeDiagnostic(env.node, 'plain_insert', 'observed',
+      { value_length, chars: 1 }));
+  }
+  env.advance(160);
+  const cleared = withoutTimers(() => recordComposerImeDiagnostic(env.node, 'plain_delete', 'observed',
+    { value_length: 0, input_type: 'deleteWordBackward' }));
+  assert.equal(cleared.incident, 'rapid_input_clear_reset');
+});
+
+test('a focused render on iOS counts towards the incident snapshot', async () => {
+  wireProbeTelemetry();
+  probeJournal.length = 0;
+  const env = probeWindow();
+  enableComposerImeDiagnostics(env.target, { expiresInMs: 0 });
+  recordComposerImeDiagnostic(env.node, 'focus', 'observed', { value_length: 0 });
+  env.advance(90);
+  withoutTimers(() => recordComposerImeDiagnostic(env.node, 'composer_render', 'observed',
+    { value_length: 0, confirmed_length: 0 }));
+  for (const value_length of [1, 2, 3]) {
+    env.advance(120);
+    withoutTimers(() => recordComposerImeDiagnostic(env.node, 'plain_insert', 'observed',
+      { value_length, chars: 1 }));
+  }
+  assert.equal(await flushUiDiagnostics(), true);
+  const incident = probeJournal.filter(event => event.event === 'ime.incident').at(-1);
+  assert.ok(incident, 'the burst was reported');
+  assert.equal(incident.incident_kind, 'ios_plain_insert_burst');
+  assert.ok(incident.ime_trail.includes('composer_render'), incident.ime_trail);
+  assert.ok(incident.ime_snapshot.includes('renders=1'), incident.ime_snapshot);
+});
+
+test('a scroll write during a focused session joins the ring and the trail', async () => {
+  wireProbeTelemetry();
+  probeJournal.length = 0;
+  const env = probeWindow();
+  enableComposerImeDiagnostics(env.target, { expiresInMs: 0 });
+  recordComposerImeDiagnostic(env.node, 'focus', 'observed', { value_length: 0 });
+  env.advance(80);
+  const scroll = withoutTimers(() => recordComposerImeDiagnostic(env.node, 'chat_scroll_write', 'applied', {
+    value_length: 0, scroll_reason: 'follow_new_content', scroll_top: 613, distance_from_latest: 24,
+  }));
+  assert.equal(scroll.event, 'chat_scroll_write');
+  assert.equal(scroll.scroll_reason, 'follow_new_content');
+  const unknown = withoutTimers(() => recordComposerImeDiagnostic(env.node, 'chat_scroll_write', 'applied', {
+    value_length: 0, scroll_reason: 'not_a_known_reason',
+  }));
+  assert.equal(unknown.scroll_reason, 'other', 'only the fixed reasons are kept');
+  for (const value_length of [1, 2, 3]) {
+    env.advance(120);
+    withoutTimers(() => recordComposerImeDiagnostic(env.node, 'plain_insert', 'observed',
+      { value_length, chars: 1 }));
+  }
+  assert.equal(await flushUiDiagnostics(), true);
+  const incident = probeJournal.filter(event => event.event === 'ime.incident').at(-1);
+  assert.ok(incident, 'the burst was reported');
+  assert.ok(incident.ime_trail.includes('chat_scroll_write'), incident.ime_trail);
+  assert.ok(incident.ime_trail.includes('sr=follow_new_content'), incident.ime_trail);
+});

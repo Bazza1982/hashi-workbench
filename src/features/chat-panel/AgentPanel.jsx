@@ -50,7 +50,9 @@ import { useComposerIme, composerFocusGraceRemaining } from './useComposerIme.js
 import {
   panelHandlerDispatchers, retainPanelInputs, stabilizePanelInputs,
 } from './agentPanelIsolation.js';
-import { recordComposerImeDiagnostic as diagnoseIme } from './composerImeDiagnostics.js';
+import {
+  composerImeIsIosLike, recordComposerImeDiagnostic as diagnoseIme,
+} from './composerImeDiagnostics.js';
 import AttachmentMenu from './AttachmentMenu.jsx';
 import {
   HER_SINGLE_MODEL_SENTINEL,
@@ -1591,7 +1593,13 @@ function AgentPanelCore({
     ? composerRenderNode.value.length : undefined;
   const composerRenderConfirmed = typeof composerIme.confirmedText === 'string'
     ? composerIme.confirmedText.length : undefined;
-  if (composerIme.active || (composerRenderNode && composerFocusGraceRemaining(composerRenderNode) > 0)) {
+  // 组合中、键盘升起宽限期内，以及 iOS 上输入框仍持有焦点时的每一次重渲染
+  // 都要留痕：丢候选词栏就发生在这段盲区里；桌面普通打字的渲染不记。
+  const composerRenderFocused = Boolean(composerRenderNode
+    && composerRenderNode.ownerDocument?.activeElement === composerRenderNode);
+  if (composerIme.active
+    || (composerRenderNode && composerFocusGraceRemaining(composerRenderNode) > 0)
+    || (composerRenderFocused && composerImeIsIosLike())) {
     diagnoseIme(composerRenderNode, 'composer_render', 'observed', {
       value_length: composerRenderValue,
       confirmed_length: composerRenderConfirmed,
@@ -1652,7 +1660,9 @@ function AgentPanelCore({
   const commandPickerVisible = commandPickerVisibleFor(input, attachments.length, {
     open: commandPickerOpen, dismissed: dismissedCommandInput,
   });
-  const cornerExpand = !simpleMode && globalThis.CSS?.supports?.('field-sizing: content');
+  // Phones keep a fixed single-line field (the mobile stylesheet stops field-sizing from
+  // resizing it), so the expand control sits inline where it is always reachable.
+  const cornerExpand = !simpleMode && !mobileComposer && globalThis.CSS?.supports?.('field-sizing: content');
   const canUndoClear = clearedDraft?.draftKey === draftKey && !input;
   const [draftSyncState, setDraftSyncState] = useState({ syncStatus: 'idle', conflict: null });
   const [draftPersistenceError, setDraftPersistenceError] = useState(false);
@@ -1992,6 +2002,16 @@ function AgentPanelCore({
   const composerVoiceSlot = !composerHasTurn && composerVoiceReady;
   const composerSendSlot = composerHasTurn || (!composerVoiceReady && !replyInFlight);
   const composerStopSlot = Boolean(replyInFlight && !composerHasTurn && !voiceBusy);
+  // The action slots stay mounted and only swap their hidden state. Typing the
+  // first character used to unmount the microphone and mount the send arrow
+  // inside the same row, and that node churn (18ms into the first keystroke)
+  // is what interrupted an active iOS input session. Mount/hide is now decided
+  // per slot so the row keeps the same nodes for the whole session.
+  const composerVoiceHidden = !composerExpanded && !composerVoiceSlot;
+  const composerStopMounted = composerExpanded ? replyInFlight : (replyInFlight || composerStopSlot);
+  const composerStopHidden = !composerExpanded && !composerStopSlot;
+  const composerSendMounted = composerExpanded || composerSendSlot || composerVoiceReady;
+  const composerSendHidden = !composerExpanded && !composerSendSlot;
   // Simple mode keeps a single composer row, so a typed turn still queues through the
   // send button beside it: the stop entry has to stay while that draft exists.
   const composerSimpleStopSlot = Boolean(replyInFlight && !voiceBusy);
@@ -3471,7 +3491,7 @@ function AgentPanelCore({
               }}
             />
           )}
-          <div hidden={draftReadOnly} className={`composer-field${cornerExpand ? '' : ' has-expand-toggle'}${input || canUndoClear ? ' has-clear-toggle' : ''}`}>
+          <div hidden={draftReadOnly} className={`composer-field${cornerExpand ? '' : ' has-expand-toggle'}`}>
             <CallEntryNote text={callEntryNote} />
             {!cornerExpand && expandButton}
             <textarea
@@ -3492,10 +3512,12 @@ function AgentPanelCore({
                 const inputType = String(native?.inputType || '');
                 if (inputType === 'insertText' && typeof native.data === 'string' && native.data.length) {
                   diagnoseIme(e.target, 'plain_insert', 'observed', { ...composerIme.describe(e.target), chars: native.data.length });
-                } else if (e.target.value.length === 0 && inputType.startsWith('delete')) {
+                } else if (inputType.startsWith('delete')) {
                   // iOS keeps the keyboard — and the focus — when a short run of
                   // input is backspaced away, so no blur ever reports the wipe.
-                  // Length only: the typed text itself is never read.
+                  // Every non-composing delete counts towards that burst, not
+                  // only the one that empties the field. Length only: the typed
+                  // text itself is never read.
                   diagnoseIme(e.target, 'plain_delete', 'observed', composerIme.describe(e.target));
                 }
                 commitComposerSnapshot(e.target.value, attachmentsRef.current, { localEdit: true });
@@ -3598,8 +3620,9 @@ function AgentPanelCore({
                   <ComposerIcon name="image" />
                 </button>
               )}
-              {(composerExpanded ? composerVoiceReady : composerVoiceSlot) && (
-                <VoiceRecorderButton voice={voice} locale={ui.chatMessageLocale} disabled={!voiceEnabled} />
+              {composerVoiceReady && (
+                <VoiceRecorderButton voice={voice} locale={ui.chatMessageLocale} disabled={!voiceEnabled}
+                  hidden={composerVoiceHidden} />
               )}
               {composerExpanded && (
                 <>
@@ -3643,9 +3666,9 @@ function AgentPanelCore({
                   <span className="composer-expanded-meta">{`${input.length} ${ui.charactersShort}`}</span>
                 </>
               )}
-              {(composerExpanded ? replyInFlight : composerStopSlot) && (
+              {composerStopMounted && (
                 <button
-                  type="button" className="stop-chat-request" data-ui-variant="danger"
+                  type="button" className="stop-chat-request" data-ui-variant="danger" hidden={composerStopHidden}
                   onClick={() => void stop()} disabled={Boolean(state.cancellingRequest)}
                   aria-label={state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest}
                   title={state.cancellingRequest ? ui.stoppingRequest : ui.stopRequest}
@@ -3653,9 +3676,9 @@ function AgentPanelCore({
                   <ComposerIcon name="stop" />
                 </button>
               )}
-              {(composerExpanded || composerSendSlot) && (
+              {composerSendMounted && (
                 <button
-                  className={`send ${sendSuccess ? 'success' : ''}`} data-ui-variant="primary"
+                  className={`send ${sendSuccess ? 'success' : ''}`} data-ui-variant="primary" hidden={composerSendHidden}
                   onPointerDown={beginSendPress} onClick={send}
                   disabled={historyReadOnly || requestCancelling || attachmentPending || !agent.online}
                   aria-label={ui.send} title={ui.send}

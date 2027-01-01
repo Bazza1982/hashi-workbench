@@ -11,9 +11,14 @@ const EVENTS = new Set([
   'remote_adoption', 'draft_reconcile', 'draft_restore', 'autosave',
   'textarea_layout', 'viewport_layout', 'plain_insert', 'plain_delete',
   'expand_toggle', 'explicit_clear_or_send',
-  'dom_mutation', 'viewport_change', 'composer_render',
+  'dom_mutation', 'viewport_change', 'composer_render', 'chat_scroll_write',
 ]);
 const PHASES = new Set(['observed', 'deferred', 'applied', 'settled']);
+// 只有在输入框持有焦点时才由 useConversationScroll 记录的强写原因。
+const SCROLL_REASONS = new Set([
+  'follow_new_content', 'follow_passive_growth', 'resize_follow', 'restore_reading_position',
+  'external_scroll_request', 'user_returned_to_latest', 'jump_to_latest', 'resume',
+]);
 const FIELD_STATES = new Set(['idle', 'focus_grace', 'composing', 'released']);
 const INPUT_TYPES = new Set([
   'insertText', 'insertCompositionText', 'insertFromComposition', 'deleteContentBackward',
@@ -46,6 +51,9 @@ const PLAIN_BURST_INSERTS = 3;
 const CLEAR_BURST_WINDOW_MS = 4000;
 const CLEAR_BURST_INSERTS = 3;
 const CLEAR_BURST_INPUTS = 4;
+// Backspacing the run away is its own wipe: two letters and two deletes is
+// already the failure a person reports, and no blur ever announces it.
+const CLEAR_BURST_DELETE_INSERTS = 2;
 
 const LABELS = {
   focus: '点进输入框',
@@ -75,6 +83,7 @@ const LABELS = {
   dom_mutation: '输入框属性变化',
   viewport_change: '视口变化',
   composer_render: '输入框重渲染',
+  chat_scroll_write: '聚焦期间改写滚动位置',
 };
 
 const PHASE_LABELS = { observed: '', deferred: '延期', applied: '已执行', settled: '已落定' };
@@ -121,6 +130,9 @@ const DETAILS = {
   vv_h: countOf,
   vv_top: signedCount,
   inner_h: countOf,
+  scroll_reason: value => (SCROLL_REASONS.has(String(value)) ? String(value) : 'other'),
+  scroll_top: signedCount,
+  distance_from_latest: signedCount,
 };
 
 function detailFields(details) {
@@ -149,6 +161,8 @@ function describeEntry(entry, previous, origin) {
     if (entry.value_length !== undefined) parts.push(`长度=${entry.value_length}`);
   } else if (entry.event === 'dom_mutation' && entry.attr) {
     parts.push(`${entry.target || 'textarea'}.${entry.attr}`);
+  } else if (entry.event === 'chat_scroll_write' && entry.scroll_reason) {
+    parts.push(`${entry.scroll_reason}(${entry.scroll_top ?? 0})`);
   } else if (entry.event === 'viewport_change' && entry.vv_h !== undefined) {
     parts.push(`视口高=${entry.vv_h}`);
   } else if (entry.event === 'input_observed' && entry.input_type) {
@@ -209,13 +223,13 @@ function clearInputBurst(state) {
 
 // The field is empty right after a short run of input: the wipe the person
 // sees when a sentence is deleted (or the field is reset) before it is sent.
-function emptyAfterInput(entry, state) {
+function emptyAfterInput(entry, state, minInserts = CLEAR_BURST_INSERTS) {
   if (entry.value_length !== 0 || state.burstInputs === 0) return null;
   if (entry.at - state.burstAt > CLEAR_BURST_WINDOW_MS) {
     clearInputBurst(state);
     return null;
   }
-  if (state.burstPlain < CLEAR_BURST_INSERTS && state.burstInputs < CLEAR_BURST_INPUTS) return null;
+  if (state.burstPlain < minInserts && state.burstInputs < CLEAR_BURST_INPUTS) return null;
   clearInputBurst(state);
   return 'rapid_input_clear_reset';
 }
@@ -258,7 +272,7 @@ function iosIncidentFor(entry, state, iosLike) {
       // wipe rule can fire, and only when the field really ended up empty.
       state.plainRun = 0;
       state.plainRunAt = 0;
-      return emptyAfterInput(entry, state);
+      return emptyAfterInput(entry, state, CLEAR_BURST_DELETE_INSERTS);
     }
     if (!plain) return null;
     state.burstPlain += 1;
@@ -407,6 +421,7 @@ function createProbe(target, options = {}) {
     if (entry.target) parts.push(`t=${entry.target}`);
     if (entry.vv_h !== undefined) parts.push(`vv=${entry.vv_h}`);
     if (entry.chars !== undefined) parts.push(`ch=${entry.chars}`);
+    if (entry.scroll_reason) parts.push(`sr=${entry.scroll_reason}`);
     return parts.join(' ');
   }
 
@@ -517,6 +532,9 @@ function createProbe(target, options = {}) {
         events: Array.from(new Set(entries.map(entry => entry.event))),
       };
     },
+    iosLike() {
+      return iosLike;
+    },
     observeComposer(node) {
       if (stopped || !node || typeof node !== 'object') return () => {};
       const existing = watched.get(node);
@@ -598,7 +616,8 @@ function createProbe(target, options = {}) {
   }
 
   // 连续重复的被动事件就地合并成一条并记 repeat：一串视口抖动不该把 focus /
-  // composition_start 挤出 30 条的轨迹。
+  // composition_start 挤出 30 条的轨迹。退格不合并：逐键的 value_length 正是
+  // 判断「清空归零」的那条线索。
   function coalescePassive(previous, entry) {
     if (!previous || !PASSIVE_EVENTS.has(entry.event) || previous.event !== entry.event) return null;
     if (previous.mount !== entry.mount) return null;
@@ -636,7 +655,9 @@ function createProbe(target, options = {}) {
       if (state.openComposition !== null) entry.elapsed_ms = Math.max(0, entry.at - state.openComposition);
       state.composing = false;
     }
-    if (event === 'composer_render' && state.composing) state.renders += 1;
+    // 聚焦期间的渲染同样计数：iOS 上打断输入会话的正是这些渲染，不能只在
+    // 组合态与键盘升起的宽限期里数。
+    if (event === 'composer_render' && (state.composing || entry.focused)) state.renders += 1;
     // fieldSizing 只在非组合态（挂载、聚焦）读一次并缓存，组合中的事故快照复用它。
     if (event === 'textarea_mount' || event === 'focus') rememberFieldSizing(node);
     // 停顿要用事件更新之前的状态判定：先判、再推进，否则 end / recover / update 上的停顿会漏报。
@@ -729,6 +750,15 @@ export function readComposerImeDiagnostics() {
 
 export function composerImeIncidents() {
   return ensureProbe()?.incidents() || [];
+}
+
+/**
+ * True on the keyboards where an input session breaks without a composition
+ * (iPhone/iPad). Call sites use it to keep focused renders in the ring there
+ * without turning ordinary desktop typing into noise.
+ */
+export function composerImeIsIosLike() {
+  return Boolean(ensureProbe()?.iosLike?.());
 }
 
 export function composerImeTimeline(limit = 40) {

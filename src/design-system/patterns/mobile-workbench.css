@@ -167,7 +167,7 @@
   background-image: var(--ui-chat-background-image);
   background-size: 72px 64px;
 }
-.app.is-mobile .mobile-page-chat .panel:has(.stop-chat-request) {
+.app.is-mobile .mobile-page-chat .panel:has(.stop-chat-request:not([hidden])) {
   grid-template-columns: 48px minmax(0, 1fr) 48px 48px;
 }
 .app.is-mobile .mobile-page-chat .panel-header { display: none; }

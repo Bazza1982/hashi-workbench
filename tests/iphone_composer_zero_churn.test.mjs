@@ -157,9 +157,9 @@ test('webkit: the first character leaves the composer text width untouched', asy
   assert.deepEqual(page.errors, []);
 });
 
-for (const [engine, mobile] of [[chromium, true], [webkit, true], [chromium, false], [webkit, false]]) {
-  const limit = mobile ? 3 : 4;
-  test(engine.name() + ': ' + (mobile ? 'mobile' : 'desktop') + ' composer grows to ' + limit + ' lines, scrolls and shrinks', async t => {
+for (const [engine, mobile] of [[chromium, false], [webkit, false]]) {
+  const limit = 4;
+  test(engine.name() + ': desktop composer grows to ' + limit + ' lines, scrolls and shrinks', async t => {
     const page = await open(t, engine, mobile);
     const field = page.locator('.composer-field textarea');
     const measure = () => field.evaluate(node => {
@@ -642,16 +642,17 @@ for (const count of [1, 2]) {
 }
 
 for (const engine of [webkit, chromium]) {
-  test(engine.name() + ': the phone composer keeps 16px text without the mobile page class', async t => {
+  test(engine.name() + ': the phone composer keeps 16px text and fixed sizing without the mobile page class', async t => {
     const page = await open(t, engine, true);
     await page.goto(address + '/?bare-shell=1#wb/chats/ime-fixture');
     await page.locator('.composer-field textarea').waitFor();
     const styles = await page.evaluate(() => {
       const field = document.querySelector('.composer-field textarea');
       const computed = getComputedStyle(field);
-      return { fontSize: computed.fontSize };
+      return { fontSize: computed.fontSize, fieldSizing: computed.fieldSizing };
     });
     assert.equal(styles.fontSize, '16px', 'phone inputs stay 16px so iOS never zooms on focus');
+    assert.notEqual(styles.fieldSizing, 'content', 'the phone field must not use field-sizing: content');
   });
 }
 
@@ -668,4 +669,249 @@ test('chromium: the desktop composer keeps 15px text and grows with field sizing
   });
   assert.equal(styles.fontSize, '15px');
   if (styles.supports) assert.equal(styles.fieldSizing, 'content');
+});
+for (const engine of [chromium, webkit]) {
+  test(engine.name() + ': mobile composer stays one stable line, scrolls, and keeps its expand control', async t => {
+    const page = await open(t, engine, true);
+    const field = page.locator('.composer-field textarea');
+    const toggle = page.locator('.composer-expand-toggle');
+    const measure = () => field.evaluate(node => ({
+      height: node.offsetHeight,
+      overflow: node.scrollHeight - node.clientHeight,
+      scroll: node.scrollTop,
+      fieldSizing: getComputedStyle(node).fieldSizing,
+    }));
+    await field.click();
+    await watchForWrites(page);
+    await field.fill('first');
+    const one = await measure();
+    assert.equal(one.fieldSizing, 'fixed', 'the phone field must not use field-sizing: content');
+    await expect(toggle).toBeVisible();
+    for (const lines of [2, 3, 5, 8, 3, 1]) {
+      await field.fill(Array.from({ length: lines }, (_, i) => 'line ' + i).join('\n'));
+      const box = await measure();
+      assert.equal(box.height, one.height, lines + ' lines keep the single-line field height');
+      assert.equal(box.overflow > 0, lines > 1);
+    }
+    await field.fill(Array.from({ length: 5 }, (_, i) => 'line ' + i).join('\n'));
+    await page.keyboard.press('End');
+    await page.keyboard.type('!');
+    await expect.poll(async () => {
+      const { overflow, scroll } = await measure();
+      return Math.abs(overflow - scroll);
+    }).toBeLessThanOrEqual(2);
+    await field.fill('line one\nline two');
+    await toggle.tap();
+    await expect(page.locator('.panel.composer-expanded')).toBeVisible();
+    await expect(field).toHaveValue('line one\nline two');
+    assert.deepEqual(await page.evaluate(() => window.fixture.sends), []);
+    await page.locator('.composer-expanded-collapse').tap();
+    await page.waitForTimeout(100);
+    await field.fill('');
+    assert.equal((await measure()).height, one.height);
+    assert.equal(await page.evaluate(() => window.__writes.fieldStyle), 0);
+    assert.deepEqual(page.errors, []);
+  });
+}
+for (const engine of [chromium, webkit]) {
+  test(engine.name() + ': the first character keeps the action buttons in place', async t => {
+    const page = await open(t, engine, true);
+    await page.goto(address + '/?voice=1#wb/chats/ime-fixture');
+    await page.locator('.composer-field textarea').waitFor();
+    await page.locator('.voice-recorder-button').waitFor();
+    const field = page.locator('.composer-field textarea');
+    await field.click();
+    await page.evaluate(() => {
+      const row = document.querySelector('.controls-row');
+      window.__row = { buttons: [...row.querySelectorAll('button')], added: 0, removed: 0 };
+      window.__rowObserver = new MutationObserver(records => {
+        for (const record of records) {
+          window.__row.added += record.addedNodes.length;
+          window.__row.removed += record.removedNodes.length;
+        }
+      });
+      window.__rowObserver.observe(row, { childList: true, subtree: true });
+    });
+    await page.keyboard.type('w');
+    await page.waitForTimeout(300);
+    const row = await page.evaluate(() => {
+      const element = document.querySelector('.controls-row');
+      const buttons = [...element.querySelectorAll('button')];
+      const mic = element.querySelector('.voice-recorder-button');
+      const send = element.querySelector('button.send');
+      const micBox = mic ? mic.getBoundingClientRect() : null;
+      const sendBox = send ? send.getBoundingClientRect() : null;
+      return {
+        added: window.__row.added,
+        removed: window.__row.removed,
+        sameNodes: buttons.length === window.__row.buttons.length
+          && buttons.every((node, index) => node === window.__row.buttons[index]),
+        micHidden: Boolean(mic?.hidden),
+        micDisplay: mic ? getComputedStyle(mic).display : '',
+        micWidth: micBox ? Math.round(micBox.width) : -1,
+        sendVisible: Boolean(send) && !send.hidden,
+        sendWidth: sendBox ? Math.round(sendBox.width) : 0,
+      };
+    });
+    assert.equal(row.added, 0, 'the first keystroke must not mount a row button');
+    assert.equal(row.removed, 0, 'the first keystroke must not unmount a row button');
+    assert.ok(row.sameNodes, 'every row button keeps its node');
+    assert.equal(row.micHidden, true, 'the microphone slot stays mounted, only hidden');
+    assert.equal(row.micDisplay, 'none', 'the hidden microphone takes no room in the row');
+    assert.equal(row.micWidth, 0, 'the hidden microphone keeps no box');
+    assert.equal(row.sendVisible, true, 'the send arrow takes the row');
+    assert.ok(row.sendWidth > 0, 'the visible send arrow has a box');
+    assert.deepEqual(page.errors, []);
+  });
+}
+
+test('webkit: a hidden stop button leaves the phone composer row in its three-slot grid', async t => {
+  const page = await open(t, webkit, true);
+  await page.goto(address + '/?voice=1&replying=1#wb/chats/ime-fixture');
+  const field = page.locator('.composer-field textarea');
+  await field.waitFor();
+  await field.click();
+  // A draft while a reply is in flight: the stop slot stays mounted but hidden.
+  await page.keyboard.type('draft');
+  await page.waitForTimeout(300);
+  const row = await page.evaluate(() => {
+    const stop = document.querySelector('.stop-chat-request');
+    const panel = document.querySelector('.panel');
+    return {
+      stopMounted: Boolean(stop),
+      stopHidden: Boolean(stop?.hidden),
+      columns: getComputedStyle(panel).gridTemplateColumns.split(' ').filter(Boolean).length,
+    };
+  });
+  assert.equal(row.stopMounted, true, 'the stop slot stays mounted');
+  assert.equal(row.stopHidden, true, 'the stop slot is hidden while a draft wants send');
+  assert.equal(row.columns, 3, 'a hidden stop button must not claim a fourth column');
+  assert.deepEqual(page.errors, []);
+});
+
+test('webkit: typing never rewrites the transcript scroll under a focused field', async t => {
+  const page = await open(t, webkit, true);
+  await page.evaluate(() => window.fixture.setMessages(Array.from({ length: 14 }, (_, index) => ({
+    role: 'assistant', messageRef: 'm' + index, content: 'Message ' + index,
+  }))));
+  await page.waitForTimeout(200);
+  const field = page.locator('.composer-field textarea');
+  await field.click();
+  await page.evaluate(() => {
+    const chat = document.querySelector('.chat');
+    const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+    window.__scrollWrites = [];
+    Object.defineProperty(chat, 'scrollTop', {
+      configurable: true,
+      get() { return descriptor.get.call(this); },
+      set(next) { window.__scrollWrites.push(Math.round(next)); descriptor.set.call(this, next); },
+    });
+  });
+  // A composition that settles while the field keeps focus re-runs the follow
+  // pass with the transcript unchanged: the layout-only pass that used to move
+  // the pane under the person's fingers.
+  await page.evaluate(() => {
+    const node = document.querySelector('.composer-field textarea');
+    node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }));
+    node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }));
+  });
+  await page.waitForTimeout(400);
+  await page.keyboard.type('hello');
+  await page.waitForTimeout(300);
+  assert.deepEqual(await page.evaluate(() => window.__scrollWrites), [],
+    'no scroll write may land while the field owns the input session');
+  // The pane changing size (composer, keyboard, window) is not new content.
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.waitForTimeout(400);
+  assert.deepEqual(await page.evaluate(() => window.__scrollWrites), [],
+    'a resize is not new content while the field has focus');
+  // New content is not a layout tweak: a reply arriving while the field keeps
+  // focus still follows to the bottom of the transcript.
+  await page.evaluate(() => window.fixture.setMessages(current => [...current,
+    { role: 'assistant', messageRef: 'm-focused', content: 'A reply while typing' }]));
+  await page.waitForTimeout(300);
+  const focusedFollow = await page.evaluate(() => {
+    const chat = document.querySelector('.chat');
+    return {
+      writes: window.__scrollWrites.length,
+      focused: document.activeElement === document.querySelector('.composer-field textarea'),
+      distance: Math.round(chat.scrollHeight - chat.clientHeight - chat.scrollTop),
+    };
+  });
+  assert.equal(focusedFollow.focused, true, 'the field still owns the input session');
+  assert.ok(focusedFollow.writes > 0, 'a reply still scrolls while the field keeps focus');
+  assert.ok(focusedFollow.distance <= 2,
+    `the focused follow reaches the latest message (distance ${focusedFollow.distance})`);
+  await field.blur();
+  await page.evaluate(() => window.fixture.setMessages(current => [...current,
+    { role: 'assistant', messageRef: 'm-new', content: 'A new reply' }]));
+  await page.waitForTimeout(300);
+  assert.ok((await page.evaluate(() => window.__scrollWrites)).length > 0,
+    'new content still follows the latest message');
+  assert.deepEqual(page.errors, []);
+});
+
+test('webkit: a follow write that cannot move the pane is not an IME scroll event', async t => {
+  const page = await open(t, webkit, true);
+  // Short messages: the pane has nowhere to scroll, so the follow pass still
+  // writes a position the browser clamps back to where it already was.
+  await page.evaluate(() => window.fixture.setMessages([
+    { role: 'user', messageRef: 'q1', content: 'Hi' },
+    { role: 'assistant', messageRef: 'a1', content: 'Hello' },
+  ]));
+  await page.waitForTimeout(200);
+  const field = page.locator('.composer-field textarea');
+  await field.click();
+  // Past the keyboard-rise grace, so the follow pass is free to write.
+  await page.waitForTimeout(700);
+  const writes = () => page.evaluate(() => (window.__workbenchImeDiagnostics?.read() || [])
+    .filter(entry => entry.event === 'chat_scroll_write').length);
+  const before = await writes();
+  await page.evaluate(() => window.fixture.setMessages(current => [...current,
+    { role: 'assistant', messageRef: 'a2', content: 'Still too short to scroll' }]));
+  await page.waitForTimeout(300);
+  const state = await page.evaluate(() => {
+    const chat = document.querySelector('.chat');
+    return { scrollable: Math.round(chat.scrollHeight - chat.clientHeight), top: Math.round(chat.scrollTop) };
+  });
+  assert.ok(state.scrollable <= 1, `the transcript has nothing to scroll (${state.scrollable})`);
+  assert.equal(await writes(), before,
+    'a write that leaves the pane where it was is not an IME scroll event');
+  assert.deepEqual(page.errors, []);
+});
+
+test('webkit: backspacing two keys to empty on an iPhone reports the wipe', async t => {
+  const browser = await webkit.launch({ headless: true });
+  t.after(() => browser.close());
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15'
+      + ' (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+  });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => {
+    const viewport = new EventTarget();
+    Object.assign(viewport, { height: 844, offsetTop: 0, scale: 1 });
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+  });
+  await page.goto(address + '/#wb/chats/ime-fixture');
+  const field = page.locator('.composer-field textarea');
+  await field.waitFor();
+  await field.click();
+  await page.keyboard.type('ab');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  await page.waitForTimeout(300);
+  const incidents = await page.evaluate(() => window.__workbenchImeDiagnostics.incidents()
+    .map(item => ({ kind: item.kind, event: item.event })));
+  assert.ok(incidents.some(item => item.kind === 'rapid_input_clear_reset'),
+    'two keys typed and deleted away is the wipe a person reports: ' + JSON.stringify(incidents));
+  const trail = await page.evaluate(() => window.__workbenchImeDiagnostics.timeline(12));
+  assert.match(trail, /无组合输入的字母输入/);
+  assert.doesNotMatch(trail, /\bab\b/, 'no typed text ever reaches the probe');
+  assert.deepEqual(errors, []);
 });

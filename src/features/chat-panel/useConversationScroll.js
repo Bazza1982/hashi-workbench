@@ -1,7 +1,9 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  composerFocusGraceRemaining, hasComposerComposition, isComposerInputProtected, subscribeComposerSettled,
+  composerFocusGraceRemaining, composerInputState, hasComposerComposition, isComposerInputProtected,
+  subscribeComposerSettled,
 } from './useComposerIme.js';
+import { recordComposerImeDiagnostic as diagnoseIme } from './composerImeDiagnostics.js';
 import { refreshReadingMenus } from '../command-menu/commandMenuPolicy.js';
 import { conversationMessageKey, conversationSummary } from '../chat-mode/conversationPolicy.js';
 import {
@@ -31,19 +33,43 @@ function followPosition(element) {
   return element.scrollHeight;
 }
 
+// The composer field inside this panel while it owns the native input session.
+// Only the focused field is interesting: an idle composer never loses an input
+// session to a scroll write.
+function focusedComposerField(element) {
+  const active = element?.ownerDocument?.activeElement;
+  if (!active || String(active.tagName || '').toLowerCase() !== 'textarea') return null;
+  const scope = element.closest?.('[data-chat-agent-id]') || element;
+  return scope.contains(active) ? active : null;
+}
+
 function assignScrollTop(element, value, reason, details = {}) {
   if (!element) return;
   const before = element.scrollTop;
   element.scrollTop = value;
   const after = element.scrollTop;
-  if (Math.abs(after - before) >= 1) scrollDiagnostic('programmatic_position', {
-    reason,
-    before_scroll_top: Math.round(before),
-    after_scroll_top: Math.round(after),
-    scroll_height: Math.round(element.scrollHeight || 0),
-    client_height: Math.round(element.clientHeight || 0),
-    ...details,
-  });
+  if (Math.abs(after - before) >= 1) {
+    const composer = focusedComposerField(element);
+    if (composer) {
+      // A transcript that jumps under a focused field is part of the input
+      // session's story, so the ring carries it with the incident trail. A
+      // write that leaves the pane where it was is not a jump.
+      diagnoseIme(composer, 'chat_scroll_write', 'applied', {
+        ...composerInputState(composer),
+        scroll_reason: reason,
+        scroll_top: Math.round(before),
+        distance_from_latest: Math.round(distanceFromLatest(element)),
+      });
+    }
+    scrollDiagnostic('programmatic_position', {
+      reason,
+      before_scroll_top: Math.round(before),
+      after_scroll_top: Math.round(after),
+      scroll_height: Math.round(element.scrollHeight || 0),
+      client_height: Math.round(element.clientHeight || 0),
+      ...details,
+    });
+  }
 }
 
 /** Keep reading stable even when the upstream bounded message window rotates. */
@@ -57,6 +83,9 @@ export function useConversationScroll(
   const lastRequest = useRef(scrollRequest);
   const lastHistoryWindowRequest = useRef(historyWindowRequest);
   const wasVisible = useRef(false);
+  // The transcript version the last follow write answered. Leaving it alone is
+  // how a re-render of the same content is told apart from new content.
+  const followedVersion = useRef(null);
   const [readingWindow, setReadingWindow] = useState(null);
   const [composerTick, setComposerTick] = useState(0);
   const readingCorrectionAnchor = useRef(null);
@@ -338,15 +367,30 @@ export function useConversationScroll(
       resume('external_scroll_request');
     }
     if (following.current && !isLeavingLatest(element)) {
-      assignScrollTop(element, followPosition(element), 'follow_new_content', {
-        message_count: messages.length,
-        is_typing: Boolean(isTyping),
-      });
+      // Typing in a focused field re-renders this panel and moves the transcript
+      // a few pixels; rewriting scrollTop to chase that moves the pane under the
+      // native input session and drops the iOS candidate bar. Only new content,
+      // a resize or an explicit request may move the view while the field owns
+      // the keyboard.
+      const composerField = focusedComposerField(element);
+      if (composerField && followedVersion.current === contentVersion) {
+        scrollDiagnostic('conversation_follow_deferred', {
+          reason: 'composer_focus',
+          message_count: messages.length,
+        });
+      } else {
+        followedVersion.current = contentVersion;
+        assignScrollTop(element, followPosition(element), 'follow_new_content', {
+          message_count: messages.length,
+          is_typing: Boolean(isTyping),
+        });
+      }
     } else if (!following.current && !wasVisible.current) assignScrollTop(element, readingTop.current, 'restore_reading_position', {
       message_count: messages.length,
     });
     wasVisible.current = true;
-  }, [visible, messages, isTyping, readingWindow, scrollRequest, resume, followLatest, composerTick, isLeavingLatest]);
+  }, [visible, messages, isTyping, readingWindow, scrollRequest, resume, followLatest, composerTick,
+    isLeavingLatest, contentVersion]);
 
   useLayoutEffect(() => {
     const element = chatRef.current;
@@ -354,6 +398,11 @@ export function useConversationScroll(
     const observer = new ResizeObserver(() => {
       if (isComposerInputProtected(element.closest?.('[data-chat-agent-id]') || element)) return;
       if (!element.clientHeight || !following.current || isLeavingLatest(element)) return;
+      // The composer growing, the window shrinking: nothing new was said, so
+      // the pane must not move while the field owns the keyboard.
+      const composerField = focusedComposerField(element);
+      if (composerField && followedVersion.current === contentVersion) return;
+      followedVersion.current = contentVersion;
       assignScrollTop(element, followPosition(element), 'resize_follow', {
         message_count: messages.length,
       });
@@ -361,7 +410,7 @@ export function useConversationScroll(
     observer.observe(element);
     if (contentRef.current) observer.observe(contentRef.current);
     return () => observer.disconnect();
-  }, [visible, messages.length, followLatest, isLeavingLatest]);
+  }, [visible, messages.length, followLatest, isLeavingLatest, contentVersion]);
 
   return {
     chatRef, contentRef, visibleMessages, onScroll, jumpToLatest,

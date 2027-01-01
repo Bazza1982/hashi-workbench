@@ -19,6 +19,9 @@ import '../../src/design-system/patterns/adaptive-workbench.css';
 const agent = { id: 'ime-fixture', name: 'IME fixture', online: true };
 const connectionId = 'ime-fixture-local';
 window.fixture = { ready: false, sends: [], readDraft: () => readComposerDraft(composerDraftKey(connectionId, agent.id)) };
+// ``?voice=1`` renders the same panel with a voice entry point so the action
+// row holds its microphone slot, which is what the slot-stability test needs.
+const voiceEnabled = new URLSearchParams(globalThis.location?.search || '').get('voice') === '1';
 
 function Fixture() {
   // ``?replying=1`` renders the same panel with a reply in flight so the
@@ -46,7 +49,8 @@ function Fixture() {
           { role: 'assistant', content: 'First result', requestId: 'r1', messageRef: 'result' },
           { role: 'user', content: 'Show me updates', requestId: 'r2', messageRef: 'second' },
         ] : messages, isTyping: replying }}
-        onSend={async (source, text) => { window.fixture.sends.push({ agent: source.id, text }); }} />
+        onSend={async (source, text) => { window.fixture.sends.push({ agent: source.id, text }); }}
+        {...(voiceEnabled ? { onSendVoice: async () => ({ ok: true }) } : {})} />
     </main>
   </div>;
 }

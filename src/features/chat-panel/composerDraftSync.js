@@ -1011,10 +1011,15 @@ async function performPull(
     () => readScopeLocal(state, currentLocalText, currentAttachmentIds),
   );
   try {
-    const { status, data } = await callSyncEndpoint([{
-      scope_token: state.scopeToken,
-      known_revision: state.serverRevision,
-    }], { ...diagnostics, operation: diagnostics.operation || 'pull' });
+    // A reconnect recovers every open conversation at once: one batched request
+    // answers this scope, so a phone re-opening its event stream no longer fires
+    // one pull per Agent.
+    const { status, data } = diagnostics.prefetched
+      ? { status: 200, data: { ok: true, scopes: [diagnostics.prefetched] } }
+      : await callSyncEndpoint([{
+        scope_token: state.scopeToken,
+        known_revision: state.serverRevision,
+      }], { ...diagnostics, operation: diagnostics.operation || 'pull' });
     while (state.composition) {
       diagnoseIme(null, 'draft_reconcile', 'deferred');
       await state.composition.pending;
@@ -1222,12 +1227,15 @@ export async function pullDraftFromServer(
   scopeToken,
   key,
   currentLocalText = '',
-  { isSimpleMode = false, attachmentIds = [] } = {},
+  { isSimpleMode = false, attachmentIds = [], prefetched = null } = {},
 ) {
   if (!scopeToken) return { remoteExists: false };
   const state = getScopeState(scopeToken, key);
-  const request = { key, currentLocalText, attachmentIds, isSimpleMode, queuedAt: performanceNow() };
+  const request = { key, currentLocalText, attachmentIds, isSimpleMode, prefetched, queuedAt: performanceNow() };
   if (state.pullFlight) {
+    // A read already queued for the network must not be answered by a batch
+    // snapshot that arrives later: the real pull stays required.
+    if (state.pullFlight.request?.prefetched == null) request.prefetched = null;
     state.pullFlight.request = request;
     // A queued read already covers every invalidation before dispatch.
     if (state.pullFlight.started) state.pullFlight.dirty = true;
@@ -1248,7 +1256,11 @@ export async function pullDraftFromServer(
           state.getCurrentText ? state.getCurrentText() : latest.currentLocalText,
           state.getCurrentAttachmentIds ? state.getCurrentAttachmentIds() : latest.attachmentIds,
           latest.isSimpleMode,
-          { operation: 'pull', queueWaitMs: Math.max(0, performanceNow() - latest.queuedAt) },
+          {
+            operation: 'pull',
+            queueWaitMs: Math.max(0, performanceNow() - latest.queuedAt),
+            prefetched: latest.prefetched,
+          },
         );
       });
       // Put the dirty follow-up behind mutations already queued.
@@ -1699,6 +1711,39 @@ function recoveryDraftScopes() {
       && connection.agents.has(parts[4]) && (parts.length === 5 || state.listeners.size > 0));
   });
 }
+// The recovery read is batched: a reconnect used to fire one pull per open
+// conversation (25 requests at once on a phone) while the person was still
+// typing. Each scope still decides for itself, from the response of that one
+// request, whether to adopt, keep its newer local edit or raise a conflict.
+async function recoverDraftScopes(scopes, owner) {
+  for (let offset = 0; offset < scopes.length; offset += MAX_CHAT_DRAFT_SYNC_SCOPES) {
+    if (owner !== draftRecoveryGeneration) return;
+    const batch = scopes.slice(offset, offset + MAX_CHAT_DRAFT_SYNC_SCOPES);
+    let responses;
+    try {
+      const { status, data } = await callSyncEndpoint(batch.map(([scopeToken, state]) => ({
+        scope_token: scopeToken,
+        known_revision: state.serverRevision,
+      })), { operation: 'recovery_batch' });
+      if (status !== 200 || !data?.ok || !Array.isArray(data.scopes)) continue;
+      responses = new Map(data.scopes.map(scope => [scope?.scope_token, scope]));
+    } catch {
+      continue;
+    }
+    // A newer reconnect owns the recovery now: this batch is stale and must
+    // not pull drafts over whatever that recovery already adopted.
+    if (owner !== draftRecoveryGeneration) return;
+    for (const [scopeToken, state] of batch) {
+      const response = responses.get(scopeToken);
+      if (!response) continue;
+      void pullDraftFromServer(scopeToken, state.key, readComposerDraft(state.key), {
+        attachmentIds: draftAttachmentIds(readComposerDraftAttachments(state.key)),
+        isSimpleMode: state.isSimpleMode?.() === true,
+        prefetched: response,
+      });
+    }
+  }
+}
 function scheduleDraftRecovery() {
   if (draftRecoveryQueued) return;
   draftRecoveryQueued = true;
@@ -1707,12 +1752,9 @@ function scheduleDraftRecovery() {
     if (owner !== draftRecoveryGeneration) return;
     draftRecoveryQueued = false;
     if (!globalListeners.size) return;
-    for (const [scopeToken, state] of recoveryDraftScopes()) {
-      void pullDraftFromServer(scopeToken, state.key, readComposerDraft(state.key), {
-        attachmentIds: draftAttachmentIds(readComposerDraftAttachments(state.key)),
-        isSimpleMode: state.isSimpleMode?.() === true,
-      });
-    }
+    const scopes = recoveryDraftScopes();
+    if (!scopes.length) return;
+    void recoverDraftScopes(scopes, owner);
   });
 }
 function isDraftReplayReset(event) {
