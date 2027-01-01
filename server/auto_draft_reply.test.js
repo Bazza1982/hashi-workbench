@@ -475,3 +475,113 @@ test('settings survive a restart and keep the saved override', () => {
   assert.equal(second.effectiveEnabled('agent3'), false);
   assert.equal(second.effectiveEnabled('agent1'), true);
 });
+
+test('a cleared address refuses a new key and never hands a key to the next address', async () => {
+  const dir = tempDir();
+  const store = new AutoDraftReplyStore({ stateDir: dir });
+  const calls = [];
+  const fetchImpl = async (url, init) => { calls.push({ url, headers: init.headers }); return completion('["ok"]'); };
+  const patch = (base, body) => fetch(`${base}/settings`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const probe = (base, body) => fetch(`${base}/test`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const settings = (base) => fetch(`${base}/settings`).then((r) => r.json());
+  const onDisk = () => fs.readFileSync(path.join(dir, 'auto-draft-reply.json'), 'utf8');
+  const suggest = (base) => fetch(`${base}/suggest`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ agent_id: 'agent3', messages: [{ role: 'user', text: 'hi' }] }),
+  }).then((r) => r.json());
+
+  await withApp({ store, fetchImpl }, async (base) => {
+    // Address A with its own key.
+    await patch(base, {
+      enabled: true, base_url: 'https://a.test/v1', model: 'deepseek-chat', api_key: 'sk-address-a-1234',
+    });
+
+    // The panel sends the address field as it stands. Cleared plus a freshly
+    // typed key: the probe is refused and nothing goes out — least of all the
+    // new key to the address that was saved before.
+    const blankProbe = await probe(base, { base_url: '', model: 'deepseek-chat', api_key: 'sk-new-leak-9999' });
+    assert.equal(blankProbe.status, 400);
+    assert.equal((await blankProbe.json()).error_code, 'auto_draft_base_url_invalid');
+    assert.equal(calls.length, 0, 'a blank address sends nothing');
+
+    // Leaving the field out is the only way to reuse the saved configuration.
+    assert.deepEqual(await probe(base, { model: 'deepseek-chat' }).then((r) => r.json()), { ok: true });
+    assert.equal(calls.at(-1).url, 'https://a.test/v1/chat/completions');
+    assert.equal(calls.at(-1).headers.Authorization, 'Bearer sk-address-a-1234');
+
+    // Saving the new key together with the cleared address is refused, and
+    // leaves what is stored — and what is on disk — exactly as it was.
+    const blankSave = await patch(base, {
+      enabled: true, base_url: '', model: 'deepseek-chat', api_key: 'sk-new-leak-9999',
+    });
+    assert.equal(blankSave.status, 400);
+    assert.equal((await blankSave.json()).error_code, 'auto_draft_base_url_required');
+    assert.equal((await settings(base)).api_key_masked, '••••1234');
+    assert.ok(!onDisk().includes('sk-new-leak-9999'), 'the refused key never reaches the disk');
+    assert.equal(JSON.parse(onDisk()).base_url, 'https://a.test/v1');
+
+    // Clearing the address on its own saves, and takes the key with it.
+    const cleared = await patch(base, { enabled: true, base_url: '', model: 'deepseek-chat' });
+    assert.equal(cleared.status, 200);
+    const clearedBody = await cleared.json();
+    assert.equal(clearedBody.base_url, '');
+    assert.equal(clearedBody.api_key_configured, false);
+    assert.equal(clearedBody.api_key_masked, '');
+    assert.equal(JSON.parse(onDisk()).api_key, '');
+    assert.equal(JSON.parse(onDisk()).api_key_base_url, '');
+
+    // Reopened panel, only a different address B typed, key field left empty:
+    // the suggestion request for B carries no key at all.
+    const moved = await patch(base, {
+      enabled: true, base_url: 'https://b.test/v1', model: 'deepseek-chat', api_key: '',
+    });
+    assert.equal(moved.status, 200);
+    assert.equal((await moved.json()).api_key_configured, false);
+    assert.deepEqual((await suggest(base)).suggestions, ['ok']);
+    assert.equal(calls.at(-1).url, 'https://b.test/v1/chat/completions');
+    assert.equal(calls.at(-1).headers.Authorization, undefined, 'the cleared address left no key behind');
+    assert.ok(calls.every((call) => !call.url.startsWith('https://b.test/') || call.headers.Authorization === undefined));
+  });
+
+  // The store refuses a key without an address even when called directly.
+  assert.throws(() => store.update({ base_url: '', api_key: 'sk-naked-0000' }), /base url/);
+  assert.equal(JSON.parse(onDisk()).api_key, '');
+  assert.ok(!onDisk().includes('sk-naked-0000'));
+});
+
+test('an emptied key binding is not the legacy record it looks like', () => {
+  const seed = (record) => {
+    const dir = tempDir();
+    fs.writeFileSync(path.join(dir, 'auto-draft-reply.json'), JSON.stringify(record), 'utf8');
+    return { dir, store: new AutoDraftReplyStore({ stateDir: dir }) };
+  };
+
+  // Written before `api_key_base_url` existed (the field is absent): the key
+  // belongs to the valid address beside it, exactly as before.
+  const legacy = seed({ enabled: true, base_url: 'https://a.test/v1', api_key: 'sk-legacy-1234', model: 'm' });
+  assert.equal(legacy.store.settings().api_key_configured, true);
+  assert.equal(legacy.store.credentials().apiKey, 'sk-legacy-1234');
+  // …and still does not follow the address anywhere else.
+  const movedAway = legacy.store.update({ base_url: 'https://c.test/v1' });
+  assert.equal(movedAway.api_key_configured, false);
+  assert.equal(legacy.store.credentials().apiKey, '');
+
+  // The field is present and empty: that is "no key", not a legacy record, so
+  // the stray key is dropped instead of being adopted by the address next to it.
+  const emptied = seed({
+    enabled: true, base_url: 'https://b.test/v1', api_key: 'sk-stray-5678', api_key_base_url: '', model: 'm',
+  });
+  assert.equal(emptied.store.settings().api_key_configured, false);
+  assert.equal(emptied.store.credentials().apiKey, '');
+  const moved = emptied.store.update({ base_url: 'https://d.test/v1' });
+  assert.equal(moved.api_key_configured, false);
+
+  // A legacy key with no address at all is never a usable credential.
+  const noAddress = seed({ enabled: true, base_url: '', api_key: 'sk-stray-9012', model: 'm' });
+  assert.equal(noAddress.store.settings().api_key_configured, false);
+  assert.equal(noAddress.store.credentials().apiKey, '');
+});

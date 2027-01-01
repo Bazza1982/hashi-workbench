@@ -85,18 +85,24 @@ export function asDiagnosticLog(log) {
   return null;
 }
 
-function normalizeStoredConfig(input) {
+function normalizeStoredConfig(input, { legacyBinding = false } = {}) {
   const base = defaultConfig();
   if (!input || typeof input !== 'object' || Array.isArray(input)) return base;
   const baseUrl = normalizeBaseUrl(input.base_url);
   const address = typeof baseUrl === 'string' ? baseUrl : '';
-  const apiKey = typeof input.api_key === 'string' ? input.api_key : '';
-  // A key belongs to the one address it was saved for. A record written before
-  // that binding existed is taken to belong to the address it carries; a key
-  // whose address no longer matches is dropped rather than sent somewhere new.
+  const apiKey = typeof input.api_key === 'string' ? input.api_key.trim() : '';
+  // A key belongs to the one address it was saved for, and a key without an
+  // address is never a usable credential. A record written before the binding
+  // field existed (`legacyBinding`, read from disk only) is taken to belong to
+  // the address it carries — but only when the field is really absent and the
+  // address is valid. A binding field that is present and empty means "no key",
+  // so clearing the address can never hand its key to the next address typed.
+  const hasBindingField = Object.prototype.hasOwnProperty.call(input, 'api_key_base_url');
   const bound = normalizeBaseUrl(input.api_key_base_url);
-  const boundAddress = typeof bound === 'string' && bound ? bound : (apiKey ? address : '');
-  const usableKey = apiKey && boundAddress === address ? apiKey : '';
+  const boundAddress = hasBindingField
+    ? (typeof bound === 'string' ? bound : '')
+    : (legacyBinding ? address : '');
+  const usableKey = apiKey && address && boundAddress === address ? apiKey : '';
   return {
     enabled: input.enabled === true,
     base_url: address,
@@ -150,7 +156,7 @@ export class AutoDraftReplyStore {
       return defaultConfig();
     }
     try {
-      return normalizeStoredConfig(JSON.parse(raw));
+      return normalizeStoredConfig(JSON.parse(raw), { legacyBinding: true });
     } catch {
       // A damaged settings file must not stop the chat from loading: keep the
       // bytes aside and continue from defaults.
@@ -200,9 +206,10 @@ export class AutoDraftReplyStore {
    * Apply a validated patch and persist it durably. `api_key` is applied only
    * when the caller sent one: the browser only sees a mask, so an empty field
    * means "no new key", never "erase the key of the address it belongs to".
-   * Moving the address does forget the key — the stored key is bound to the
-   * address it was saved for, and `normalizeStoredConfig` drops it as soon as
-   * the two differ, so a key never travels to an endpoint it was not given to.
+   * Moving or clearing the address does forget the key — the stored key is
+   * bound to the address it was saved for, and `normalizeStoredConfig` drops it
+   * as soon as the two differ or the address is gone, so a key never travels to
+   * an endpoint it was not given to. A new key without any address is refused.
    *
    * The write happens before the in-memory config changes: a refused save must
    * leave the switch exactly where it was on disk, not arm an outbound call
@@ -213,11 +220,26 @@ export class AutoDraftReplyStore {
     if (typeof patch.enabled === 'boolean') next.enabled = patch.enabled;
     if (typeof patch.base_url === 'string') {
       const baseUrl = normalizeBaseUrl(patch.base_url);
-      next.base_url = typeof baseUrl === 'string' ? baseUrl : next.base_url;
+      if (typeof baseUrl === 'string') {
+        next.base_url = baseUrl;
+        // Clearing the address takes its key with it: there is nothing left
+        // the saved key could honestly be sent to.
+        if (!baseUrl) {
+          next.api_key = '';
+          next.api_key_base_url = '';
+        }
+      }
     }
     if (typeof patch.model === 'string') next.model = patch.model.trim();
     const typedKey = typeof patch.api_key === 'string' ? patch.api_key.trim() : '';
     if (typedKey) {
+      // A new key is only accepted together with the address it is for: a key
+      // stored without one would later be taken for whatever address is typed.
+      if (!next.base_url) {
+        const error = new Error('a new api key needs a base url');
+        error.code = 'auto_draft_base_url_required';
+        throw error;
+      }
       next.api_key = typedKey;
       next.api_key_base_url = next.base_url;
     }
@@ -390,10 +412,26 @@ export function createAutoDraftReplyRouter({
       return res.status(400).set('Cache-Control', 'no-store')
         .json({ ok: false, error_code: 'auto_draft_base_url_invalid' });
     }
+    // A new key needs an address to belong to. Clearing the address in the same
+    // save is not one, so the key is refused instead of being kept unattached.
+    const typedKey = typeof body.api_key === 'string' ? body.api_key.trim() : '';
+    if (typedKey) {
+      const target = body.base_url === undefined
+        ? store.credentials().baseUrl
+        : normalizeBaseUrl(body.base_url);
+      if (!target) {
+        return res.status(400).set('Cache-Control', 'no-store')
+          .json({ ok: false, error_code: 'auto_draft_base_url_required' });
+      }
+    }
     try {
       const settings = store.update(body);
       return res.set('Cache-Control', 'no-store, private').json(settings);
     } catch (error) {
+      if (error?.code === 'auto_draft_base_url_required') {
+        return res.status(400).set('Cache-Control', 'no-store')
+          .json({ ok: false, error_code: 'auto_draft_base_url_required' });
+      }
       report?.('auto_draft_reply_settings_failed', { error: String(error?.message || error) });
       return res.status(500).set('Cache-Control', 'no-store')
         .json({ ok: false, error_code: 'auto_draft_settings_save_failed' });
@@ -403,9 +441,13 @@ export function createAutoDraftReplyRouter({
   router.post('/test', json, async (req, res) => {
     const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
     const credentials = store.credentials();
-    const rawBase = typeof body.base_url === 'string' && body.base_url.trim()
-      ? body.base_url : credentials.baseUrl;
-    const baseUrl = normalizeBaseUrl(rawBase);
+    // The panel sends the address field as it stands. An explicitly blank one
+    // is answered with a refusal and no outbound request: falling back to the
+    // saved address would try the freshly typed key against the old endpoint.
+    // Only a request that leaves the field out may reuse the saved address.
+    const baseUrl = body.base_url === undefined
+      ? normalizeBaseUrl(credentials.baseUrl)
+      : normalizeBaseUrl(body.base_url);
     if (!baseUrl) {
       return res.status(400).set('Cache-Control', 'no-store')
         .json({ ok: false, error_code: 'auto_draft_base_url_invalid' });

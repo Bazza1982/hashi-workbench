@@ -24,11 +24,15 @@ const API_KEY = 'sk-live-abcdefgh1234';
 let browser;
 let fixture;
 let store;
+// Every outbound completion the server makes, so a test can assert that a key
+// did not travel anywhere it was not given to.
+const upstream = [];
 
 function completionFetch() {
   return async (url, init) => {
     const body = JSON.parse(init.body);
     const isProbe = body.max_tokens === 1;
+    upstream.push({ url: String(url), authorization: init.headers?.Authorization, probe: isProbe });
     return new Response(JSON.stringify({
       choices: [{ message: { role: 'assistant', content: isProbe ? 'pong' : JSON.stringify(SUGGESTIONS) } }],
     }), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -247,3 +251,88 @@ for (const [name, viewport] of [['desktop', null], ['phone', { width: 390, heigh
     }
   });
 }
+
+test('clearing the address in the panel refuses the probe and leaves no key for the next address', async () => {
+  // Address A, with its own key — saved before the page reads it.
+  const seeded = store.update({
+    enabled: true, base_url: 'https://a.test/v1', model: 'deepseek-chat', api_key: 'sk-address-a-1234',
+  });
+  assert.equal(seeded.api_key_masked, '••••1234');
+  const { context, page, errors } = await open(null);
+  try {
+    const settings = () => page.evaluate(async () => (await fetch('/api/chat/auto-draft-reply/settings')).json());
+    const patchServer = (body) => page.evaluate(async (payload) => {
+      const response = await fetch('/api/chat/auto-draft-reply/settings', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+      });
+      return { status: response.status, body: await response.json() };
+    }, body);
+
+    await page.locator('[data-testid="auto-draft-configure"]').click();
+    const dialog = page.locator('[role="dialog"]');
+    await dialog.waitFor({ state: 'visible' });
+    assert.equal(await dialog.locator('[data-testid="auto-draft-base-url"]').inputValue(), 'https://a.test/v1');
+
+    // Clear the address, type a fresh key, press Test: the probe is refused
+    // instead of being sent to the address that was saved before.
+    await dialog.locator('[data-testid="auto-draft-base-url"]').fill('');
+    await dialog.locator('[data-testid="auto-draft-api-key"]').fill('sk-new-leak-9999');
+    const beforeProbe = upstream.length;
+    await dialog.locator('[data-testid="auto-draft-test"]').click();
+    await dialog.locator('[data-testid="auto-draft-test-result"]').waitFor({ state: 'visible' });
+    assert.equal(await dialog.locator('[data-testid="auto-draft-test-result"]').innerText(), '连接失败');
+    assert.deepEqual(upstream.slice(beforeProbe), [], 'a blank address sends nothing upstream');
+    assert.ok(!upstream.some((call) => call.authorization === 'Bearer sk-new-leak-9999'),
+      'the freshly typed key never left for any endpoint');
+
+    // Saving that key together with the cleared address is refused, and the
+    // stored settings stay exactly where they were.
+    await dialog.locator('[data-testid="auto-draft-save"]').click();
+    await dialog.locator('.autodraft-result.is-fail').filter({ hasText: '保存失败' })
+      .waitFor({ state: 'visible' });
+    assert.equal(await page.locator('[role="dialog"]').count(), 1, 'a refused save keeps the panel open');
+    assert.equal((await settings()).base_url, 'https://a.test/v1');
+    assert.equal((await settings()).api_key_masked, '••••1234');
+
+    // With the key field emptied too, the save goes through and takes the
+    // address and its key away together.
+    await dialog.locator('[data-testid="auto-draft-api-key"]').fill('');
+    await dialog.locator('[data-testid="auto-draft-save"]').click();
+    await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
+    const cleared = await settings();
+    assert.equal(cleared.base_url, '');
+    assert.equal(cleared.api_key_configured, false);
+
+    // Reopened panel: only a different address B typed, key field left empty.
+    await page.locator('[data-testid="auto-draft-configure"]').click();
+    await dialog.waitFor({ state: 'visible' });
+    await dialog.locator('[data-testid="auto-draft-base-url"]').fill('https://b.test/v1');
+    await dialog.locator('[data-testid="auto-draft-save"]').click();
+    await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
+    const moved = await settings();
+    assert.equal(moved.base_url, 'https://b.test/v1');
+    assert.equal(moved.api_key_configured, false);
+
+    // The suggestion request for B carries no key from the address that was cleared.
+    const beforeSuggest = upstream.length;
+    const suggested = await page.evaluate(async () => (await fetch('/api/chat/auto-draft-reply/suggest', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ agent_id: 'agent1', messages: [{ role: 'user', text: 'hi' }] }),
+    })).json());
+    assert.ok(suggested.suggestions.length > 0, 'the settled turn still gets a draft');
+    const sent = upstream.slice(beforeSuggest);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].url, 'https://b.test/v1/chat/completions');
+    assert.equal(sent[0].authorization, undefined, 'the next address inherits nothing');
+    assert.ok(upstream.every((call) => !call.url.startsWith('https://b.test/') || call.authorization === undefined));
+    assert.deepEqual(errors, []);
+
+    // Leave the shared store the way the earlier tests expect to find it.
+    const restored = await patchServer({
+      enabled: true, base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat', api_key: API_KEY,
+    });
+    assert.equal(restored.status, 200);
+  } finally {
+    await context.close();
+  }
+});
