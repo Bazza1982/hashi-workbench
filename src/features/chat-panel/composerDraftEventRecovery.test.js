@@ -145,3 +145,21 @@ test('a reconnect reads every live composer in one batched request',async t=>{
   assert.equal(f.requests[0].scopes.length,4,'every live composer rides in the same batch');
   assert.equal(f.requests[0].scopes.some(scope=>scope.mutation),false,'recovery only reads');
 });
+
+test('a late recovery snapshot cannot answer a live read already queued for the network',async t=>{
+  const f=fixture(t);await f.initialize();
+  f.remote('B');f.requests.length=0;
+  // A live read owns the wire: its request carries no batch snapshot.
+  const held=f.holdRead();
+  void draft.pullDraftFromServer(f.scope,f.key,'');
+  await held.seen;
+  // The reconnect lands while that read is still out, so its batch snapshot
+  // reaches the scope as a queued merge.
+  f.sources[0].fail(0);f.sources[0].open();
+  await settle();
+  assert.equal(f.requests.length,2,'the reconnect batch joins the read already out');
+  held.release();await settle();
+  t.diagnostic(JSON.stringify({requests:f.requests.length,reads:f.requests.filter(r=>!r.scopes.some(s=>s.mutation)).length}));
+  assert.equal(f.requests.length,3,'the queued live read still goes to the network, not to the late snapshot');
+  assert.equal(f.text(),'B');
+});

@@ -1233,6 +1233,9 @@ export async function pullDraftFromServer(
   const state = getScopeState(scopeToken, key);
   const request = { key, currentLocalText, attachmentIds, isSimpleMode, prefetched, queuedAt: performanceNow() };
   if (state.pullFlight) {
+    // A read already queued for the network must not be answered by a batch
+    // snapshot that arrives later: the real pull stays required.
+    if (state.pullFlight.request?.prefetched == null) request.prefetched = null;
     state.pullFlight.request = request;
     // A queued read already covers every invalidation before dispatch.
     if (state.pullFlight.started) state.pullFlight.dirty = true;
@@ -1727,6 +1730,9 @@ async function recoverDraftScopes(scopes, owner) {
     } catch {
       continue;
     }
+    // A newer reconnect owns the recovery now: this batch is stale and must
+    // not pull drafts over whatever that recovery already adopted.
+    if (owner !== draftRecoveryGeneration) return;
     for (const [scopeToken, state] of batch) {
       const response = responses.get(scopeToken);
       if (!response) continue;

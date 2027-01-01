@@ -48,25 +48,28 @@ function assignScrollTop(element, value, reason, details = {}) {
   const before = element.scrollTop;
   element.scrollTop = value;
   const after = element.scrollTop;
-  const composer = focusedComposerField(element);
-  if (composer) {
-    // A transcript that jumps under a focused field is part of the input
-    // session's story, so the ring carries it with the incident trail.
-    diagnoseIme(composer, 'chat_scroll_write', 'applied', {
-      ...composerInputState(composer),
-      scroll_reason: reason,
-      scroll_top: Math.round(before),
-      distance_from_latest: Math.round(distanceFromLatest(element)),
+  if (Math.abs(after - before) >= 1) {
+    const composer = focusedComposerField(element);
+    if (composer) {
+      // A transcript that jumps under a focused field is part of the input
+      // session's story, so the ring carries it with the incident trail. A
+      // write that leaves the pane where it was is not a jump.
+      diagnoseIme(composer, 'chat_scroll_write', 'applied', {
+        ...composerInputState(composer),
+        scroll_reason: reason,
+        scroll_top: Math.round(before),
+        distance_from_latest: Math.round(distanceFromLatest(element)),
+      });
+    }
+    scrollDiagnostic('programmatic_position', {
+      reason,
+      before_scroll_top: Math.round(before),
+      after_scroll_top: Math.round(after),
+      scroll_height: Math.round(element.scrollHeight || 0),
+      client_height: Math.round(element.clientHeight || 0),
+      ...details,
     });
   }
-  if (Math.abs(after - before) >= 1) scrollDiagnostic('programmatic_position', {
-    reason,
-    before_scroll_top: Math.round(before),
-    after_scroll_top: Math.round(after),
-    scroll_height: Math.round(element.scrollHeight || 0),
-    client_height: Math.round(element.clientHeight || 0),
-    ...details,
-  });
 }
 
 /** Keep reading stable even when the upstream bounded message window rotates. */

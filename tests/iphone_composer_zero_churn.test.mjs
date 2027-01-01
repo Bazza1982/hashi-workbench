@@ -739,23 +739,55 @@ for (const engine of [chromium, webkit]) {
       const buttons = [...element.querySelectorAll('button')];
       const mic = element.querySelector('.voice-recorder-button');
       const send = element.querySelector('button.send');
+      const micBox = mic ? mic.getBoundingClientRect() : null;
+      const sendBox = send ? send.getBoundingClientRect() : null;
       return {
         added: window.__row.added,
         removed: window.__row.removed,
         sameNodes: buttons.length === window.__row.buttons.length
           && buttons.every((node, index) => node === window.__row.buttons[index]),
         micHidden: Boolean(mic?.hidden),
+        micDisplay: mic ? getComputedStyle(mic).display : '',
+        micWidth: micBox ? Math.round(micBox.width) : -1,
         sendVisible: Boolean(send) && !send.hidden,
+        sendWidth: sendBox ? Math.round(sendBox.width) : 0,
       };
     });
     assert.equal(row.added, 0, 'the first keystroke must not mount a row button');
     assert.equal(row.removed, 0, 'the first keystroke must not unmount a row button');
     assert.ok(row.sameNodes, 'every row button keeps its node');
     assert.equal(row.micHidden, true, 'the microphone slot stays mounted, only hidden');
+    assert.equal(row.micDisplay, 'none', 'the hidden microphone takes no room in the row');
+    assert.equal(row.micWidth, 0, 'the hidden microphone keeps no box');
     assert.equal(row.sendVisible, true, 'the send arrow takes the row');
+    assert.ok(row.sendWidth > 0, 'the visible send arrow has a box');
     assert.deepEqual(page.errors, []);
   });
 }
+
+test('webkit: a hidden stop button leaves the phone composer row in its three-slot grid', async t => {
+  const page = await open(t, webkit, true);
+  await page.goto(address + '/?voice=1&replying=1#wb/chats/ime-fixture');
+  const field = page.locator('.composer-field textarea');
+  await field.waitFor();
+  await field.click();
+  // A draft while a reply is in flight: the stop slot stays mounted but hidden.
+  await page.keyboard.type('draft');
+  await page.waitForTimeout(300);
+  const row = await page.evaluate(() => {
+    const stop = document.querySelector('.stop-chat-request');
+    const panel = document.querySelector('.panel');
+    return {
+      stopMounted: Boolean(stop),
+      stopHidden: Boolean(stop?.hidden),
+      columns: getComputedStyle(panel).gridTemplateColumns.split(' ').filter(Boolean).length,
+    };
+  });
+  assert.equal(row.stopMounted, true, 'the stop slot stays mounted');
+  assert.equal(row.stopHidden, true, 'the stop slot is hidden while a draft wants send');
+  assert.equal(row.columns, 3, 'a hidden stop button must not claim a fourth column');
+  assert.deepEqual(page.errors, []);
+});
 
 test('webkit: typing never rewrites the transcript scroll under a focused field', async t => {
   const page = await open(t, webkit, true);
@@ -793,12 +825,58 @@ test('webkit: typing never rewrites the transcript scroll under a focused field'
   await page.waitForTimeout(400);
   assert.deepEqual(await page.evaluate(() => window.__scrollWrites), [],
     'a resize is not new content while the field has focus');
+  // New content is not a layout tweak: a reply arriving while the field keeps
+  // focus still follows to the bottom of the transcript.
+  await page.evaluate(() => window.fixture.setMessages(current => [...current,
+    { role: 'assistant', messageRef: 'm-focused', content: 'A reply while typing' }]));
+  await page.waitForTimeout(300);
+  const focusedFollow = await page.evaluate(() => {
+    const chat = document.querySelector('.chat');
+    return {
+      writes: window.__scrollWrites.length,
+      focused: document.activeElement === document.querySelector('.composer-field textarea'),
+      distance: Math.round(chat.scrollHeight - chat.clientHeight - chat.scrollTop),
+    };
+  });
+  assert.equal(focusedFollow.focused, true, 'the field still owns the input session');
+  assert.ok(focusedFollow.writes > 0, 'a reply still scrolls while the field keeps focus');
+  assert.ok(focusedFollow.distance <= 2,
+    `the focused follow reaches the latest message (distance ${focusedFollow.distance})`);
   await field.blur();
   await page.evaluate(() => window.fixture.setMessages(current => [...current,
     { role: 'assistant', messageRef: 'm-new', content: 'A new reply' }]));
   await page.waitForTimeout(300);
   assert.ok((await page.evaluate(() => window.__scrollWrites)).length > 0,
     'new content still follows the latest message');
+  assert.deepEqual(page.errors, []);
+});
+
+test('webkit: a follow write that cannot move the pane is not an IME scroll event', async t => {
+  const page = await open(t, webkit, true);
+  // Short messages: the pane has nowhere to scroll, so the follow pass still
+  // writes a position the browser clamps back to where it already was.
+  await page.evaluate(() => window.fixture.setMessages([
+    { role: 'user', messageRef: 'q1', content: 'Hi' },
+    { role: 'assistant', messageRef: 'a1', content: 'Hello' },
+  ]));
+  await page.waitForTimeout(200);
+  const field = page.locator('.composer-field textarea');
+  await field.click();
+  // Past the keyboard-rise grace, so the follow pass is free to write.
+  await page.waitForTimeout(700);
+  const writes = () => page.evaluate(() => (window.__workbenchImeDiagnostics?.read() || [])
+    .filter(entry => entry.event === 'chat_scroll_write').length);
+  const before = await writes();
+  await page.evaluate(() => window.fixture.setMessages(current => [...current,
+    { role: 'assistant', messageRef: 'a2', content: 'Still too short to scroll' }]));
+  await page.waitForTimeout(300);
+  const state = await page.evaluate(() => {
+    const chat = document.querySelector('.chat');
+    return { scrollable: Math.round(chat.scrollHeight - chat.clientHeight), top: Math.round(chat.scrollTop) };
+  });
+  assert.ok(state.scrollable <= 1, `the transcript has nothing to scroll (${state.scrollable})`);
+  assert.equal(await writes(), before,
+    'a write that leaves the pane where it was is not an IME scroll event');
   assert.deepEqual(page.errors, []);
 });
 
