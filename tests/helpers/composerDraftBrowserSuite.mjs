@@ -321,6 +321,31 @@ for (const engine of engines) {
     assert.equal(reopened(scope).text, 'Draft B', 'failed send of A must keep Draft B intact on server');
     await a.reload();
     await visible(a, 'Draft A');
+    await a.evaluate(() => window.fixture.pull());
+    await a.waitForTimeout(800);
+    await visible(a, 'Draft A');
+    assert.equal(reopened(scope).text, 'Draft B', 'reloading recovered A must not auto-upload A over server Draft B');
+    await expect(a.locator('.composer-draft-conflict')).toBeVisible();
+  });
+  test(engine + ': newer saved edit retires stale remote offer so sending it clears the server draft', { timeout: 45_000 }, async t => {
+    const { a, b, scope } = await tabs(t, engine);
+    await edit(a, 'Draft A');
+    await saved(scope, 'Draft A');
+    await a.locator('textarea').blur();
+    await edit(b, 'Draft B');
+    await saved(scope, 'Draft B');
+    await expect(a.locator('.composer-draft-available')).toBeVisible();
+    // Tab A types Draft C directly without clicking Restore/Replace.
+    await edit(a, 'Draft C');
+    await saved(scope, 'Draft C');
+    await expect(a.locator('.composer-draft-available')).toHaveCount(0);
+    const sentBefore = fixture.sends.length;
+    await a.locator('button.send').click();
+    await expect.poll(() => fixture.sends.length, { timeout: 10_000 }).toBe(sentBefore + 1);
+    assert.equal(fixture.sends.at(-1).text, 'Draft C');
+    await expect.poll(() => reopened(scope).deleted, { timeout: 10_000 }).toBe(true);
+    await a.reload();
+    await visible(a, '');
   });
   test(engine + ': aborted second Chinese composition still syncs previously confirmed text to server', { timeout: 45_000 }, async t => {
     const { a, b, scope } = await tabs(t, engine);

@@ -2109,7 +2109,16 @@ function AgentPanelCore({
       }
       const hasRemoteText = typeof next.adoptedText === 'string';
       const hasRemoteAttachments = Array.isArray(next.adoptedAttachments);
-      if (!hasRemoteText && !hasRemoteAttachments) return;
+      if (!hasRemoteText && !hasRemoteAttachments) {
+        // Once a newer local edit saves cleanly to a higher server revision,
+        // any older remote-draft offer has been superseded and must retire.
+        if (next.syncStatus === 'saved' && !next.simpleAvailable && !next.conflict && (next.serverRevision || 0) > 0) {
+          setSimpleDraftAvailable((current) => (
+            current && (next.serverRevision || 0) > (current.remoteRevision || 0) ? null : current
+          ));
+        }
+        return;
+      }
       const node = composerRef.current;
       const isFocused = Boolean(node && node.ownerDocument?.activeElement === node);
       const editingActive = userEditedSessionRef.current || composerIme.active || composerIme.unconfirmed || isFocused || sendButtonHeldRef.current;
@@ -2682,12 +2691,23 @@ function AgentPanelCore({
             writeComposerDraftAttachments(draftKey, currentAttachments);
           }
         } else {
-          // Persisted draft belongs to another newer edit (B): restore A locally
-          // so it survives reload without corrupting B's server baseline.
+          // Persisted draft belongs to another newer edit (B): keep A visible and
+          // recoverable across reload as an explicit conflict without auto-uploading
+          // A over B or corrupting B's server baseline.
           commitComposerSnapshot(currentText, currentAttachments, {
-            localEdit: true, persist: true, writeField: true, scheduleSave: false,
+            localEdit: false, persist: false, writeField: true, scheduleSave: false,
           });
           suppressDraftSyncRef.current = false;
+          if (draftKey) {
+            restoreDraftOnSendFailed(
+              draftScope,
+              draftKey,
+              draftSendContext,
+              currentText,
+              currentAttachments,
+              { preserveRemoteConflict: true },
+            );
+          }
         }
       }
       void playAudioFeedback('failed');

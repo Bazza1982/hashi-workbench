@@ -798,6 +798,37 @@ function reconcileDeviceDraft(state, key, remote, { isSimpleMode = false, ticket
     return { ok: true, converged: true, remoteExists: !remote.deleted && Boolean(remoteText || remoteAttachments.length),
       remoteDeleted: remote.deleted === true, revision: remote.revision };
   }
+  const remoteAttachmentIds = remoteAttachments.map(item => item.attachment_id);
+  if (!pending && local && compareDraftDeviceEdits(local, remote) === 0
+      && currentLocal.text !== '' && readComposerDraftActivity(key) === null
+      && (currentLocal.text !== remoteText || !sameIds(currentLocal.attachmentIds, remoteAttachmentIds))) {
+    // A failed-send local recovery colliding with a newer persisted draft on this
+    // device must stay visible and raise a conflict instead of auto-uploading or
+    // silently discarding the recovered text on reload.
+    state.serverRevision = remote.revision;
+    state.localRevision = remote.revision;
+    state.lastSyncedText = remoteText;
+    state.lastSyncedAttachments = remoteAttachments;
+    state.lastSyncedAttachmentIds = remoteAttachmentIds;
+    state.serverDeleted = remote.deleted === true;
+    state.conflict = {
+      remoteText,
+      remoteRevision: remote.revision,
+      remoteUpdatedAt: remote.updated_at,
+      remoteAttachments,
+      remoteAttachmentIds,
+      remoteDeleted: remote.deleted === true,
+    };
+    state.syncStatus = 'conflict';
+    notifyScopeListeners(state);
+    return {
+      ok: false,
+      conflict: true,
+      remoteText,
+      remoteRevision: remote.revision,
+      remoteAttachments,
+    };
+  }
   const snapshot = adoptResponseSnapshot(state, key, remote, '', []);
   state.syncStatus = snapshot.deleted || (!snapshot.text && !snapshot.attachmentIds.length) ? 'idle' : 'saved';
   notifyScopeListeners(state, { adoptedText: snapshot.text, adoptedAttachments: snapshot.adoptedAttachments });
@@ -1128,7 +1159,8 @@ async function performPull(
   // an empty or stale volatile attachment cache after remount is not a new edit.
   if (localJournal && !localJournal.pending
       && localSnapshot.text !== localJournal.snapshot.text
-      && readComposerDraft(key) === currentLocalText) {
+      && readComposerDraft(key) === currentLocalText
+      && (localSnapshot.text === '' || readComposerDraftActivity(key) !== null)) {
     recordDraftDeviceEdit(state, key, localSnapshot);
   }
   const ticket = beginDraftOperation(
@@ -1610,6 +1642,7 @@ export function restoreDraftOnSendFailed(
   capturedContext,
   currentText,
   currentAttachments = [],
+  { preserveRemoteConflict = false } = {},
 ) {
   if (!key) return;
   if (!scopeToken) {
@@ -1648,10 +1681,11 @@ export function restoreDraftOnSendFailed(
     notifyScopeListeners(state);
     return;
   }
-  if (capturedContext && remoteRevision > capturedContext.revision) {
+  if (preserveRemoteConflict || (capturedContext && remoteRevision > capturedContext.revision)) {
     // Keep the failed send recoverable on this device while retaining the
-    // newer server snapshot as the conflict choice.
-    writeComposerDraft(key, currentText);
+    // newer server snapshot as the conflict choice. Omit activityAt so reload
+    // does not auto-promote this recovery over the newer persisted draft.
+    writeComposerDraft(key, currentText, undefined, { activityAt: null });
     writeComposerDraftAttachments(key, currentAttachments);
     state.conflict = {
       remoteText: state.conflict?.remoteText ?? state.lastSyncedText,
