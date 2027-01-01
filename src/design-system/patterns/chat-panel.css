@@ -2431,10 +2431,7 @@
   .panel:not(.composer-expanded) .composer-layout .composer-field {
     align-items: end;
   }
-  /* Phones keep a fixed single-line field: a growing textarea moves the chat
-     transcript under an active iOS input session, which is what drops the
-     candidate bar mid-composition. */
-  .app:not(.is-mobile) .panel:not(.composer-expanded) .composer-layout .composer-field textarea {
+  .panel:not(.composer-expanded) .composer-layout .composer-field textarea {
     field-sizing: content;
     height: auto;
     min-height: var(--composer-button);

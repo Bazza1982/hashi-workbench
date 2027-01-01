@@ -46,16 +46,13 @@ import { agentStatusTone, agentRegistryStatus, agentRequiresInternet } from '../
 import { getAgentRegistryText } from '../agent-registry/agentRegistryText.js';
 import PinnedMessageBar from './PinnedMessageBar.jsx';
 import ComposerIcon from './ComposerIcon.jsx';
-import { useComposerIme, composerFocusGraceRemaining } from './useComposerIme.js';
+import { useComposerIme } from './useComposerIme.js';
 import { useAutoDraftReply } from './useAutoDraftReply.js';
 import AutoDraftSuggestions from './AutoDraftSuggestions.jsx';
 import { getAutoDraftReplyText } from '../workbench-shell/autoDraftReplyText.js';
 import {
   panelHandlerDispatchers, retainPanelInputs, stabilizePanelInputs,
 } from './agentPanelIsolation.js';
-import {
-  composerImeIsIosLike, recordComposerImeDiagnostic as diagnoseIme,
-} from './composerImeDiagnostics.js';
 import AttachmentMenu from './AttachmentMenu.jsx';
 import {
   HER_SINGLE_MODEL_SENTINEL,
@@ -130,13 +127,19 @@ import {
 } from './composerDraftPolicy.js';
 import {
   beginComposerDraftSend,
+  cancelComposerDraftSave,
   captureDraftSendContext,
   capturePathSnapshots,
   clearDraftAfterSend,
+  doesSnapshotMatchPersistedDraft,
   draftAttachmentIds,
   draftAttachmentsFromDescriptors,
   draftHasNewerDeviceEdit,
+  flushComposerDraftPersistence,
   getComposerDraftScope,
+  hasPendingComposerDraftSync,
+  hasPendingLocalComposerDraftEdit,
+  noteComposerDraftLocalEdit,
   pullDraftFromServer,
   readDraftAttachmentBlob,
   readRecoverableComposerDraftAttachments,
@@ -144,6 +147,7 @@ import {
   persistComposerDraftSnapshot,
   resolveDraftConflict,
   restoreDraftOnSendFailed,
+  scheduleComposerDraftSave,
   stageDraftAttachments,
   subscribeScopeDraft,
   syncDraftToServer,
@@ -1588,64 +1592,35 @@ function AgentPanelCore({
   const [clearedDraft, setClearedDraft] = useState(null);
   const [composerExpanded, setComposerExpanded] = useState(false);
   const [scrollToLatestRequest, setScrollToLatestRequest] = useState(0);
-  const { guard: composerIme, epoch: compositionEpoch } = useComposerIme(draftScope, draftKey);
+  const { guard: composerIme } = useComposerIme(draftScope, draftKey);
+  const composerRef = composerIme.ref;
   // Auto draft reply: offered only after a turn settles into an empty field.
-  // It writes the draft and nothing else — it can never send or overwrite.
+  // It writes the draft and nothing else — it can never send, overwrite, or
+  // mutate the textarea during native IME composition.
   const autoDraftText = getAutoDraftReplyText(language);
   const autoDraft = useAutoDraftReply({
     agentId: agent.id,
     messages: transcriptMessages,
     generating: state.isTyping === true || agent.is_generating === true,
     input,
+    isComposing: () => composerIme.active || composerIme.unconfirmed,
     disabled: draftReadOnly || historyReadOnly || offlineReadOnlyRef.current,
   });
-  // 组合中或键盘刚抬起的宽限期内的重渲染可能写布局并打断原生输入会话；
-  // 只记两个长度数字，事故快照的 renders 计数说明渲染是否在此期间发生。
-  const composerRenderNode = composerIme.ref.current;
-  const composerRenderValue = composerRenderNode && typeof composerRenderNode.value === 'string'
-    ? composerRenderNode.value.length : undefined;
-  const composerRenderConfirmed = typeof composerIme.confirmedText === 'string'
-    ? composerIme.confirmedText.length : undefined;
-  // 组合中、键盘升起宽限期内，以及 iOS 上输入框仍持有焦点时的每一次重渲染
-  // 都要留痕：丢候选词栏就发生在这段盲区里；桌面普通打字的渲染不记。
-  const composerRenderFocused = Boolean(composerRenderNode
-    && composerRenderNode.ownerDocument?.activeElement === composerRenderNode);
-  if (composerIme.active
-    || (composerRenderNode && composerFocusGraceRemaining(composerRenderNode) > 0)
-    || (composerRenderFocused && composerImeIsIosLike())) {
-    diagnoseIme(composerRenderNode, 'composer_render', 'observed', {
-      value_length: composerRenderValue,
-      confirmed_length: composerRenderConfirmed,
-    });
-  }
-  const placeDraftCaretRef = useRef(false);
-  // Only application edits (restore, clear, send) need a DOM write. The IME
-  // owns both value and selection for the entire native composition.
-  useLayoutEffect(() => {
-    const node = composerIme.ref.current;
-    if (node && !composerIme.active && !composerIme.unconfirmed && node.value !== input) {
-      // 记录“是我们改写了输入框”，出事时能与用户的真实输入区分开。
-      diagnoseIme(node, 'field_write', 'applied', composerIme.describe(node));
-      node.value = input;
+  const writeComposerField = useCallback((text, { placeCaret = false } = {}) => {
+    const node = composerRef.current;
+    const safeText = typeof text === 'string' ? text : '';
+    if (node && node.value !== safeText) {
+      node.value = safeText;
     }
-    if (placeDraftCaretRef.current && node) {
-      placeDraftCaretRef.current = false;
+    if (placeCaret && node) {
       if (!mobileComposer || node.ownerDocument.activeElement === node) {
-        if (node.selectionStart !== input.length || node.selectionEnd !== input.length) {
-          node.setSelectionRange(input.length, input.length);
+        if (node.selectionStart !== safeText.length || node.selectionEnd !== safeText.length) {
+          node.setSelectionRange(safeText.length, safeText.length);
         }
         if (!mobileComposer) node.focus({ preventScroll: true });
       }
     }
-  }, [input, composerIme, compositionEpoch, mobileComposer]);
-  const composerRef = composerIme.ref;
-  // Keep a running mobile keyboard session through explicit draft actions.
-  // When the field has already lost focus, the action must leave it that way.
-  const keepMobileComposerFocus = (event) => {
-    const node = composerRef.current;
-    if (mobileComposer && event.button === 0 && node?.ownerDocument.activeElement === node
-        && !composerIme.active && !composerIme.unconfirmed) event.preventDefault();
-  };
+  }, [composerRef, mobileComposer]);
   const [localQuotedReply, setLocalQuotedReply] = useState(null);
   const activeQuotedReply = quotedReply || localQuotedReply;
   const selectQuotedReply = useCallback((quote) => {
@@ -1673,9 +1648,8 @@ function AgentPanelCore({
   const commandPickerVisible = commandPickerVisibleFor(input, attachments.length, {
     open: commandPickerOpen, dismissed: dismissedCommandInput,
   });
-  // Phones keep a fixed single-line field (the mobile stylesheet stops field-sizing from
-  // resizing it), so the expand control sits inline where it is always reachable.
-  const cornerExpand = !simpleMode && !mobileComposer && globalThis.CSS?.supports?.('field-sizing: content');
+  // Phones and desktop share native CSS field-sizing auto-expansion (up to 3 lines on mobile).
+  const cornerExpand = !simpleMode && globalThis.CSS?.supports?.('field-sizing: content');
   const canUndoClear = clearedDraft?.draftKey === draftKey && !input;
   const [draftSyncState, setDraftSyncState] = useState({ syncStatus: 'idle', conflict: null });
   const [draftPersistenceError, setDraftPersistenceError] = useState(false);
@@ -1715,22 +1689,15 @@ function AgentPanelCore({
   const attachmentsRef = useRef(attachments);
   const inputRef = useRef(input);
   const draftFlushRef = useRef({ draftKey, input, attachments });
+  const initializedDraftKeyRef = useRef(null);
+  const userEditedSessionRef = useRef(false);
+  const localEditVersionRef = useRef(0);
+  const sendButtonHeldRef = useRef(false);
   const suppressDraftSyncRef = useRef(false);
-  // A draft that arrives while the field owns the native input session is held
-  // here instead of being written under the caret: touching the value there is
-  // what drops the iOS candidate bar. It lands when focus leaves.
-  const pendingRemoteDraftRef = useRef(null);
-  // A Send press blurs the field before its click lands, and that blur is where
-  // a held draft would be written — the person would then submit text they never
-  // saw. The press therefore holds every draft back, including one that answers
-  // after the field has already given up the keyboard, until the message is
-  // gone. A press released off the button never sends, so it lets go and the
-  // held draft lands the way an ordinary blur would have landed it.
-  const sendPressRef = useRef(false);
   const pendingImeSendRef = useRef(null);
   // Closing the saved-draft suggestion only hides it. An untouched, empty
   // composer must still stay off the wire: publishing it would delete the very
-  // draft the suggestion is offering. Typing resumes ordinary autosave.
+  // draft the suggestion is offering. Typing resumes ordinary background save.
   const simpleOfferHeldRef = useRef(false);
   const attachmentPendingRef = useRef(false);
   const draftPreviewLoadingRef = useRef(new Set());
@@ -1740,23 +1707,53 @@ function AgentPanelCore({
   const sendSequenceRef = useRef(0);
   const lastCommandPickTimeRef = useRef(0);
   const lastCompositionEndTimeRef = useRef(0);
+  const scheduleBackgroundSave = useCallback(() => {
+    if (draftReadOnly || !transcriptVisible || !draftKey) return;
+    if (composerIme.active) return;
+    const savedText = composerIme.unconfirmed ? composerIme.confirmedText : inputRef.current;
+    const savedAttachments = attachmentsRef.current;
+    if (suppressDraftSyncRef.current) {
+      if (!savedText && savedAttachments.length === 0) return;
+      suppressDraftSyncRef.current = false;
+    }
+    const syncAllowed = Boolean(draftScope && !simpleOfferHeldRef.current);
+    if (!draftScope) {
+      flushComposerDraftPersistence(null, draftKey, savedText, savedAttachments, {
+        onStorageFailure: () => setDraftPersistenceError(true),
+      });
+      return;
+    }
+    void scheduleComposerDraftSave(draftScope, draftKey, {
+      sync: syncAllowed,
+      getSnapshot: () => {
+        if (composerIme.active) return null;
+        return {
+          text: composerIme.unconfirmed ? composerIme.confirmedText : inputRef.current,
+          attachments: attachmentsRef.current,
+        };
+      },
+      onStorageFailure: () => setDraftPersistenceError(true),
+      onPersisted: () => setDraftPersistenceError(false),
+    });
+  }, [composerIme, draftKey, draftReadOnly, draftScope, transcriptVisible]);
+
   const commitComposerSnapshot = useCallback((nextText, nextAttachments, {
     localEdit = false,
     persist = false,
+    writeField = false,
+    placeCaret = false,
+    scheduleSave = localEdit,
   } = {}) => {
-    // A held draft belongs to the moment it arrived. Once the person edits the
-    // field is theirs, even if they delete back to the same text, so evict the
-    // held draft here instead of letting the blur bring stale text back.
-    if (localEdit && pendingRemoteDraftRef.current) pendingRemoteDraftRef.current.edited = true;
-    // Typing resumes the person's ownership: a press that never became a click
-    // must not keep holding drafts back.
-    if (localEdit) sendPressRef.current = false;
     const safeText = typeof nextText === 'string' ? nextText : '';
-    // Text actions such as Clear/Undo confirm an edit. An asynchronous
-    // attachment-only update must not promote the still-tentative native text.
-    if (localEdit && safeText !== inputRef.current) composerIme.confirmEdit();
+    if (localEdit) {
+      userEditedSessionRef.current = true;
+      localEditVersionRef.current += 1;
+      if (!simpleMode) simpleOfferHeldRef.current = false;
+      if (safeText !== inputRef.current) composerIme.confirmEdit();
+    }
     const journalText = composerIme.unconfirmed ? composerIme.confirmedText : safeText;
     const safeAttachments = Array.isArray(nextAttachments) ? nextAttachments : [];
+    const attachmentsChanged = safeAttachments !== attachmentsRef.current;
     inputRef.current = safeText;
     attachmentsRef.current = safeAttachments;
     draftFlushRef.current = {
@@ -1764,85 +1761,56 @@ function AgentPanelCore({
       input: safeText,
       attachments: safeAttachments,
     };
-    if (localEdit) recordComposerDraftLocalEdit(draftScope, draftKey, journalText, draftAttachmentIds(safeAttachments), safeAttachments);
-    const saved = (localEdit || persist) && draftKey
-      ? persistComposerDraftSnapshot(draftScope, draftKey, journalText, safeAttachments, {
+    if (writeField) writeComposerField(safeText, { placeCaret });
+    if (localEdit) {
+      // Ordinary typing only records the confirmed snapshot in memory;
+      // explicit actions with persist=true flush synchronously.
+      noteComposerDraftLocalEdit(draftScope, draftKey, journalText, draftAttachmentIds(safeAttachments), safeAttachments);
+    }
+    let saved = true;
+    if (persist && draftKey) {
+      saved = flushComposerDraftPersistence(draftScope, draftKey, journalText, safeAttachments, {
         onStorageFailure: () => setDraftPersistenceError(true),
-      }) : !(localEdit || persist);
+      });
+      if (saved) setDraftPersistenceError(false);
+    }
     setInput(safeText);
-    setAttachments(safeAttachments);
+    if (attachmentsChanged) setAttachments(safeAttachments);
+    if (scheduleSave) scheduleBackgroundSave();
     return saved;
-  }, [draftKey, draftScope, composerIme]);
+  }, [draftKey, draftScope, simpleMode, composerIme, writeComposerField, scheduleBackgroundSave]);
+  const holdSendButtonPress = useCallback(() => {
+    sendButtonHeldRef.current = true;
+    const doc = globalThis.document;
+    const release = () => {
+      doc?.removeEventListener('pointerup', release, true);
+      doc?.removeEventListener('pointercancel', release, true);
+      setTimeout(() => { sendButtonHeldRef.current = false; }, 0);
+    };
+    doc?.addEventListener('pointerup', release, true);
+    doc?.addEventListener('pointercancel', release, true);
+  }, []);
   // Accepting a draft writes it into the field and stops there: the person
   // still owns Send, and anything already typed wins (the ghost is only ever
   // offered while the field is empty).
   const acceptAutoDraft = useCallback((text) => {
     const suggestion = typeof text === 'string' ? text : '';
-    if (!suggestion || draftReadOnly || inputRef.current) return;
-    commitComposerSnapshot(suggestion, attachmentsRef.current, { localEdit: true, persist: true });
+    if (!suggestion || draftReadOnly || inputRef.current || composerIme.active || composerIme.unconfirmed) return;
+    commitComposerSnapshot(suggestion, attachmentsRef.current, { localEdit: true, persist: true, writeField: true });
     autoDraft.dismiss();
-  }, [autoDraft, commitComposerSnapshot, draftReadOnly]);
-  // Whoever the caret belongs to owns the input session: the caret and the IME
-  // candidate bar live in the DOM field, so a draft written there lands
-  // mid-word and drops the candidates. A focused field therefore holds every
-  // incoming draft — empty or already holding text — and the draft lands when
-  // focus leaves, provided the person has not typed in the meantime.
-  const composerHoldsInputSession = useCallback(() => {
-    const node = composerRef.current;
-    const doc = globalThis.document;
-    return Boolean(node && doc && doc.activeElement === node);
-  }, [composerRef]);
-  // Safe moment for a held draft: the field no longer owns the input session.
-  // Anything the person typed meanwhile is theirs — including typing that ends
-  // back at the text the field held when the draft arrived — so the held draft
-  // is dropped rather than resurrecting text they have moved past.
-  const applyPendingRemoteDraft = useCallback(() => {
-    const pending = pendingRemoteDraftRef.current;
-    if (!pending || composerIme.active || composerIme.unconfirmed) return;
-    pendingRemoteDraftRef.current = null;
-    if (pending.edited || inputRef.current !== pending.baseline) return;
-    diagnoseIme(composerRef.current, 'remote_adoption', 'applied');
-    simpleOfferHeldRef.current = false;
-    setSimpleDraftAvailable(null);
-    commitComposerSnapshot(pending.text, attachmentsRef.current);
-  }, [commitComposerSnapshot, composerIme]);
-  // The press owns the send gesture from pointerdown until it ends: a draft that
-  // answers between the press and the click must not become the message, and a
-  // press released anywhere but the button sent nothing, so it releases the
-  // held draft instead of leaving it stranded until the next focus cycle.
-  const beginSendPress = useCallback(() => {
-    sendPressRef.current = true;
-    const doc = globalThis.document;
-    const settle = () => {
-      doc?.removeEventListener('pointerup', settle, true);
-      doc?.removeEventListener('pointercancel', settle, true);
-      // A click that completes the press clears the fence in send() before this
-      // timer runs; what is left here is a press that never became a click.
-      setTimeout(() => {
-        if (!sendPressRef.current || !mountedRef.current) return;
-        sendPressRef.current = false;
-        applyPendingRemoteDraft();
-      }, 0);
-    };
-    doc?.addEventListener('pointerup', settle, true);
-    doc?.addEventListener('pointercancel', settle, true);
-  }, [applyPendingRemoteDraft]);
+  }, [autoDraft, commitComposerSnapshot, composerIme, draftReadOnly]);
   composerIme.readCommittedText = () => inputRef.current;
   composerIme.commit = (node, confirmNative = true) => {
     if (node) {
-      // 提交时带上闸门状态，用来判断“是否把未选字的拼音当成正式文本”。
-      diagnoseIme(node, 'draft_commit', confirmNative ? 'applied' : 'deferred', {
-        ...composerIme.describe(node),
-        confirm: confirmNative,
-      });
+      const resumePendingSync = !confirmNative && hasPendingComposerDraftSync(draftScope, draftKey);
       commitComposerSnapshot(node.value, attachmentsRef.current, {
-        localEdit: confirmNative, persist: confirmNative,
+        localEdit: confirmNative,
+        persist: false,
+        writeField: false,
+        scheduleSave: confirmNative || resumePendingSync,
       });
     }
   };
-  useLayoutEffect(() => {
-    diagnoseIme(composerRef.current, 'readonly');
-  }, [historyReadOnly]);
   const [isApplying, setIsApplying] = useState(false);
   const runtimeApplyingRef = useRef(false);
   const [runtimeApplyError, setRuntimeApplyError] = useState(null);
@@ -1972,7 +1940,7 @@ function AgentPanelCore({
       markerKey = saveVoiceTranscriptDraft({
         draftKey, scopeKey: voiceScope, pendingId: confirmation.pending_id,
         transcript: confirmation.transcript, currentText: inputRef.current,
-        persist: text => commitComposerSnapshot(text, attachmentsRef.current, { localEdit: true, persist: true }),
+        persist: text => commitComposerSnapshot(text, attachmentsRef.current, { localEdit: true, persist: true, writeField: true }),
       });
       setDraftPersistenceError(false);
     }
@@ -2079,46 +2047,58 @@ function AgentPanelCore({
     if (input) setClearedDraft(null);
   }, [input]);
 
+  // Initialize the native textarea only on first entry or a genuine draft switch.
+  // Best-effort synchronous persistence runs on switch, hide, pagehide, and unmount.
   useLayoutEffect(() => {
-    if (draftReadOnly || !transcriptVisible || !draftKey) return undefined;
-    if (composerIme.active || composerIme.unconfirmed) {
-      diagnoseIme(composerRef.current, 'draft_restore', 'deferred');
+    if (draftReadOnly || !transcriptVisible || !draftKey) {
+      initializedDraftKeyRef.current = null;
       return undefined;
     }
-    // Chat stays mounted behind other layouts. Hand the draft to the visible
-    // editor before its first paint; the hidden editor must not keep writing.
-    const text = readComposerDraft(draftKey);
-    const files = readRecoverableComposerDraftAttachments(draftKey);
-    inputRef.current = text;
-    attachmentsRef.current = files;
-    draftFlushRef.current = { draftKey, input: text, attachments: files };
-    setInput(text);
-    setAttachments(files);
-    return () => {
+    if (initializedDraftKeyRef.current !== draftKey) {
+      const text = readComposerDraft(draftKey);
+      const files = readRecoverableComposerDraftAttachments(draftKey);
+      initializedDraftKeyRef.current = draftKey;
+      userEditedSessionRef.current = false;
+      localEditVersionRef.current += 1;
+      inputRef.current = text;
+      attachmentsRef.current = files;
+      draftFlushRef.current = { draftKey, input: text, attachments: files };
+      writeComposerField(text);
+      setInput(text);
+      setAttachments(files);
+    }
+    const flushLatest = () => {
       const latest = draftFlushRef.current;
-      // Real edits are persisted at input time. On offline handoff an older
-      // mounted panel must not recreate a draft cleared by another owner.
-      if (latest.draftKey !== draftKey || composerIme.unconfirmed || offlineReadOnlyRef.current) return;
-      persistComposerDraftSnapshot(draftScope, draftKey, latest.input, latest.attachments);
+      if (latest.draftKey !== draftKey || composerIme.active || composerIme.unconfirmed) return;
+      if (offlineReadOnlyRef.current) {
+        const hasPendingOfflineEdit = draftScope
+          ? hasPendingLocalComposerDraftEdit(draftScope, draftKey)
+          : userEditedSessionRef.current;
+        if (!hasPendingOfflineEdit) return;
+      }
+      flushComposerDraftPersistence(draftScope, draftKey, latest.input, latest.attachments);
     };
-  }, [draftKey, draftScope, draftReadOnly, transcriptVisible, composerIme, compositionEpoch]);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushLatest();
+    };
+    const doc = composerRef.current?.ownerDocument || globalThis.document;
+    const win = doc?.defaultView || globalThis.window;
+    doc?.addEventListener?.('visibilitychange', onVisibilityChange);
+    win?.addEventListener?.('pagehide', flushLatest);
+    return () => {
+      doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
+      win?.removeEventListener?.('pagehide', flushLatest);
+      cancelComposerDraftSave(draftScope);
+      flushLatest();
+    };
+  }, [draftKey, draftScope, draftReadOnly, transcriptVisible, composerIme, composerRef, writeComposerField]);
 
   useEffect(() => {
     setDraftSyncState({ syncStatus: 'idle', conflict: null });
     setSimpleDraftAvailable(null);
     simpleOfferHeldRef.current = false;
-    pendingRemoteDraftRef.current = null;
     if (draftReadOnly || !transcriptVisible || !draftScope || !draftKey) return undefined;
     const unsubscribe = subscribeScopeDraft(draftScope, (next) => {
-      const applyingRemoteDraft = typeof next.adoptedText === 'string'
-        || Array.isArray(next.adoptedAttachments);
-      const applyStarted = applyingRemoteDraft ? uiNow() : null;
-      if (applyingRemoteDraft) {
-        const deferredAdoption = composerIme.unconfirmed
-          || (typeof next.adoptedText === 'string'
-            && (composerHoldsInputSession() || sendPressRef.current));
-        diagnoseIme(composerRef.current, 'remote_adoption', deferredAdoption ? 'deferred' : 'applied');
-      }
       setDraftSyncState({
         syncStatus: next.syncStatus || 'idle',
         conflict: next.conflict || null,
@@ -2127,27 +2107,52 @@ function AgentPanelCore({
         simpleOfferHeldRef.current = true;
         setSimpleDraftAvailable(next.simpleAvailable);
       }
+      const hasRemoteText = typeof next.adoptedText === 'string';
+      const hasRemoteAttachments = Array.isArray(next.adoptedAttachments);
+      if (!hasRemoteText && !hasRemoteAttachments) {
+        // Once a newer local edit saves cleanly to a higher server revision,
+        // any older remote-draft offer has been superseded and must retire.
+        if (next.syncStatus === 'saved' && !next.simpleAvailable && !next.conflict && (next.serverRevision || 0) > 0) {
+          setSimpleDraftAvailable((current) => (
+            current && (next.serverRevision || 0) > (current.remoteRevision || 0) ? null : current
+          ));
+        }
+        return;
+      }
+      const node = composerRef.current;
+      const isFocused = Boolean(node && node.ownerDocument?.activeElement === node);
+      const editingActive = userEditedSessionRef.current || composerIme.active || composerIme.unconfirmed || isFocused || sendButtonHeldRef.current;
+      if (editingActive) {
+        // Never overwrite an active/edited native textarea from background sync.
+        // Surface the complete remote snapshot so the user can adopt it explicitly.
+        const remoteText = hasRemoteText ? next.adoptedText : inputRef.current;
+        const remoteAttachments = hasRemoteAttachments
+          ? next.adoptedAttachments.map(item => item?.attachment || item).filter(Boolean)
+          : attachmentsRef.current.map(item => item?.attachment || item).filter(Boolean);
+        const remoteAttachmentIds = remoteAttachments.map(item => item.attachment_id).filter(Boolean);
+        const sameText = remoteText === inputRef.current;
+        const currentIds = draftAttachmentIds(attachmentsRef.current);
+        const sameFiles = remoteAttachmentIds.length === currentIds.length
+          && remoteAttachmentIds.every((id, index) => id === currentIds[index]);
+        if (!sameText || !sameFiles) {
+          simpleOfferHeldRef.current = true;
+          setSimpleDraftAvailable({
+            remoteText,
+            remoteRevision: next.serverRevision || 0,
+            remoteAttachments,
+            remoteAttachmentIds,
+          });
+        }
+        return;
+      }
       let adoptedText = inputRef.current;
       let adoptedAttachments = attachmentsRef.current;
-      if (typeof next.adoptedText === 'string' && !composerIme.unconfirmed) {
-        if (composerHoldsInputSession() || sendPressRef.current) {
-          // Writing the value here would land mid-word between the caret and the
-          // candidate bar, or — during a Send press — replace the text the person
-          // is about to submit. Hold it; the blur applies it if the field is
-          // still untouched, and drops it if the person has typed.
-          // The edit mark belongs to the version it was made for: a version
-          // that arrives after the person's edit is newer than it and lands.
-          const held = pendingRemoteDraftRef.current;
-          if (!held || held.text !== next.adoptedText) {
-            pendingRemoteDraftRef.current = { text: next.adoptedText, baseline: inputRef.current, edited: false };
-          }
-        } else {
-          simpleOfferHeldRef.current = false;
-          setSimpleDraftAvailable(null);
-          adoptedText = next.adoptedText;
-        }
+      if (hasRemoteText) {
+        simpleOfferHeldRef.current = false;
+        setSimpleDraftAvailable(null);
+        adoptedText = next.adoptedText;
       }
-      if (Array.isArray(next.adoptedAttachments)) {
+      if (hasRemoteAttachments) {
         const existing = attachmentsRef.current;
         const existingById = new Map(existing.map((attachment) => [attachment.id, attachment]));
         adoptedAttachments = next.adoptedAttachments.map((attachment) => {
@@ -2161,31 +2166,9 @@ function AgentPanelCore({
           .filter((attachment) => !adoptedIds.has(attachment.id))
           .forEach(revokeAttachmentPreview);
       }
-      if (
-        typeof next.adoptedText === 'string'
-        || Array.isArray(next.adoptedAttachments)
-      ) {
-        commitComposerSnapshot(adoptedText, adoptedAttachments);
-      }
-      if (applyStarted !== null) {
-        const afterPaint = () => reportDraftEvent('ui_apply.completed', {
-          operation: 'remote_adopt',
-          duration_ms: Math.max(0, uiNow() - applyStarted),
-          text_characters: typeof next.adoptedText === 'string' ? next.adoptedText.length : 0,
-          attachment_count: Array.isArray(next.adoptedAttachments)
-            ? next.adoptedAttachments.length : 0,
-          visibility_state: globalThis.document?.visibilityState || 'unknown',
-        });
-        if (typeof globalThis.requestAnimationFrame === 'function') {
-          globalThis.requestAnimationFrame(afterPaint);
-        } else {
-          globalThis.setTimeout?.(afterPaint, 0);
-        }
-      }
+      commitComposerSnapshot(adoptedText, adoptedAttachments, { writeField: hasRemoteText, scheduleSave: false });
     }, {
       key: draftKey,
-      // A visibility-only interruption is not a committed edit. Replies may
-      // resume against the last confirmed text without replacing marked text.
       getCurrentText: () => composerIme.unconfirmed ? composerIme.confirmedText : inputRef.current,
       getCurrentAttachmentIds: () => draftAttachmentIds(attachmentsRef.current),
       isSimpleMode: () => simpleMode,
@@ -2195,49 +2178,7 @@ function AgentPanelCore({
       isSimpleMode: simpleMode,
     });
     return unsubscribe;
-  }, [commitComposerSnapshot, draftKey, draftScope, draftReadOnly, simpleMode, transcriptVisible]);
-
-  useEffect(() => {
-    if (draftReadOnly || !transcriptVisible || !draftKey) return undefined;
-    const timer = setTimeout(() => {
-      if (composerIme.active) {
-        diagnoseIme(composerRef.current, 'autosave', 'deferred');
-        return;
-      }
-      // Resume a confirmed edit that was queued before suspension, without
-      // manufacturing an empty edit or saving the tentative native suffix.
-      if (composerIme.unconfirmed && !readDraftJournal(draftKey)?.pending) return;
-      const savedText = composerIme.unconfirmed ? composerIme.confirmedText : input;
-      if (suppressDraftSyncRef.current) {
-        if (!savedText && attachments.length === 0) return;
-        suppressDraftSyncRef.current = false;
-      }
-      const persistStarted = uiNow();
-      if (!persistComposerDraftSnapshot(draftScope, draftKey, savedText, attachments, {
-        onStorageFailure: () => setDraftPersistenceError(true),
-      })) return;
-      setDraftPersistenceError(false);
-      // A held offer keeps the composer off the wire whether or not it has
-      // content of its own: closing the banner means "keep the saved draft", so
-      // autosave resumes only once the user replaces or restores it.
-      const syncScheduled = Boolean(draftScope && !(simpleMode
-        && (simpleDraftAvailable || simpleOfferHeldRef.current)));
-      reportDraftEvent('local_persist.completed', {
-        operation: 'composer_autosave',
-        duration_ms: Math.max(0, uiNow() - persistStarted),
-        text_characters: savedText.length,
-        attachment_count: attachments.length,
-        sync_scheduled: syncScheduled,
-        visibility_state: globalThis.document?.visibilityState || 'unknown',
-      });
-      if (syncScheduled) {
-        void syncDraftToServer(draftScope, draftKey, savedText, {
-          attachmentIds: draftAttachmentIds(attachments),
-        });
-      }
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [input, attachments, draftKey, draftScope, draftReadOnly, simpleMode, simpleDraftAvailable, transcriptVisible, composerIme, compositionEpoch]);
+  }, [commitComposerSnapshot, composerIme, draftKey, draftScope, draftReadOnly, simpleMode, transcriptVisible]);
 
   useEffect(() => {
     // Typing away a generic failure is right, but a refusal that names its own
@@ -2563,7 +2504,7 @@ function AgentPanelCore({
           || composerRef.current !== field || field?.readOnly || offlineReadOnlyRef.current) return;
     }
     if (composerIme.active || composerIme.unconfirmed) return;
-    sendPressRef.current = false;
+    sendButtonHeldRef.current = false;
     const text = composerSubmissionText(inputRef.current);
     if (!text && !attachments.length) {
       setSendError('empty');
@@ -2580,6 +2521,21 @@ function AgentPanelCore({
       return;
     }
     setSendError(null);
+    const currentText = text;
+    const currentQuote = activeQuotedReply;
+    const outboundText = currentQuote ? encodeQuotedReply(currentQuote, currentText) : currentText;
+    const currentAttachments = attachments;
+    const synchronizedAttachmentIds = draftAttachmentIds(currentAttachments);
+    const hasDifferentRemoteOffer = Boolean(simpleOfferHeldRef.current && simpleDraftAvailable && (
+      composerSubmissionText(simpleDraftAvailable.remoteText || '') !== currentText
+      || !sameComposerAttachmentIds(simpleDraftAvailable.remoteAttachmentIds || [], synchronizedAttachmentIds)
+    ));
+    const ownsPersistedDraft = !hasDifferentRemoteOffer
+      && doesSnapshotMatchPersistedDraft(draftScope, draftKey, currentText, synchronizedAttachmentIds);
+    // Best-effort local persistence before send only when this send owns the persisted draft.
+    if (draftKey && ownsPersistedDraft) {
+      flushComposerDraftPersistence(draftScope, draftKey, inputRef.current, attachmentsRef.current);
+    }
     // Resume/create the shared context while this direct user gesture is still
     // active. The accepted-send cue can then play reliably after async I/O.
     // `mixable` keeps that priming from pausing the user's background audio.
@@ -2587,11 +2543,9 @@ function AgentPanelCore({
 
     if (historyNavigation && !historyReadOnly) historyNavigation.onCurrent?.();
     setScrollToLatestRequest((value) => value + 1);
-    const currentText = text;
-    const currentQuote = activeQuotedReply;
-    const outboundText = currentQuote ? encodeQuotedReply(currentQuote, currentText) : currentText;
-    const currentAttachments = attachments;
     const sendSequence = ++sendSequenceRef.current;
+    const sentEditVersion = localEditVersionRef.current;
+    let clearedEditVersion = sentEditVersion;
     // What the conversation already said when this line left. A reply that is
     // not in here is the receipt the unknown-outcome banner would claim is
     // missing, whether it arrived before or after the timeout.
@@ -2600,45 +2554,47 @@ function AgentPanelCore({
     let optimisticMessage = null;
     let draftSendContext = captureDraftSendContext(draftScope, draftKey);
     const sentDraftContext = draftSendContext;
-    const finishDraftSend = beginComposerDraftSend(draftScope, draftKey);
+    const finishDraftSend = ownsPersistedDraft ? beginComposerDraftSend(draftScope, draftKey) : () => {};
     let draftClearScheduled = false;
     let draftSyncPromise = Promise.resolve(null);
-    const canRestoreFailedDraft = () => sendSequenceRef.current === sendSequence
+    const sentMatchesJournal = () => {
+      if (!ownsPersistedDraft) return false;
+      const journal = readDraftJournal(draftKey);
+      if (!journal) return true;
+      return composerSubmissionText(journal.snapshot.text) === currentText
+        && sameComposerAttachmentIds(journal.snapshot.attachmentIds, synchronizedAttachmentIds);
+    };
+    const canClearUnconfirmedCommandDraft = () => ownsPersistedDraft
+      && sendSequenceRef.current === sendSequence
+      && localEditVersionRef.current === clearedEditVersion
       && !inputRef.current.trim() && attachmentsRef.current.length === 0
       && !draftHasNewerDeviceEdit(draftKey, sentDraftContext);
-    // Clearing after a send must only ever drop the message that send took.
-    // The raw text the user had is what the composer still shows, so compare
-    // that rather than the trimmed submission text; trailing spaces or a
-    // newline must not keep an already sent message in the box. Attachments
-    // compare by their stable ids for the same reason.
-    const sentComposerText = String(inputRef.current ?? '');
-    // Recovery has to judge the send the way the send path did. The controller
-    // only routes a line through the command menu when it carries no
-    // attachment, so a "/" message with a file went out as ordinary chat and
-    // its text stays retryable.
+    const canRestoreFailedDraft = () => sendSequenceRef.current === sendSequence
+      && localEditVersionRef.current === clearedEditVersion
+      && !inputRef.current.trim() && attachmentsRef.current.length === 0
+      && (!ownsPersistedDraft || !draftHasNewerDeviceEdit(draftKey, sentDraftContext))
+      && !composerIme.active
+      && !composerIme.unconfirmed;
     const sentUploadCount = currentAttachments.filter((attachment) => attachment.type === 'upload').length
-      + draftAttachmentIds(currentAttachments).length;
+      + synchronizedAttachmentIds.length;
     const sentPathCount = pathAttachmentIds(currentAttachments).length;
     const sentAsCommand = shouldDispatchCommandMenu(outboundText, sentUploadCount, sentPathCount);
-    const sentComposerAttachmentIds = composerAttachmentIds(currentAttachments);
     const canClearSentComposer = () => sendSequenceRef.current === sendSequence
-      // Never overwrite text the user is composing right now.
+      // Never overwrite text the user started editing or composing while send was starting.
       && !composerIme.active
-      && String(inputRef.current ?? '') === sentComposerText
-      && sameComposerAttachmentIds(
-        composerAttachmentIds(attachmentsRef.current), sentComposerAttachmentIds)
-      && !draftHasNewerDeviceEdit(draftKey, sentDraftContext);
+      && localEditVersionRef.current === sentEditVersion
+      && (!ownsPersistedDraft || !draftHasNewerDeviceEdit(draftKey, sentDraftContext));
 
     try {
       // The caller may establish an exact Session generation before creating
       // the optimistic message. Draft and attachment work remains asynchronous.
       optimisticMessage = await onSendStarted?.(agent, currentText) || null;
-      if (draftScope) {
+      if (draftScope && ownsPersistedDraft) {
         // Keep draft durability in its serialized queue, but do not make the
         // visible send state wait for it.
         draftSyncPromise = Promise.resolve(syncDraftToServer(draftScope, draftKey, currentText, {
           immediate: true,
-          attachmentIds: draftAttachmentIds(currentAttachments),
+          attachmentIds: synchronizedAttachmentIds,
         })).catch((error) => {
           reportRuntimeEvent('chat_draft_sync_before_send_failed', {
             agent_id: agent.id,
@@ -2657,8 +2613,9 @@ function AgentPanelCore({
       // Emptying the visible composer while send is pending is transient.
       // Only a confirmed send creates an ordered deletion on the server.
       if (canClearSentComposer()) {
-        commitComposerSnapshot('', []);
-        clearComposerDraft(draftKey);
+        commitComposerSnapshot('', [], { writeField: true, scheduleSave: false });
+        clearedEditVersion = localEditVersionRef.current;
+        if (sentMatchesJournal()) clearComposerDraft(draftKey);
       }
       if (currentQuote) clearSelectedQuotedReply();
 
@@ -2672,7 +2629,6 @@ function AgentPanelCore({
         if (!resolved?.ok) throw new Error(resolved?.error_code || 'attachment_validation_failed');
         resolvedPathAttachments = resolved.attachments || [];
       }
-      const synchronizedAttachmentIds = draftAttachmentIds(currentAttachments);
       await onSend(agent, outboundText, uploadFiles, resolvedPathAttachments, {
         displayText: currentText,
         draftScope,
@@ -2680,8 +2636,10 @@ function AgentPanelCore({
         optimisticMessage,
       });
       const canClearDraft = () => sendSequenceRef.current === sendSequence
+        && localEditVersionRef.current === clearedEditVersion
         && !inputRef.current.trim() && attachmentsRef.current.length === 0
-        && !draftHasNewerDeviceEdit(draftKey, sentDraftContext);
+        && !draftHasNewerDeviceEdit(draftKey, sentDraftContext)
+        && sentMatchesJournal();
       draftClearScheduled = true;
       void draftSyncPromise.then(() => {
         if (!canClearDraft()) return;
@@ -2698,7 +2656,10 @@ function AgentPanelCore({
         });
       });
       void releaseChatPaths(currentAttachments);
-      if (canRestoreFailedDraft()) setComposerExpanded(false);
+      if (canRestoreFailedDraft()) {
+        setComposerExpanded(false);
+        if (ownsPersistedDraft) setSimpleDraftAvailable(null);
+      }
       setSendSuccess(true);
       void playAudioFeedback('send');
       if (sendSuccessTimerRef.current !== null) clearTimeout(sendSuccessTimerRef.current);
@@ -2719,17 +2680,37 @@ function AgentPanelCore({
       const typedSendError = chatSendErrorSnapshot(error);
       const restoreDraft = commandDraftRestore(error, sentAsCommand);
       if (restoreDraft && canRestoreFailedDraft()) {
-        commitComposerSnapshot(currentText, currentAttachments, { localEdit: true });
-        suppressDraftSyncRef.current = false;
-        if (draftKey) {
-          restoreDraftOnSendFailed(
-            draftScope,
-            draftKey,
-            draftSendContext,
-            currentText,
-            currentAttachments,
-          );
-          writeComposerDraftAttachments(draftKey, currentAttachments);
+        if (ownsPersistedDraft) {
+          commitComposerSnapshot(currentText, currentAttachments, { localEdit: true, persist: true, writeField: true });
+          suppressDraftSyncRef.current = false;
+          if (draftKey) {
+            restoreDraftOnSendFailed(
+              draftScope,
+              draftKey,
+              draftSendContext,
+              currentText,
+              currentAttachments,
+            );
+            writeComposerDraftAttachments(draftKey, currentAttachments);
+          }
+        } else {
+          // Persisted draft belongs to another newer edit (B): keep A visible and
+          // recoverable across reload as an explicit conflict without auto-uploading
+          // A over B or corrupting B's server baseline.
+          commitComposerSnapshot(currentText, currentAttachments, {
+            localEdit: false, persist: false, writeField: true, scheduleSave: false,
+          });
+          suppressDraftSyncRef.current = false;
+          if (draftKey) {
+            restoreDraftOnSendFailed(
+              draftScope,
+              draftKey,
+              draftSendContext,
+              currentText,
+              currentAttachments,
+              { preserveRemoteConflict: true },
+            );
+          }
         }
       }
       void playAudioFeedback('failed');
@@ -2761,21 +2742,23 @@ function AgentPanelCore({
         }
         // The stored draft this send emptied has to go too, or a remount pulls
         // the line back and invites the second run. A newer edit still wins.
-        draftClearScheduled = true;
-        void draftSyncPromise.then(() => {
-          if (!canRestoreFailedDraft()) return undefined;
-          return clearDraftAfterSend(
-            draftScope,
-            draftKey,
-            captureDraftSendContext(draftScope, draftKey),
-            { shouldClear: canRestoreFailedDraft },
-          );
-        }).catch((error) => {
-          reportRuntimeEvent('chat_draft_clear_after_unconfirmed_command_failed', {
-            agent_id: agent.id,
-            exception_type: error?.constructor?.name || 'Error',
-          });
-        }).finally(finishDraftSend);
+        if (ownsPersistedDraft) {
+          draftClearScheduled = true;
+          void draftSyncPromise.then(() => {
+            if (!canClearUnconfirmedCommandDraft() || !sentMatchesJournal()) return undefined;
+            return clearDraftAfterSend(
+              draftScope,
+              draftKey,
+              captureDraftSendContext(draftScope, draftKey),
+              { shouldClear: () => canClearUnconfirmedCommandDraft() && sentMatchesJournal() },
+            );
+          }).catch((error) => {
+            reportRuntimeEvent('chat_draft_clear_after_unconfirmed_command_failed', {
+              agent_id: agent.id,
+              exception_type: error?.constructor?.name || 'Error',
+            });
+          }).finally(finishDraftSend);
+        }
       } else {
         // A restored line is normally explained by the command panel in chat,
         // but a refusal that carries its own wording (the over-long sys body
@@ -2804,7 +2787,7 @@ function AgentPanelCore({
       draftAttachmentIds(attachmentsRef.current),
     );
     if (choice === 'other') {
-      commitComposerSnapshot(chosen, readComposerDraftAttachments(draftKey));
+      commitComposerSnapshot(chosen, readComposerDraftAttachments(draftKey), { writeField: true, scheduleSave: false });
     }
   };
 
@@ -2815,19 +2798,32 @@ function AgentPanelCore({
     const restoredAttachments = [...synchronized, ...localOnly];
     recordComposerDraftLocalEdit(draftScope, draftKey, text, draftAttachmentIds(restoredAttachments), restoredAttachments);
     persistComposerDraftSnapshot(draftScope, draftKey, text, restoredAttachments);
-    commitComposerSnapshot(text, restoredAttachments);
+    commitComposerSnapshot(text, restoredAttachments, { writeField: true, scheduleSave: false });
     simpleOfferHeldRef.current = false;
     setSimpleDraftAvailable(null);
   };
 
   const replaceSimpleDraft = async () => {
+    const offered = simpleDraftAvailable;
     const text = inputRef.current;
-    simpleOfferHeldRef.current = false;
-    setSimpleDraftAvailable(null);
-    await syncDraftToServer(draftScope, draftKey, text, {
+    const files = attachmentsRef.current;
+    const ids = draftAttachmentIds(files);
+    recordComposerDraftLocalEdit(draftScope, draftKey, text, ids, files);
+    persistComposerDraftSnapshot(draftScope, draftKey, text, files);
+    const result = await syncDraftToServer(draftScope, draftKey, text, {
       immediate: true,
-      attachmentIds: draftAttachmentIds(attachmentsRef.current),
+      attachmentIds: ids,
     });
+    if (result?.ok && !result.superseded && !result.adopted && !result.conflict && !result.deferred
+      && doesSnapshotMatchPersistedDraft(draftScope, draftKey, text, ids)) {
+      setSimpleDraftAvailable((current) => {
+        const sameOffer = !offered || current === offered
+          || (current?.remoteRevision === offered.remoteRevision && current?.remoteText === offered.remoteText);
+        if (!sameOffer) return current;
+        simpleOfferHeldRef.current = false;
+        return null;
+      });
+    }
   };
 
   const onKeyDown = (e) => {
@@ -2847,6 +2843,7 @@ function AgentPanelCore({
       return;
     }
     if (e.key === 'Enter' && !e.shiftKey && !historyReadOnly) {
+      if (mobileComposer) return;
       if (commandPickerVisible) {
         e.preventDefault();
         return;
@@ -2877,7 +2874,7 @@ function AgentPanelCore({
       return;
     }
     const restored = applyCopiedResourcePaste(e);
-    if (restored !== null) commitComposerSnapshot(restored, attachmentsRef.current, { localEdit: true });
+    if (restored !== null) commitComposerSnapshot(restored, attachmentsRef.current, { localEdit: true, writeField: true });
   };
 
   const stop = async () => {
@@ -3084,9 +3081,7 @@ function AgentPanelCore({
       disabled={draftReadOnly}
       onClick={() => {
         if (draftReadOnly) return;
-        diagnoseIme(composerRef.current, 'expand_toggle', 'applied', composerIme.describe(composerRef.current));
         setComposerExpanded((expanded) => !expanded);
-        composerRef.current?.focus({ preventScroll: true });
       }}
     >
       <ComposerIcon name={composerExpanded ? 'collapse' : 'expand'} />
@@ -3368,7 +3363,7 @@ function AgentPanelCore({
         </div>
       ) : null}
 
-      {!draftReadOnly && simpleMode && simpleDraftAvailable && !draftSyncState.conflict ? (
+      {!draftReadOnly && simpleDraftAvailable && !draftSyncState.conflict ? (
         <div className="composer-draft-banner composer-draft-available" role="status">
           <span className="composer-draft-banner-text">{draftText.draftAvailableNotice}</span>
           <span className="composer-draft-banner-actions">
@@ -3437,13 +3432,11 @@ function AgentPanelCore({
         blocked={commandSubmissionBlocked || selectCommandText(input, 'help', attachments.length) === null}
         blockedReason={commandSubmissionBlocked ? 'busy' : 'draft'}
         onClose={() => { setCommandPickerOpen(false); setDismissedCommandInput(input); }}
-        onOptionMouseDown={keepMobileComposerFocus}
         onPick={(name) => {
           lastCommandPickTimeRef.current = Date.now();
           const text = selectCommandText(input, name, attachments.length);
           if (text === null) return;
-          placeDraftCaretRef.current = true;
-          commitComposerSnapshot(text, attachmentsRef.current, { localEdit: true });
+          commitComposerSnapshot(text, attachmentsRef.current, { localEdit: true, persist: true, writeField: true, placeCaret: true });
           setCommandPickerOpen(false); setDismissedCommandInput(text);
         }}
       /> : null}
@@ -3547,18 +3540,6 @@ function AgentPanelCore({
                 // A released composition's trailing input is left unsupervised: it
                 // must not confirm or journal the unselected Pinyin it carries.
                 if (composerIme.change(e) || composerIme.active) return;
-                const native = e.nativeEvent;
-                const inputType = String(native?.inputType || '');
-                if (inputType === 'insertText' && typeof native.data === 'string' && native.data.length) {
-                  diagnoseIme(e.target, 'plain_insert', 'observed', { ...composerIme.describe(e.target), chars: native.data.length });
-                } else if (inputType.startsWith('delete')) {
-                  // iOS keeps the keyboard — and the focus — when a short run of
-                  // input is backspaced away, so no blur ever reports the wipe.
-                  // Every non-composing delete counts towards that burst, not
-                  // only the one that empties the field. Length only: the typed
-                  // text itself is never read.
-                  diagnoseIme(e.target, 'plain_delete', 'observed', composerIme.describe(e.target));
-                }
                 commitComposerSnapshot(e.target.value, attachmentsRef.current, { localEdit: true });
               }}
               onKeyDown={onKeyDown}
@@ -3568,22 +3549,11 @@ function AgentPanelCore({
                 lastCompositionEndTimeRef.current = Date.now();
                 composerIme.end(event);
               }}
-              onFocus={(event) => {
-                // A press that never became a click must not keep holding drafts back.
-                sendPressRef.current = false;
-                composerIme.focus(event);
-              }}
-              onBlur={(event) => {
-                composerIme.blur(event);
-                // The field no longer owns the keyboard: a held draft may land now.
-                // A press heading for Send is the exception: it must submit the text
-                // the person is looking at, so the draft waits for the send.
-                if (!sendPressRef.current) applyPendingRemoteDraft();
-              }}
+              onBlur={composerIme.blur}
               onPaste={onPaste}
               aria-busy={requestCancelling || undefined}
-              data-auto-draft-ghost={autoDraft.ghost ? 'true' : undefined}
-              placeholder={autoDraft.ghost || composerPlaceholder || ui.messageShort || ui.messagePlaceholder || 'Message…'}
+              data-auto-draft-ghost={autoDraft.ghost && !composerIme.active && !composerIme.unconfirmed ? 'true' : undefined}
+              placeholder={(!composerIme.active && !composerIme.unconfirmed && autoDraft.ghost) || composerPlaceholder || ui.messageShort || ui.messagePlaceholder || 'Message…'}
             />
           </div>
         </div>
@@ -3642,7 +3612,7 @@ function AgentPanelCore({
             <button
               className={`send simple-send ${sendSuccess ? 'success' : ''}`}
               data-ui-variant="primary"
-              onPointerDown={beginSendPress}
+              onPointerDown={holdSendButtonPress}
               onClick={send}
               disabled={historyReadOnly || requestCancelling || attachmentPending || voiceBusy || !agent.online || (!input.trim() && !attachments.length)}
               aria-label={ui.send}
@@ -3671,21 +3641,16 @@ function AgentPanelCore({
                       type="button" className="composer-clear-toggle" data-ui-variant="quiet"
                       disabled={draftReadOnly || requestCancelling}
                       aria-label={draftText.draftClear} title={draftText.draftClear}
-                      onMouseDown={keepMobileComposerFocus}
                       onClick={() => {
                         if (draftReadOnly) return;
                         if (!inputRef.current) return;
                         const text = composerIme.unconfirmed ? composerIme.confirmedText : inputRef.current;
-                        const node = composerRef.current;
-                        if (node) node.value = '';
                         if (composerIme.active || composerIme.unconfirmed) {
                           composerIme.finish(true, false, false);
                           composerIme.confirmEdit();
                         }
                         setClearedDraft(text ? { draftKey, text } : null);
-                        diagnoseIme(composerRef.current, 'explicit_clear_or_send', 'applied', composerIme.describe(composerRef.current));
-                        placeDraftCaretRef.current = true;
-                        commitComposerSnapshot('', attachmentsRef.current, { localEdit: true, persist: true });
+                        commitComposerSnapshot('', attachmentsRef.current, { localEdit: true, persist: true, writeField: true, placeCaret: true });
                       }}
                     ><ComposerIcon name="trash" /></button>
                   ) : canUndoClear ? (
@@ -3693,12 +3658,9 @@ function AgentPanelCore({
                       type="button" className="composer-clear-toggle" data-ui-variant="quiet"
                       disabled={draftReadOnly || requestCancelling}
                       aria-label={draftText.draftUndo} title={draftText.draftUndo}
-                      onMouseDown={keepMobileComposerFocus}
                       onClick={() => {
                         if (draftReadOnly || inputRef.current || clearedDraft?.draftKey !== draftKey) return;
-                        diagnoseIme(composerRef.current, 'explicit_clear_or_send', 'applied', composerIme.describe(composerRef.current));
-                        placeDraftCaretRef.current = true;
-                        commitComposerSnapshot(clearedDraft.text, attachmentsRef.current, { localEdit: true, persist: true });
+                        commitComposerSnapshot(clearedDraft.text, attachmentsRef.current, { localEdit: true, persist: true, writeField: true, placeCaret: true });
                         setClearedDraft(null);
                       }}
                     ><ComposerIcon name="undo" /></button>
@@ -3719,7 +3681,7 @@ function AgentPanelCore({
               {composerSendMounted && (
                 <button
                   className={`send ${sendSuccess ? 'success' : ''}`} data-ui-variant="primary" hidden={composerSendHidden}
-                  onPointerDown={beginSendPress} onClick={send}
+                  onPointerDown={holdSendButtonPress} onClick={send}
                   disabled={historyReadOnly || requestCancelling || attachmentPending || !agent.online}
                   aria-label={ui.send} title={ui.send}
                 >

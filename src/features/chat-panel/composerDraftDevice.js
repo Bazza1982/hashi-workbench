@@ -130,11 +130,24 @@ export function restoreDraftJournal(state, key) {
   state.serverDeleted = saved.deleted === true;
 }
 
-export function recordDraftDeviceEdit(state, key, snapshot) {
-  const prior = readDraftJournal(key);
+export function currentDraftDeviceEdit(state, key) {
+  const journal = readDraftJournal(key);
+  const mem = state?.deviceEdit || null;
+  if (!journal) return mem;
+  if (!mem) return journal;
+  const cmp = compareDraftDeviceEdits(mem, journal);
+  if (cmp > 0) return mem;
+  if (cmp < 0) return journal;
+  // Same edit: prefer the persisted record if it has a higher baseline or cleared pending flag.
+  if (journal.baseline.revision > mem.baseline.revision) return journal;
+  if (mem.pending === true && journal.pending !== true) return journal;
+  return mem;
+}
+
+export function recordDraftMemoryEdit(state, key, snapshot) {
   const time = Math.floor(((globalThis.performance?.timeOrigin || Date.now())
     + (globalThis.performance?.timeOrigin ? globalThis.performance.now() : 0)) * 1000);
-  const order = Math.max(time, (prior?.edit_order || 0) + 1, (state.deviceEdit?.edit_order || 0) + 1);
+  const order = Math.max(time, (state.deviceEdit?.edit_order || 0) + 1);
   if (!Number.isSafeInteger(order)) throw new RangeError('draft_edit_order_exhausted');
   const edit = {
     schema: 1, device_id: draftDeviceId(), edit_order: order,
@@ -148,14 +161,44 @@ export function recordDraftDeviceEdit(state, key, snapshot) {
   };
   state.deviceEdit = edit;
   state.restorePendingDeviceEdit = false;
-  state.journalPersistenceFailed = !writeJournal(key, edit);
+  state.hasUnflushedDeviceEdit = true;
   return edit;
 }
 
+export function flushDraftDeviceEdit(state, key) {
+  if (!state?.deviceEdit || !key) return true;
+  const prior = readDraftJournal(key);
+  if (prior && compareDraftDeviceEdits(prior, state.deviceEdit) > 0) {
+    state.deviceEdit = prior;
+    state.hasUnflushedDeviceEdit = false;
+    state.journalPersistenceFailed = false;
+    return true;
+  }
+  if (!state.hasUnflushedDeviceEdit && !state.journalPersistenceFailed && prior) return true;
+  let edit = state.deviceEdit;
+  if (prior && edit.edit_order <= prior.edit_order && !sameSnapshot(edit.snapshot, prior.snapshot)) {
+    edit = { ...edit, edit_order: prior.edit_order + 1 };
+    state.deviceEdit = edit;
+  }
+  const ok = writeJournal(key, edit);
+  state.journalPersistenceFailed = !ok;
+  state.hasUnflushedDeviceEdit = !ok;
+  return ok;
+}
+
+export function recordDraftDeviceEdit(state, key, snapshot) {
+  const prior = readDraftJournal(key);
+  const edit = recordDraftMemoryEdit(state, key, snapshot);
+  if (prior && edit.edit_order <= prior.edit_order) {
+    edit.edit_order = prior.edit_order + 1;
+    state.deviceEdit = edit;
+  }
+  flushDraftDeviceEdit(state, key);
+  return state.deviceEdit;
+}
+
 export function latestDraftDeviceEdit(state, key, snapshot) {
-  const journal = readDraftJournal(key);
-  const current = !journal || compareDraftDeviceEdits(state.deviceEdit, journal) > 0
-    ? state.deviceEdit : journal;
+  const current = currentDraftDeviceEdit(state, key);
   if (current && (state.localEditSeq > 0 || sameSnapshot(current.snapshot, snapshot))) {
     state.deviceEdit = current;
     return current;
@@ -164,7 +207,7 @@ export function latestDraftDeviceEdit(state, key, snapshot) {
 }
 
 export function persistDraftBaseline(state, key, { adopted = false } = {}) {
-  const journal = readDraftJournal(key);
+  const journal = currentDraftDeviceEdit(state, key);
   if (!journal || journal.baseline.revision > (state.serverRevision || 0)) return;
   const saved = baseline(state);
   const converged = sameSnapshot(journal.snapshot, saved);
@@ -173,15 +216,24 @@ export function persistDraftBaseline(state, key, { adopted = false } = {}) {
     ...(adopted ? { snapshot: { text: saved.text, attachmentIds: saved.attachmentIds, attachments: saved.attachments }, pending: false }
       : converged ? { pending: false } : {}),
   };
-  // Include pending acknowledgement and attachment descriptors in equality.
-  // Changed records still use the immutable write-ahead path for crash recovery.
-  const sameBaseline = journal.baseline.revision === saved.revision
-    && (journal.baseline.deleted === true) === saved.deleted
-    && sameSnapshot(journal.baseline, saved)
-    && sameDescriptors(journal.baseline.attachments, saved.attachments);
-  const sameContent = sameSnapshot(journal.snapshot, next.snapshot)
-    && sameDescriptors(journal.snapshot.attachments, next.snapshot.attachments);
-  if (!sameBaseline || !sameContent || journal.pending !== next.pending) writeJournal(key, next);
+  const disk = readDraftJournal(key);
+  const sameBaseline = disk && disk.baseline.revision === saved.revision
+    && (disk.baseline.deleted === true) === saved.deleted
+    && sameSnapshot(disk.baseline, saved)
+    && sameDescriptors(disk.baseline.attachments, saved.attachments);
+  const sameContent = disk && sameSnapshot(disk.snapshot, next.snapshot)
+    && sameDescriptors(disk.snapshot.attachments, next.snapshot.attachments);
+  if (!disk || !sameBaseline || !sameContent || disk.pending !== next.pending) {
+    const ok = writeJournal(key, next);
+    if (ok) {
+      state.deviceEdit = next;
+      state.hasUnflushedDeviceEdit = false;
+      state.journalPersistenceFailed = false;
+    }
+  } else {
+    state.deviceEdit = next;
+    state.hasUnflushedDeviceEdit = false;
+  }
 }
 
 export function hasNewerLocalDeviceEdit(state, key) {

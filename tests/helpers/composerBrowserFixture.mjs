@@ -24,7 +24,7 @@ export function ${name}(...args) {
   probe.calls['${name}'] = (probe.calls['${name}'] || 0) + 1;
   try {
     const result = measured_${name}(...args);
-    if ('${name}' === 'recordDraftDeviceEdit') globalThis.__lastRecordedDraftEdit = result;
+    if ('${name}' === 'recordDraftDeviceEdit' || '${name}' === 'recordDraftMemoryEdit') globalThis.__lastRecordedDraftEdit = result;
     return result;
   }
   finally { probe.depth -= 1; if (!probe.depth) probe.elapsed += performance.now() - started; }
