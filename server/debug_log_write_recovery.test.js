@@ -31,6 +31,17 @@ function readRows(filePath) {
   return fs.readFileSync(filePath, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
 }
 
+// Writer recovery cases use arbitrary info events and expect all of them on
+// disk; the default UI telemetry log diet is covered separately in log_diet.test.js.
+function withVerboseLogs(t) {
+  const previous = process.env.HASHI_WORKBENCH_VERBOSE_LOGS;
+  process.env.HASHI_WORKBENCH_VERBOSE_LOGS = '1';
+  t.after(() => {
+    if (previous === undefined) delete process.env.HASHI_WORKBENCH_VERBOSE_LOGS;
+    else process.env.HASHI_WORKBENCH_VERBOSE_LOGS = previous;
+  });
+}
+
 function quietErrors() {
   const messages = [];
   const original = console.error;
@@ -376,6 +387,7 @@ test('an unreadable file size spends the retry budget instead of waiting forever
 });
 
 test('a partly persisted telemetry batch reports the count that reached the file', async (t) => {
+  withVerboseLogs(t);
   const reports = [];
   const debugLog = {
     diagnosticMetadata() { return {}; },
@@ -418,6 +430,7 @@ test('a partly persisted telemetry batch reports the count that reached the file
 });
 
 test('the telemetry endpoint answers 200 only when both records are on disk, once each', async (t) => {
+  withVerboseLogs(t);
   const directory = scratchDirectory(t);
   const filePath = path.join(directory, 'telemetry.jsonl');
   const errors = quietErrors();
@@ -565,6 +578,7 @@ test('a crash during an asynchronous append still emits the structured critical 
 });
 
 test('a failed telemetry write reports the writer state instead of writing into the failing file', async (t) => {
+  withVerboseLogs(t);
   const durable = [];
   const reports = [];
   const debugLog = {

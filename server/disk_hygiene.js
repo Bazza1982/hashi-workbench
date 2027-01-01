@@ -16,6 +16,9 @@ export const DIAGNOSTICS_KEEP = 10;
 export const DIAGNOSTICS_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 export const ROTATED_LOG_KEEP = 60;
 export const ROTATED_LOG_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+// Windows stall traces (`workbench-stall-*.etl`) are only useful for the
+// incident that produced them and have no writer-side cap.
+export const STALL_TRACE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 // A file written seconds ago may still be open by the process that created it.
 export const WRITE_GRACE_MS = 60 * 1000;
 
@@ -28,6 +31,7 @@ const DIAGNOSTICS_FILE = /^workbench-diagnostics-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\
 // Only rotated siblings carry a numeric suffix; the live `<component>.jsonl`
 // is deliberately left alone.
 const ROTATED_LOG_FILE = /\.(jsonl|log)\.\d+$/;
+const STALL_TRACE_FILE = /^workbench-stall-.+\.etl$/;
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 // Delete archives that are beyond `keep` newest, older than `maxAgeMs`, or
@@ -101,6 +105,18 @@ export function sweepRotatedLogs(directory, options = {}) {
   });
 }
 
+// Age-only sweep for stall traces: a trace older than the retention window is
+// removed, anything inside the write grace window is kept, and unrelated
+// `.etl` files are never matched.
+export function sweepStallTraces(directory, options = {}) {
+  return sweepArchives(directory, {
+    keep: Number.MAX_SAFE_INTEGER,
+    maxAgeMs: STALL_TRACE_MAX_AGE_MS,
+    match: name => STALL_TRACE_FILE.test(name),
+    ...options,
+  });
+}
+
 // One resolver for the directory the Workbench owns. The expiry sweep and the
 // export that writes the bundles must agree on it: when they disagreed the
 // sweep kept scanning the checkout while the bundles piled up under the state
@@ -148,11 +164,30 @@ export function defaultDirectories(root = path.resolve(MODULE_DIR, '..')) {
   return { diagnostics, logs };
 }
 
+// Stall traces are written next to the diagnostics bundles
+// (`state/diagnostics/workbench-stall-*.etl`), which is where the recorded
+// stalls actually piled up; an older install may still hold them under `logs`.
+// Sweep both, once per directory, so neither location is missed.
+function stallTraceDirectories(directories) {
+  const seen = new Set();
+  const result = [];
+  for (const directory of [directories.diagnostics, directories.logs]) {
+    if (!directory) continue;
+    const key = comparableDir(directory);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(directory);
+  }
+  return result;
+}
+
 export function sweepWorkbenchDisk(options = {}) {
   const directories = options.directories || defaultDirectories(options.root);
   return {
     diagnostics: sweepDiagnostics(directories.diagnostics, options),
     logs: sweepRotatedLogs(directories.logs, options),
+    stallTraces: stallTraceDirectories(directories)
+      .flatMap((directory) => sweepStallTraces(directory, options)),
   };
 }
 
@@ -161,10 +196,12 @@ export default {
   DIAGNOSTICS_MAX_AGE_MS,
   ROTATED_LOG_KEEP,
   ROTATED_LOG_MAX_AGE_MS,
+  STALL_TRACE_MAX_AGE_MS,
   WRITE_GRACE_MS,
   sweepArchives,
   sweepDiagnostics,
   sweepRotatedLogs,
+  sweepStallTraces,
   defaultDirectories,
   resolveDiagnosticsDir,
   isManagedDiagnosticsDir,

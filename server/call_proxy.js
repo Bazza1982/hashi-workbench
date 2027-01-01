@@ -1,5 +1,6 @@
 /** /call transport only. Existing provenance guard + Remote HMAC remain owners. */
 import { operationFailureDetails } from '../shared/operation_failure_contract.js';
+import { SLOW_REQUEST_MS, verboseLogsEnabled } from './log_diet.js';
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/;
 const COMMON = ['operation', 'connection_id', 'connection_key', 'client_id', 'agent_id', 'session_id', 'context_generation'];
 const EXTRA = {
@@ -90,6 +91,10 @@ export async function boundedCallJson(response,{onStart=()=>{},onComplete=()=>{}
 export function createCallProxy({ registry, gateway, connectionKeyFor, enabled = true, debugLog }) {
   return async (req, res) => {
     const started=performance.now();let upstreamStatus,transportPhase='validation',responseProducer='workbench_proxy';
+    // Facts the folded outcome row still owes the operator: the upstream
+    // correlation id and the response size used to ride only on the verbose
+    // process rows, so a failed 502 receipt lost both.
+    let upstreamCorrelationId,responseBytes;
     // Only validated scalar identifiers and operation facts; never log the body.
     const operation=Object.hasOwn(EXTRA,req.body?.operation || '')?req.body.operation:'invalid';
     const facts={operation};
@@ -102,10 +107,15 @@ export function createCallProxy({ registry, gateway, connectionKeyFor, enabled =
     if(operation==='camera' && typeof req.body.enabled==='boolean')facts.camera_enabled_state=req.body.enabled?'on':'off';
     const reply = (status, value) => {
       const routeUnavailable = operation === 'route' && status === 409 && value.error_code === 'call_target_unavailable';
-      if(status>=400 || !['route','snapshot','observe','speech','filler'].includes(operation)) {
+      const durationMs = Math.round(performance.now()-started);
+      // Quiet only for a healthy, fast read route. A slow request, a non-2xx
+      // and every other operation keep their outcome row.
+      if(status>=400 || durationMs>=SLOW_REQUEST_MS || !['route','snapshot','observe','speech','filler'].includes(operation)) {
         try {debugLog?.record('call.proxy.completed',{...facts,status,upstream_status:upstreamStatus,
-          duration_ms:Math.round(performance.now()-started),server_phase:value.phase,
+          duration_ms:durationMs,server_phase:value.phase,
           transport_phase:transportPhase,response_producer:responseProducer,
+          ...(upstreamCorrelationId?{upstream_correlation_id:upstreamCorrelationId}:{}),
+          ...(Number.isFinite(responseBytes)?{response_bytes:responseBytes}:{}),
           error_code:/^call_[a-z0-9_]{1,100}$/.test(value.error_code || '')?value.error_code:undefined},
         {correlationId:req.hashiCorrelationId,severity:status>=400 && !routeUnavailable?'warning':'info'});}catch{}
       }
@@ -122,7 +132,11 @@ export function createCallProxy({ registry, gateway, connectionKeyFor, enabled =
       const key = connectionKeyFor(connection, gateway.fromInstance);
       if (!['context', 'route'].includes(req.body.operation) && req.body.connection_key !== key) fail('call_connection_changed', 409);
       transportPhase='upstream_request';
-      try {debugLog?.record('call.proxy.upstream_started',{...facts,transport_phase:transportPhase},
+      // Log diet: the four upstream_* process rows fold into the single
+      // call.proxy.completed / call.proxy.upstream_failed outcome record unless
+      // verbose logging is on.
+      const verboseLogs = verboseLogsEnabled();
+      if (verboseLogs) try {debugLog?.record('call.proxy.upstream_started',{...facts,transport_phase:transportPhase},
         {correlationId:req.hashiCorrelationId});}catch{}
       const readonly = ['context', 'route'].includes(payload.operation);
       const query = new URLSearchParams(Object.entries(payload)
@@ -144,16 +158,18 @@ export function createCallProxy({ registry, gateway, connectionKeyFor, enabled =
         }, connection.id);
       }
       transportPhase='upstream_headers';upstreamStatus=upstream.status;
-      try {debugLog?.record('call.proxy.upstream_headers',{...facts,transport_phase:transportPhase,
-        upstream_status:upstreamStatus,upstream_correlation_id:upstream.headers.get('x-hashi-correlation-id')},
+      upstreamCorrelationId=upstream.headers.get('x-hashi-correlation-id') || undefined;
+      if (verboseLogs) try {debugLog?.record('call.proxy.upstream_headers',{...facts,transport_phase:transportPhase,
+        upstream_status:upstreamStatus,upstream_correlation_id:upstreamCorrelationId},
       {correlationId:req.hashiCorrelationId,severity:upstream.ok?'info':'warning'});}catch{}
       const value = await boundedCallJson(upstream,{onStart:()=>{
         transportPhase='upstream_body';
-        try{debugLog?.record('call.proxy.upstream_body_started',{...facts,transport_phase:transportPhase,
+        if (verboseLogs) try{debugLog?.record('call.proxy.upstream_body_started',{...facts,transport_phase:transportPhase,
           upstream_status:upstreamStatus},{correlationId:req.hashiCorrelationId});}catch{}
-      },onComplete:responseBytes=>{
-        try{debugLog?.record('call.proxy.upstream_body_completed',{...facts,transport_phase:transportPhase,
-          upstream_status:upstreamStatus,response_bytes:responseBytes},{correlationId:req.hashiCorrelationId});}catch{}
+      },onComplete:size=>{
+        responseBytes=size;
+        if (verboseLogs) try{debugLog?.record('call.proxy.upstream_body_completed',{...facts,transport_phase:transportPhase,
+          upstream_status:upstreamStatus,response_bytes:size},{correlationId:req.hashiCorrelationId});}catch{}
       }});
       if (!upstream.ok || value.ok !== true) {
         responseProducer='upstream';
@@ -166,6 +182,9 @@ export function createCallProxy({ registry, gateway, connectionKeyFor, enabled =
     } catch (error) {
       responseProducer='workbench_proxy';
       try{debugLog?.record('call.proxy.upstream_failed',{...facts,transport_phase:transportPhase,
+        upstream_status:upstreamStatus,
+        ...(upstreamCorrelationId?{upstream_correlation_id:upstreamCorrelationId}:{}),
+        ...(Number.isFinite(responseBytes)?{response_bytes:responseBytes}:{}),
         abort_origin:error?.code==='hashi_gateway_timeout'?'deadline':'none',
         exception_type:error?.constructor?.name || 'Error',...networkCauseFacts(error)},
       {correlationId:req.hashiCorrelationId,severity:'error'});}catch{}
