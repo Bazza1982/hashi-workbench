@@ -19,6 +19,11 @@ const HIGH_FREQUENCY_POLL_ROUTES = [
 // disconnect/reconnect, request failures and slow-render/stall alerts.
 const KEY_UI_TELEMETRY_EVENT = /(?:^error\.|^sse\.|^performance\.|(?:\.|_)(?:failed|cancelled)$|unhandled|process_gone|stall|slow|reconnect|disconnect)/iu;
 
+// Diagnostic incidents are rare and are the evidence an operator asks for
+// after a report. They are named exactly: the iOS IME probe reports at info
+// severity with neither an HTTP status nor a duration to infer from.
+const ALWAYS_RECORDED_UI_TELEMETRY_EVENTS = new Set(['ime.incident']);
+
 export function verboseLogsEnabled(env = process.env) {
   return debugLogging.verboseLogsEnabled(env);
 }
@@ -101,6 +106,7 @@ export function uiTelemetrySeverity(name, explicit) {
 export function shouldPersistUiTelemetryEvent(name, explicitSeverity, { verbose = verboseLogsEnabled(), body = null } = {}) {
   if (verbose) return true;
   if (uiTelemetrySeverity(name, explicitSeverity) !== 'info') return true;
+  if (ALWAYS_RECORDED_UI_TELEMETRY_EVENTS.has(String(name || ''))) return true;
   if (KEY_UI_TELEMETRY_EVENT.test(String(name || ''))) return true;
   // An info event that reports an HTTP failure, an error or a slow operation is
   // fault evidence, not routine noise.

@@ -235,6 +235,33 @@ test('UI telemetry filter predicate keeps explicit severities and key fault even
   }), false, 'a healthy fast poll summary stays routine');
 });
 
+test('a diagnostic incident survives the info diet on its own name alone', () => {
+  const options = { verbose: false };
+  // The iOS IME probe reports at info severity with no HTTP status and no
+  // duration to infer from, so the exact event name has to keep the row.
+  assert.equal(shouldPersistUiTelemetryEvent('ime.incident', 'info', {
+    verbose: false,
+    body: { incident_kind: 'composition_stalled', step_count: 37, value_length: 12 },
+  }), true, 'an IME incident reaches the journal at info severity');
+  assert.equal(shouldPersistUiTelemetryEvent('ime.incident', undefined, options), true);
+
+  // Only that event: its neighbours stay routine noise.
+  assert.equal(shouldPersistUiTelemetryEvent('ime.composition_update', 'info', options), false);
+  assert.equal(shouldPersistUiTelemetryEvent('ime.incident_summary', 'info', options), false);
+
+  // The allowlist is not a widening of the info diet: an info event with no
+  // duration at all stays out, and so does one below the slow threshold.
+  assert.equal(shouldPersistUiTelemetryEvent('chat_scroll.scrolled', 'info', {
+    verbose: false, body: { mount: 'node_1', value_length: 3 },
+  }), false, 'an info event with no timing stays routine');
+  assert.equal(shouldPersistUiTelemetryEvent('network.fetch_completed', 'info', {
+    verbose: false, body: { status: 200, ok: true, duration_ms: 999 },
+  }), false, 'a short fetch stays routine right up to the slow threshold');
+  assert.equal(shouldPersistUiTelemetryEvent('network.fetch_completed', 'info', {
+    verbose: false, body: { status: 200, ok: true, duration_ms: 1000 },
+  }), true, 'the slow threshold itself is evidence');
+});
+
 test('UI telemetry keeps an info event that carries an HTTP failure or a slow duration', async (t) => {
   withEnv(t, 'HASHI_WORKBENCH_VERBOSE_LOGS', undefined);
   const rows = [];
