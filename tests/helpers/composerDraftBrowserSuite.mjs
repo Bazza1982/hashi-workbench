@@ -214,6 +214,67 @@ for (const engine of engines) {
     await a.waitForTimeout(300);
     await visible(a, 'nihao');
   });
+  test(engine + ': continuous Chinese composition preserves previously confirmed characters across reload', { timeout: 30_000 }, async t => {
+    const { a, b, scope } = await tabs(t, engine);
+    await b.close();
+    await edit(a, 'older');
+    await saved(scope, 'older');
+    const composer = a.locator('textarea');
+    await composer.focus();
+    await composer.press('End');
+    if (engine === 'chromium') {
+      const cdp = await a.context().newCDPSession(a);
+      await cdp.send('Input.imeSetComposition', { text: 'ni', selectionStart: 2, selectionEnd: 2 });
+      await cdp.send('Input.insertText', { text: '你' });
+      await visible(a, 'older你');
+      await a.waitForTimeout(70);
+      await cdp.send('Input.imeSetComposition', { text: 'hao', selectionStart: 3, selectionEnd: 3 });
+      await visible(a, 'older你hao');
+    } else {
+      await composer.evaluate(node => {
+        const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+        node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }));
+        setValue.call(node, 'olderni');
+        node.dispatchEvent(new InputEvent('input', { bubbles: true, data: 'ni', inputType: 'insertCompositionText', isComposing: true }));
+        setValue.call(node, 'older你');
+        node.dispatchEvent(new InputEvent('input', { bubbles: true, data: '你', inputType: 'insertText', isComposing: false }));
+        node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '你' }));
+      });
+      await a.waitForTimeout(70);
+      await composer.evaluate(node => {
+        const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+        node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }));
+        setValue.call(node, 'older你hao');
+        node.dispatchEvent(new InputEvent('input', { bubbles: true, data: 'hao', inputType: 'insertCompositionText', isComposing: true }));
+      });
+    }
+    await a.reload();
+    await visible(a, 'older你');
+  });
+  test(engine + ': cross-tab Replace overwrites remote draft and Send A preserves newer B', { timeout: 45_000 }, async t => {
+    const { a, b, scope } = await tabs(t, engine);
+    await edit(a, 'Draft A');
+    await saved(scope, 'Draft A');
+    await a.locator('textarea').blur();
+    await edit(b, 'Draft B');
+    await saved(scope, 'Draft B');
+    const banner = a.locator('.composer-draft-available');
+    await expect(banner).toBeVisible();
+    // Clicking Replace (second button) promotes Draft A over Draft B on the server.
+    await banner.locator('button').nth(1).click();
+    await expect(banner).toHaveCount(0);
+    await saved(scope, 'Draft A');
+    // Now B saves Draft B2; A sends Draft A without deleting Draft B2 on the server.
+    await edit(b, 'Draft B2');
+    await saved(scope, 'Draft B2');
+    await expect(banner).toBeVisible();
+    const sentBefore = fixture.sends.length;
+    await a.locator('button.send').click();
+    await expect.poll(() => fixture.sends.length, { timeout: 10_000 }).toBe(sentBefore + 1);
+    assert.equal(fixture.sends.at(-1).text, 'Draft A');
+    await a.waitForTimeout(500);
+    assert.equal(reopened(scope).text, 'Draft B2', 'sending Draft A must not delete newer Draft B2');
+  });
   test(engine + ': simultaneous same-draft edits converge in actual storage-event order', { timeout: 45_000 }, async t => {
     const { a, b, scope } = await tabs(t, engine);
     await Promise.all([edit(a, 'Concurrent edit A'), edit(b, 'Concurrent edit B')]);

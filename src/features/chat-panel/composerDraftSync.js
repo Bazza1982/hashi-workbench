@@ -199,11 +199,24 @@ function cancelDebounce(state) {
   state.debounceTimer = null;
 }
 
+export function cancelComposerDraftSave(scopeToken) {
+  const state = scopeToken ? scopeStateMap.get(scopeToken) : null;
+  if (state) cancelDebounce(state);
+}
+
 // Pause only this editor's IME-sensitive work; other scopes keep synchronizing.
 export function beginComposerDraftComposition(scopeToken, key) {
   if (!scopeToken) return () => {};
   const state = getScopeState(scopeToken, key);
   cancelDebounce(state);
+  // Preserve any previously confirmed in-memory edit before entering a new
+  // composition so continuous IME input cannot lose confirmed text on reload/blur.
+  if (state.hasUnflushedDeviceEdit && state.deviceEdit) {
+    const confirmed = state.deviceEdit.snapshot;
+    if (flushDraftDeviceEdit(state, state.key || key)) {
+      writeComposerDraft(state.key || key, confirmed.text);
+    }
+  }
   if (!state.composition) {
     let resume;
     const pending = new Promise(resolve => { resume = resolve; });

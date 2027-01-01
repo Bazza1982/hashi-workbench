@@ -127,6 +127,7 @@ import {
 } from './composerDraftPolicy.js';
 import {
   beginComposerDraftSend,
+  cancelComposerDraftSave,
   captureDraftSendContext,
   capturePathSnapshots,
   clearDraftAfterSend,
@@ -149,6 +150,7 @@ import {
   syncDraftToServer,
 } from './composerDraftSync.js';
 import { getChatRuntimeText } from './chatRuntimeText.js';
+import { readDraftJournal } from './composerDraftDevice.js';
 import { emitDebugUiEvent, isUiObservabilityInstalled } from '../../uiObservability.js';
 import { SearchIcon } from '../chat-search/SearchPanel.jsx';
 import QuotedReplyCard from './QuotedReplyCard.jsx';
@@ -1687,6 +1689,7 @@ function AgentPanelCore({
   const initializedDraftKeyRef = useRef(null);
   const userEditedSessionRef = useRef(false);
   const localEditVersionRef = useRef(0);
+  const sendButtonHeldRef = useRef(false);
   const suppressDraftSyncRef = useRef(false);
   const pendingImeSendRef = useRef(null);
   // Closing the saved-draft suggestion only hides it. An untouched, empty
@@ -1742,6 +1745,7 @@ function AgentPanelCore({
     if (localEdit) {
       userEditedSessionRef.current = true;
       localEditVersionRef.current += 1;
+      if (!simpleMode) simpleOfferHeldRef.current = false;
       if (safeText !== inputRef.current) composerIme.confirmEdit();
     }
     const journalText = composerIme.unconfirmed ? composerIme.confirmedText : safeText;
@@ -1771,7 +1775,18 @@ function AgentPanelCore({
     if (attachmentsChanged) setAttachments(safeAttachments);
     if (scheduleSave) scheduleBackgroundSave();
     return saved;
-  }, [draftKey, draftScope, composerIme, writeComposerField, scheduleBackgroundSave]);
+  }, [draftKey, draftScope, simpleMode, composerIme, writeComposerField, scheduleBackgroundSave]);
+  const holdSendButtonPress = useCallback(() => {
+    sendButtonHeldRef.current = true;
+    const doc = globalThis.document;
+    const release = () => {
+      doc?.removeEventListener('pointerup', release, true);
+      doc?.removeEventListener('pointercancel', release, true);
+      setTimeout(() => { sendButtonHeldRef.current = false; }, 0);
+    };
+    doc?.addEventListener('pointerup', release, true);
+    doc?.addEventListener('pointercancel', release, true);
+  }, []);
   // Accepting a draft writes it into the field and stops there: the person
   // still owns Send, and anything already typed wins (the ghost is only ever
   // offered while the field is empty).
@@ -2063,6 +2078,7 @@ function AgentPanelCore({
     return () => {
       doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
       win?.removeEventListener?.('pagehide', flushLatest);
+      cancelComposerDraftSave(draftScope);
       flushLatest();
     };
   }, [draftKey, draftScope, draftReadOnly, transcriptVisible, composerIme, composerRef, writeComposerField]);
@@ -2086,7 +2102,7 @@ function AgentPanelCore({
       if (!hasRemoteText && !hasRemoteAttachments) return;
       const node = composerRef.current;
       const isFocused = Boolean(node && node.ownerDocument?.activeElement === node);
-      const editingActive = userEditedSessionRef.current || composerIme.active || composerIme.unconfirmed || isFocused;
+      const editingActive = userEditedSessionRef.current || composerIme.active || composerIme.unconfirmed || isFocused || sendButtonHeldRef.current;
       if (editingActive) {
         // Never overwrite an active/edited native textarea from background sync.
         // Surface the complete remote snapshot so the user can adopt it explicitly.
@@ -2469,6 +2485,7 @@ function AgentPanelCore({
           || composerRef.current !== field || field?.readOnly || offlineReadOnlyRef.current) return;
     }
     if (composerIme.active || composerIme.unconfirmed) return;
+    sendButtonHeldRef.current = false;
     const text = composerSubmissionText(inputRef.current);
     if (!text && !attachments.length) {
       setSendError('empty');
@@ -2514,12 +2531,13 @@ function AgentPanelCore({
     const finishDraftSend = beginComposerDraftSend(draftScope, draftKey);
     let draftClearScheduled = false;
     let draftSyncPromise = Promise.resolve(null);
-    const canRestoreFailedDraft = () => sendSequenceRef.current === sendSequence
-      && !composerIme.active
-      && !composerIme.unconfirmed
+    const canClearUnconfirmedCommandDraft = () => sendSequenceRef.current === sendSequence
       && localEditVersionRef.current === clearedEditVersion
       && !inputRef.current.trim() && attachmentsRef.current.length === 0
       && !draftHasNewerDeviceEdit(draftKey, sentDraftContext);
+    const canRestoreFailedDraft = () => canClearUnconfirmedCommandDraft()
+      && !composerIme.active
+      && !composerIme.unconfirmed;
     const sentUploadCount = currentAttachments.filter((attachment) => attachment.type === 'upload').length
       + draftAttachmentIds(currentAttachments).length;
     const sentPathCount = pathAttachmentIds(currentAttachments).length;
@@ -2555,12 +2573,19 @@ function AgentPanelCore({
       // recaptured after the background sync settles, with its latest revision.
       draftSendContext = captureDraftSendContext(draftScope, draftKey);
       suppressDraftSyncRef.current = true;
+      const synchronizedAttachmentIds = draftAttachmentIds(currentAttachments);
+      const sentMatchesJournal = () => {
+        const journal = readDraftJournal(draftKey);
+        if (!journal) return true;
+        return composerSubmissionText(journal.snapshot.text) === currentText
+          && sameComposerAttachmentIds(journal.snapshot.attachmentIds, synchronizedAttachmentIds);
+      };
       // Emptying the visible composer while send is pending is transient.
       // Only a confirmed send creates an ordered deletion on the server.
       if (canClearSentComposer()) {
         commitComposerSnapshot('', [], { writeField: true, scheduleSave: false });
         clearedEditVersion = localEditVersionRef.current;
-        clearComposerDraft(draftKey);
+        if (sentMatchesJournal()) clearComposerDraft(draftKey);
       }
       if (currentQuote) clearSelectedQuotedReply();
 
@@ -2574,7 +2599,6 @@ function AgentPanelCore({
         if (!resolved?.ok) throw new Error(resolved?.error_code || 'attachment_validation_failed');
         resolvedPathAttachments = resolved.attachments || [];
       }
-      const synchronizedAttachmentIds = draftAttachmentIds(currentAttachments);
       await onSend(agent, outboundText, uploadFiles, resolvedPathAttachments, {
         displayText: currentText,
         draftScope,
@@ -2584,7 +2608,8 @@ function AgentPanelCore({
       const canClearDraft = () => sendSequenceRef.current === sendSequence
         && localEditVersionRef.current === clearedEditVersion
         && !inputRef.current.trim() && attachmentsRef.current.length === 0
-        && !draftHasNewerDeviceEdit(draftKey, sentDraftContext);
+        && !draftHasNewerDeviceEdit(draftKey, sentDraftContext)
+        && sentMatchesJournal();
       draftClearScheduled = true;
       void draftSyncPromise.then(() => {
         if (!canClearDraft()) return;
@@ -2666,12 +2691,12 @@ function AgentPanelCore({
         // the line back and invites the second run. A newer edit still wins.
         draftClearScheduled = true;
         void draftSyncPromise.then(() => {
-          if (!canRestoreFailedDraft()) return undefined;
+          if (!canClearUnconfirmedCommandDraft()) return undefined;
           return clearDraftAfterSend(
             draftScope,
             draftKey,
             captureDraftSendContext(draftScope, draftKey),
-            { shouldClear: canRestoreFailedDraft },
+            { shouldClear: canClearUnconfirmedCommandDraft },
           );
         }).catch((error) => {
           reportRuntimeEvent('chat_draft_clear_after_unconfirmed_command_failed', {
@@ -2725,12 +2750,18 @@ function AgentPanelCore({
 
   const replaceSimpleDraft = async () => {
     const text = inputRef.current;
-    simpleOfferHeldRef.current = false;
-    setSimpleDraftAvailable(null);
-    await syncDraftToServer(draftScope, draftKey, text, {
+    const files = attachmentsRef.current;
+    const ids = draftAttachmentIds(files);
+    recordComposerDraftLocalEdit(draftScope, draftKey, text, ids, files);
+    persistComposerDraftSnapshot(draftScope, draftKey, text, files);
+    const result = await syncDraftToServer(draftScope, draftKey, text, {
       immediate: true,
-      attachmentIds: draftAttachmentIds(attachmentsRef.current),
+      attachmentIds: ids,
     });
+    if (result?.ok) {
+      simpleOfferHeldRef.current = false;
+      setSimpleDraftAvailable(null);
+    }
   };
 
   const onKeyDown = (e) => {
@@ -3519,6 +3550,7 @@ function AgentPanelCore({
             <button
               className={`send simple-send ${sendSuccess ? 'success' : ''}`}
               data-ui-variant="primary"
+              onPointerDown={holdSendButtonPress}
               onClick={send}
               disabled={historyReadOnly || requestCancelling || attachmentPending || voiceBusy || !agent.online || (!input.trim() && !attachments.length)}
               aria-label={ui.send}
@@ -3587,7 +3619,7 @@ function AgentPanelCore({
               {composerSendMounted && (
                 <button
                   className={`send ${sendSuccess ? 'success' : ''}`} data-ui-variant="primary" hidden={composerSendHidden}
-                  onClick={send}
+                  onPointerDown={holdSendButtonPress} onClick={send}
                   disabled={historyReadOnly || requestCancelling || attachmentPending || !agent.online}
                   aria-label={ui.send} title={ui.send}
                 >
