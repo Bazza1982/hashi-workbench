@@ -182,6 +182,38 @@ for (const engine of engines) {
     await visible(a, 'Recover a failed send');
     await noConflict(a);
   });
+  test(engine + ': failed send recovery never overwrites an active Chinese composition', { timeout: 30_000 }, async t => {
+    const { a, b, scope } = await tabs(t, engine);
+    await b.close();
+    await edit(a, 'First message that will fail');
+    await saved(scope, 'First message that will fail');
+    const send = fixture.holdNextSend({ status: 503 });
+    t.after(() => send.release());
+    await a.locator('button.send').click();
+    await send.seen;
+    await visible(a, '');
+    const composer = a.locator('textarea');
+    await composer.focus();
+    if (engine === 'chromium') {
+      const cdp = await a.context().newCDPSession(a);
+      await cdp.send('Input.imeSetComposition', { text: 'nihao', selectionStart: 5, selectionEnd: 5 });
+    } else {
+      await composer.evaluate(node => {
+        const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+        node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }));
+        setValue.call(node, 'nihao');
+        node.dispatchEvent(new InputEvent('input', {
+          bubbles: true, data: 'nihao', inputType: 'insertCompositionText', isComposing: true,
+        }));
+      });
+    }
+    await visible(a, 'nihao');
+    const failedResponse = a.waitForResponse(r => r.url().endsWith('/fixture/send'));
+    send.release();
+    await failedResponse;
+    await a.waitForTimeout(300);
+    await visible(a, 'nihao');
+  });
   test(engine + ': simultaneous same-draft edits converge in actual storage-event order', { timeout: 45_000 }, async t => {
     const { a, b, scope } = await tabs(t, engine);
     await Promise.all([edit(a, 'Concurrent edit A'), edit(b, 'Concurrent edit B')]);

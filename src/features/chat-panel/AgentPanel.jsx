@@ -2515,6 +2515,8 @@ function AgentPanelCore({
     let draftClearScheduled = false;
     let draftSyncPromise = Promise.resolve(null);
     const canRestoreFailedDraft = () => sendSequenceRef.current === sendSequence
+      && !composerIme.active
+      && !composerIme.unconfirmed
       && localEditVersionRef.current === clearedEditVersion
       && !inputRef.current.trim() && attachmentsRef.current.length === 0
       && !draftHasNewerDeviceEdit(draftKey, sentDraftContext);
