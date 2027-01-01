@@ -204,6 +204,37 @@ export function cancelComposerDraftSave(scopeToken) {
   if (state) cancelDebounce(state);
 }
 
+export function hasPendingLocalComposerDraftEdit(scopeToken, key) {
+  const state = scopeToken ? scopeStateMap.get(scopeToken) : null;
+  if (state?.hasUnflushedDeviceEdit) return true;
+  if (!state && key) return readDraftJournal(key)?.pending === true;
+  return false;
+}
+
+export function hasPendingComposerDraftSync(scopeToken, key) {
+  const state = scopeToken ? scopeStateMap.get(scopeToken) : null;
+  const edit = currentDraftDeviceEdit(state, key);
+  return edit?.pending === true;
+}
+
+// Check whether the visible composer snapshot corresponds to the persisted
+// draft (local journal and synchronized server baseline) before pre-send sync/clear.
+export function doesSnapshotMatchPersistedDraft(scopeToken, key, text, attachmentIds = []) {
+  const safeText = typeof text === 'string' ? text : '';
+  const safeIds = Array.isArray(attachmentIds) ? attachmentIds : [];
+  const state = scopeToken ? scopeStateMap.get(scopeToken) : null;
+  const latest = currentDraftDeviceEdit(state, key);
+  if (latest) {
+    if (latest.snapshot.text !== safeText && latest.snapshot.text.trim() !== safeText) return false;
+    if (!sameIds(latest.snapshot.attachmentIds, safeIds)) return false;
+  }
+  if (state && state.serverRevision > 0 && !state.hasUnflushedDeviceEdit && !latest?.pending) {
+    if (state.lastSyncedText !== safeText && state.lastSyncedText.trim() !== safeText) return false;
+    if (!sameIds(state.lastSyncedAttachmentIds, safeIds)) return false;
+  }
+  return true;
+}
+
 // Pause only this editor's IME-sensitive work; other scopes keep synchronizing.
 export function beginComposerDraftComposition(scopeToken, key) {
   if (!scopeToken) return () => {};

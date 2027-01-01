@@ -275,6 +275,92 @@ for (const engine of engines) {
     await a.waitForTimeout(500);
     assert.equal(reopened(scope).text, 'Draft B2', 'sending Draft A must not delete newer Draft B2');
   });
+  test(engine + ': separate-device send A clears visible A without overwriting or deleting server B', { timeout: 45_000 }, async t => {
+    const { a, b, scope, url } = await tabs(t, engine);
+    await b.close();
+    await edit(a, 'Device A draft');
+    await saved(scope, 'Device A draft');
+    await a.reload();
+    await visible(a, 'Device A draft');
+    await a.locator('textarea').focus();
+    // Separate browser storage environment (Device B) saves a newer draft B.
+    const deviceB = await browsers.get(engine).newContext({ serviceWorkers: 'block' });
+    t.after(() => deviceB.close());
+    const pageB = await deviceB.newPage();
+    await pageB.goto(url);
+    await pageB.waitForFunction(() => window.fixture?.ready);
+    await edit(pageB, 'Device B newer draft');
+    await saved(scope, 'Device B newer draft');
+    // Device A pulls B, keeps visible A, blurs, then sends A.
+    await a.evaluate(() => window.fixture.pull());
+    await expect(a.locator('.composer-draft-available')).toBeVisible();
+    await visible(a, 'Device A draft');
+    await a.locator('textarea').blur();
+    const sentBefore = fixture.sends.length;
+    await a.locator('button.send').click();
+    await expect.poll(() => fixture.sends.length, { timeout: 10_000 }).toBe(sentBefore + 1);
+    assert.equal(fixture.sends.at(-1).text, 'Device A draft');
+    await visible(a, '');
+    await a.waitForTimeout(500);
+    assert.equal(reopened(scope).text, 'Device B newer draft', 'sending A must keep Device B draft on server');
+  });
+  test(engine + ': failed send of A while tab B saved B recovers A across reload without marking B synced as A', { timeout: 45_000 }, async t => {
+    const { a, b, scope } = await tabs(t, engine);
+    await edit(a, 'Draft A');
+    await saved(scope, 'Draft A');
+    await a.locator('textarea').blur();
+    await edit(b, 'Draft B');
+    await saved(scope, 'Draft B');
+    await expect(a.locator('.composer-draft-available')).toBeVisible();
+    const send = fixture.holdNextSend({ status: 503 });
+    t.after(() => send.release());
+    await a.locator('button.send').click();
+    await send.seen;
+    send.release();
+    await visible(a, 'Draft A');
+    assert.equal(reopened(scope).text, 'Draft B', 'failed send of A must keep Draft B intact on server');
+    await a.reload();
+    await visible(a, 'Draft A');
+  });
+  test(engine + ': aborted second Chinese composition still syncs previously confirmed text to server', { timeout: 45_000 }, async t => {
+    const { a, b, scope } = await tabs(t, engine);
+    await b.close();
+    await edit(a, 'Draft A');
+    await saved(scope, 'Draft A');
+    const composer = a.locator('textarea');
+    await composer.focus();
+    await composer.press('End');
+    if (engine === 'chromium') {
+      const cdp = await a.context().newCDPSession(a);
+      await cdp.send('Input.imeSetComposition', { text: 'ni', selectionStart: 2, selectionEnd: 2 });
+      await cdp.send('Input.insertText', { text: '你' });
+      await visible(a, 'Draft A你');
+      await a.waitForTimeout(70);
+      await cdp.send('Input.imeSetComposition', { text: 'hao', selectionStart: 3, selectionEnd: 3 });
+      await composer.blur();
+    } else {
+      await composer.evaluate(node => {
+        const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+        node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }));
+        setValue.call(node, 'Draft Ani');
+        node.dispatchEvent(new InputEvent('input', { bubbles: true, data: 'ni', inputType: 'insertCompositionText', isComposing: true }));
+        setValue.call(node, 'Draft A你');
+        node.dispatchEvent(new InputEvent('input', { bubbles: true, data: '你', inputType: 'insertText', isComposing: false }));
+        node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '你' }));
+      });
+      await a.waitForTimeout(70);
+      await composer.evaluate(node => {
+        const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+        node.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }));
+        setValue.call(node, 'Draft A你hao');
+        node.dispatchEvent(new InputEvent('input', { bubbles: true, data: 'hao', inputType: 'insertCompositionText', isComposing: true }));
+        node.blur();
+        node.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'hao' }));
+      });
+    }
+    await saved(scope, 'Draft A你');
+    assert.equal(reopened(scope).text, 'Draft A你');
+  });
   test(engine + ': simultaneous same-draft edits converge in actual storage-event order', { timeout: 45_000 }, async t => {
     const { a, b, scope } = await tabs(t, engine);
     await Promise.all([edit(a, 'Concurrent edit A'), edit(b, 'Concurrent edit B')]);

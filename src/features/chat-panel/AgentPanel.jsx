@@ -131,11 +131,14 @@ import {
   captureDraftSendContext,
   capturePathSnapshots,
   clearDraftAfterSend,
+  doesSnapshotMatchPersistedDraft,
   draftAttachmentIds,
   draftAttachmentsFromDescriptors,
   draftHasNewerDeviceEdit,
   flushComposerDraftPersistence,
   getComposerDraftScope,
+  hasPendingComposerDraftSync,
+  hasPendingLocalComposerDraftEdit,
   noteComposerDraftLocalEdit,
   pullDraftFromServer,
   readDraftAttachmentBlob,
@@ -1799,11 +1802,12 @@ function AgentPanelCore({
   composerIme.readCommittedText = () => inputRef.current;
   composerIme.commit = (node, confirmNative = true) => {
     if (node) {
+      const resumePendingSync = !confirmNative && hasPendingComposerDraftSync(draftScope, draftKey);
       commitComposerSnapshot(node.value, attachmentsRef.current, {
         localEdit: confirmNative,
         persist: false,
         writeField: false,
-        scheduleSave: confirmNative,
+        scheduleSave: confirmNative || resumePendingSync,
       });
     }
   };
@@ -2065,7 +2069,13 @@ function AgentPanelCore({
     }
     const flushLatest = () => {
       const latest = draftFlushRef.current;
-      if (latest.draftKey !== draftKey || composerIme.active || composerIme.unconfirmed || offlineReadOnlyRef.current) return;
+      if (latest.draftKey !== draftKey || composerIme.active || composerIme.unconfirmed) return;
+      if (offlineReadOnlyRef.current) {
+        const hasPendingOfflineEdit = draftScope
+          ? hasPendingLocalComposerDraftEdit(draftScope, draftKey)
+          : userEditedSessionRef.current;
+        if (!hasPendingOfflineEdit) return;
+      }
       flushComposerDraftPersistence(draftScope, draftKey, latest.input, latest.attachments);
     };
     const onVisibilityChange = () => {
@@ -2502,8 +2512,19 @@ function AgentPanelCore({
       return;
     }
     setSendError(null);
-    // Best-effort local persistence before send, without waiting for network.
-    if (draftKey) {
+    const currentText = text;
+    const currentQuote = activeQuotedReply;
+    const outboundText = currentQuote ? encodeQuotedReply(currentQuote, currentText) : currentText;
+    const currentAttachments = attachments;
+    const synchronizedAttachmentIds = draftAttachmentIds(currentAttachments);
+    const hasDifferentRemoteOffer = Boolean(simpleDraftAvailable && (
+      composerSubmissionText(simpleDraftAvailable.remoteText || '') !== currentText
+      || !sameComposerAttachmentIds(simpleDraftAvailable.remoteAttachmentIds || [], synchronizedAttachmentIds)
+    ));
+    const ownsPersistedDraft = !hasDifferentRemoteOffer
+      && doesSnapshotMatchPersistedDraft(draftScope, draftKey, currentText, synchronizedAttachmentIds);
+    // Best-effort local persistence before send only when this send owns the persisted draft.
+    if (draftKey && ownsPersistedDraft) {
       flushComposerDraftPersistence(draftScope, draftKey, inputRef.current, attachmentsRef.current);
     }
     // Resume/create the shared context while this direct user gesture is still
@@ -2513,10 +2534,6 @@ function AgentPanelCore({
 
     if (historyNavigation && !historyReadOnly) historyNavigation.onCurrent?.();
     setScrollToLatestRequest((value) => value + 1);
-    const currentText = text;
-    const currentQuote = activeQuotedReply;
-    const outboundText = currentQuote ? encodeQuotedReply(currentQuote, currentText) : currentText;
-    const currentAttachments = attachments;
     const sendSequence = ++sendSequenceRef.current;
     const sentEditVersion = localEditVersionRef.current;
     let clearedEditVersion = sentEditVersion;
@@ -2528,36 +2545,47 @@ function AgentPanelCore({
     let optimisticMessage = null;
     let draftSendContext = captureDraftSendContext(draftScope, draftKey);
     const sentDraftContext = draftSendContext;
-    const finishDraftSend = beginComposerDraftSend(draftScope, draftKey);
+    const finishDraftSend = ownsPersistedDraft ? beginComposerDraftSend(draftScope, draftKey) : () => {};
     let draftClearScheduled = false;
     let draftSyncPromise = Promise.resolve(null);
-    const canClearUnconfirmedCommandDraft = () => sendSequenceRef.current === sendSequence
+    const sentMatchesJournal = () => {
+      if (!ownsPersistedDraft) return false;
+      const journal = readDraftJournal(draftKey);
+      if (!journal) return true;
+      return composerSubmissionText(journal.snapshot.text) === currentText
+        && sameComposerAttachmentIds(journal.snapshot.attachmentIds, synchronizedAttachmentIds);
+    };
+    const canClearUnconfirmedCommandDraft = () => ownsPersistedDraft
+      && sendSequenceRef.current === sendSequence
       && localEditVersionRef.current === clearedEditVersion
       && !inputRef.current.trim() && attachmentsRef.current.length === 0
       && !draftHasNewerDeviceEdit(draftKey, sentDraftContext);
-    const canRestoreFailedDraft = () => canClearUnconfirmedCommandDraft()
+    const canRestoreFailedDraft = () => sendSequenceRef.current === sendSequence
+      && localEditVersionRef.current === clearedEditVersion
+      && !inputRef.current.trim() && attachmentsRef.current.length === 0
+      && (!ownsPersistedDraft || !draftHasNewerDeviceEdit(draftKey, sentDraftContext))
       && !composerIme.active
       && !composerIme.unconfirmed;
     const sentUploadCount = currentAttachments.filter((attachment) => attachment.type === 'upload').length
-      + draftAttachmentIds(currentAttachments).length;
+      + synchronizedAttachmentIds.length;
     const sentPathCount = pathAttachmentIds(currentAttachments).length;
     const sentAsCommand = shouldDispatchCommandMenu(outboundText, sentUploadCount, sentPathCount);
     const canClearSentComposer = () => sendSequenceRef.current === sendSequence
       // Never overwrite text the user started editing or composing while send was starting.
       && !composerIme.active
       && localEditVersionRef.current === sentEditVersion
-      && !draftHasNewerDeviceEdit(draftKey, sentDraftContext);
+      && (!ownsPersistedDraft || !draftHasNewerDeviceEdit(draftKey, sentDraftContext));
 
     try {
       // The caller may establish an exact Session generation before creating
       // the optimistic message. Draft and attachment work remains asynchronous.
       optimisticMessage = await onSendStarted?.(agent, currentText) || null;
-      if (draftScope) {
+      if (draftScope && ownsPersistedDraft) {
         // Keep draft durability in its serialized queue, but do not make the
         // visible send state wait for it.
         draftSyncPromise = Promise.resolve(syncDraftToServer(draftScope, draftKey, currentText, {
           immediate: true,
-          attachmentIds: draftAttachmentIds(currentAttachments),
+          attachmentIds: synchronizedAttachmentIds,
         })).catch((error) => {
           reportRuntimeEvent('chat_draft_sync_before_send_failed', {
             agent_id: agent.id,
@@ -2573,13 +2601,6 @@ function AgentPanelCore({
       // recaptured after the background sync settles, with its latest revision.
       draftSendContext = captureDraftSendContext(draftScope, draftKey);
       suppressDraftSyncRef.current = true;
-      const synchronizedAttachmentIds = draftAttachmentIds(currentAttachments);
-      const sentMatchesJournal = () => {
-        const journal = readDraftJournal(draftKey);
-        if (!journal) return true;
-        return composerSubmissionText(journal.snapshot.text) === currentText
-          && sameComposerAttachmentIds(journal.snapshot.attachmentIds, synchronizedAttachmentIds);
-      };
       // Emptying the visible composer while send is pending is transient.
       // Only a confirmed send creates an ordered deletion on the server.
       if (canClearSentComposer()) {
@@ -2647,17 +2668,26 @@ function AgentPanelCore({
       const typedSendError = chatSendErrorSnapshot(error);
       const restoreDraft = commandDraftRestore(error, sentAsCommand);
       if (restoreDraft && canRestoreFailedDraft()) {
-        commitComposerSnapshot(currentText, currentAttachments, { localEdit: true, persist: true, writeField: true });
-        suppressDraftSyncRef.current = false;
-        if (draftKey) {
-          restoreDraftOnSendFailed(
-            draftScope,
-            draftKey,
-            draftSendContext,
-            currentText,
-            currentAttachments,
-          );
-          writeComposerDraftAttachments(draftKey, currentAttachments);
+        if (ownsPersistedDraft) {
+          commitComposerSnapshot(currentText, currentAttachments, { localEdit: true, persist: true, writeField: true });
+          suppressDraftSyncRef.current = false;
+          if (draftKey) {
+            restoreDraftOnSendFailed(
+              draftScope,
+              draftKey,
+              draftSendContext,
+              currentText,
+              currentAttachments,
+            );
+            writeComposerDraftAttachments(draftKey, currentAttachments);
+          }
+        } else {
+          // Persisted draft belongs to another newer edit (B): restore A locally
+          // so it survives reload without corrupting B's server baseline.
+          commitComposerSnapshot(currentText, currentAttachments, {
+            localEdit: true, persist: true, writeField: true, scheduleSave: false,
+          });
+          suppressDraftSyncRef.current = false;
         }
       }
       void playAudioFeedback('failed');
@@ -2689,21 +2719,23 @@ function AgentPanelCore({
         }
         // The stored draft this send emptied has to go too, or a remount pulls
         // the line back and invites the second run. A newer edit still wins.
-        draftClearScheduled = true;
-        void draftSyncPromise.then(() => {
-          if (!canClearUnconfirmedCommandDraft()) return undefined;
-          return clearDraftAfterSend(
-            draftScope,
-            draftKey,
-            captureDraftSendContext(draftScope, draftKey),
-            { shouldClear: canClearUnconfirmedCommandDraft },
-          );
-        }).catch((error) => {
-          reportRuntimeEvent('chat_draft_clear_after_unconfirmed_command_failed', {
-            agent_id: agent.id,
-            exception_type: error?.constructor?.name || 'Error',
-          });
-        }).finally(finishDraftSend);
+        if (ownsPersistedDraft) {
+          draftClearScheduled = true;
+          void draftSyncPromise.then(() => {
+            if (!canClearUnconfirmedCommandDraft() || !sentMatchesJournal()) return undefined;
+            return clearDraftAfterSend(
+              draftScope,
+              draftKey,
+              captureDraftSendContext(draftScope, draftKey),
+              { shouldClear: () => canClearUnconfirmedCommandDraft() && sentMatchesJournal() },
+            );
+          }).catch((error) => {
+            reportRuntimeEvent('chat_draft_clear_after_unconfirmed_command_failed', {
+              agent_id: agent.id,
+              exception_type: error?.constructor?.name || 'Error',
+            });
+          }).finally(finishDraftSend);
+        }
       } else {
         // A restored line is normally explained by the command panel in chat,
         // but a refusal that carries its own wording (the over-long sys body
@@ -2749,6 +2781,7 @@ function AgentPanelCore({
   };
 
   const replaceSimpleDraft = async () => {
+    const offered = simpleDraftAvailable;
     const text = inputRef.current;
     const files = attachmentsRef.current;
     const ids = draftAttachmentIds(files);
@@ -2758,9 +2791,15 @@ function AgentPanelCore({
       immediate: true,
       attachmentIds: ids,
     });
-    if (result?.ok) {
-      simpleOfferHeldRef.current = false;
-      setSimpleDraftAvailable(null);
+    if (result?.ok && !result.superseded && !result.adopted && !result.conflict && !result.deferred
+      && doesSnapshotMatchPersistedDraft(draftScope, draftKey, text, ids)) {
+      setSimpleDraftAvailable((current) => {
+        const sameOffer = !offered || current === offered
+          || (current?.remoteRevision === offered.remoteRevision && current?.remoteText === offered.remoteText);
+        if (!sameOffer) return current;
+        simpleOfferHeldRef.current = false;
+        return null;
+      });
     }
   };
 
